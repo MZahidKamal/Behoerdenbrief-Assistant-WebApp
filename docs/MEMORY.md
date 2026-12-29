@@ -1,9 +1,9 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.56
+**Document Version:** 2.57
 **Status:** Draft
-**Last updated:** 2026-12-28
+**Last updated:** 2026-12-29
 
 > This document answers **which decisions were made and why**, which checks are still open, and what was learned.
 > The **rules themselves** live in the other documents (PRD, ARCHITECTURE, DATA_MODEL, SECURITY, RAG, API_DESIGN, RULES, UI_DESIGN, SCREENS). An entry here gives only the decision in one line, the reason, the rejected alternatives, and where the details are. If an entry and a document disagree, the document wins and the entry is corrected (with approval).
@@ -2795,6 +2795,24 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (not chosen): native date fields; the filters in the address; a search in the users list to find the id of an admin; a table component.
 - Details: `features/admin/hooks/useAdminList.ts`, `list-period.ts`, `user-search.ts`, `audit-log-value.ts`, `components/AdminFilterForm.tsx`, `AdminListFrame.tsx`, `OpenPageContent.tsx`; `tests/e2e/admin-lists.spec.ts`; API_DESIGN §5.7, §5.8; SCREENS S-21, S-22, S-24; SECURITY §3, §15; MEMORY D-293, D-320, D-326, D-352, D-370
 
+#### D-354 · 2026-12-29 · Admin MCP access tokens and reminder settings (T-299, T-322)
+- Decision (reviewer), secret: the full token lives only in the state of the open dialog, never in a cache, the address, a title, a log or the browser storage. Its field is read only, without translation, spelling check and autocomplete, because these can send the text to another server.
+- Decision (reviewer), dialog: it closes only after the checkbox "I copied it". A refused copy selects the token. After closing, leaving the page, a logout or the end of the session the token is gone.
+- Decision (reviewer), lost answer: creating is never repeated by itself. After a network error, a timeout or a 5xx the page says that a token may exist that nobody has seen, and loads the list again.
+- Decision (reviewer), expiry: the admin gives the last day, and it is included. The page sends the start of the next day in Berlin, also right on both days of a clock change. An expiry inside a day shows its date and time.
+- Decision (reviewer), state: valid, expired or revoked comes from `is_valid` and `revoked_at`, never from the clock of the browser.
+- Decision (reviewer), reminder form: one form with one "Save" button. Only changed fields are sent, at least one day is needed, and every stored day shows again.
+- Decision (reviewer), push: no switch and no device list before T-323, because nothing can send a push message yet.
+- Decision (reviewer), navigation: no item when it needs a second row at 375 px for a normal user. It does in English: 383 px are needed and 359 px are there; the bar grows from 56 to 108 px. So S-14 has a link card on S-09.
+- Own choice, cache: the function of the mutation gives the token to the dialog and returns nothing, because TanStack Query keeps every result.
+- Own choice, timeout: the page waits 30 seconds for a new token. An answer that cannot be read counts as lost too; only a 4xx with a code of our API is a clear refusal.
+- Own choice, `pagehide`: it also clears the token, because a browser can keep a left page in memory.
+- Own choice, draft: the reminder form keeps only what the user changed, so a newer answer of `GET /me` still shows in the other fields.
+- Reason: the server stores only a hash, so a token that nobody copied cannot be shown again.
+- Known limits: the server takes the whole list of days, so a day that was added on another device after the page loaded is lost when the days are changed here. Reminders by email are not sent before T-321. When the admin leaves the page while a token is being created, nobody sees that token; the list shows its entry later.
+- Alternatives (not chosen): a save at each switch; the token in the result of the mutation; a second row in the bottom bar.
+- Details: `features/admin/mcp-access-token-rules.ts`, `hooks/useMcpAccessTokenRequests.ts`, `components/NewMcpTokenDialog.tsx`; `features/notifications/`; `lib/berlin-date.ts`; `tests/e2e/admin-mcp-tokens.spec.ts`, `reminder-settings.spec.ts`; API_DESIGN §4.3, §5.9; SCREENS S-14, S-23; SECURITY §10a.2; MEMORY D-228, D-229, D-320, D-328, D-353
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -3248,3 +3266,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-28 | 2.54 | D-370: own invoices and the four lists for admins: period, search, masking, shown subscription, audit entry and counts (T-306, T-325, T-327, T-328, T-331); K-111 came back once, with its step |
 | 2026-12-28 | 2.55 | D-370: the older admin rules in SECURITY, DATA_MODEL and RULES fit the lists |
 | 2026-12-28 | 2.56 | D-353: the admin pages for users, invoices and the audit log (T-333, T-334); K-122 stays open, because the shared rule changes the look of loading buttons; K-125 done |
+| 2026-12-29 | 2.57 | D-354: the admin page for MCP access tokens and the reminder settings (T-299, T-322), with the measured bottom bar |

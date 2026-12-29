@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.33
+**Document Version:** 2.34
 **Status:** Draft
-**Last updated:** 2026-12-28
+**Last updated:** 2026-12-29
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -3231,12 +3231,13 @@ Total: 466 tasks.
   - Read: RULES §1.5
   - Learn: Exploring an MCP server by hand
 
-- [ ] **T-299** · Frontend: admin MCP access tokens
+- [x] **T-299** · Frontend: admin MCP access tokens
   - Part: frontend
   - Done when: List with partner, prefix, expiry, last use and validity; create with optional expiry, show the token once with a copy button and a warning; revoke with confirmation; component tests
   - Depends on: T-287, T-118
   - Read: PRD AD-14; API_DESIGN §5.9; SCREENS S-23
   - Learn: UI for secrets that are shown only once
+  - Note: The full token is only in the state of the open dialog and never in a cache. A lost answer has its own text, because a token may exist then that nobody has seen (MEMORY D-354)
 
 - [ ] **T-300** · README: connecting an MCP client
   - Part: other
@@ -3408,7 +3409,7 @@ Total: 466 tasks.
   - Note: Take the scheduled rows with `remind_on` up to today in Berlin, not only equal to today, because the worker can be down for a day. When the deadline is already over, cancel. When several days of one letter are due, send only once and cancel the others. Check the deadline and the two switches again at the moment of sending. Set `reminder_status` and `sent_at` in one `UPDATE`; a sent or canceled row cannot change any more. A row can disappear at any time, and the job follows the lock order user, letters, reminders, or locks only the reminder (MEMORY D-228)
   - Note: Decided by the reviewer: the status is set to `sent` after the provider has accepted the message, because a missed deadline is worse than a second message. To keep second messages rare: each reminder has its own short transaction; the row is claimed, so two workers never send it together; no lock is held while the provider is called; an idempotency key made from the reminder id is passed on where the provider supports one. Email and push are separate: when one of them was accepted, a retry never sends that one again. This task decides how this is stored; a new column is allowed (MEMORY D-228)
 
-- [ ] **T-322** · Frontend: reminder settings
+- [x] **T-322** · Frontend: reminder settings
   - Part: frontend
   - Done when: Email and push switches and reminder days; component tests
   - Depends on: T-318, T-106
@@ -3416,6 +3417,7 @@ Total: 466 tasks.
   - Learn: Settings pages
   - Note: Add the item "Reminders" to `userNavigationItems` (`client_side/features/users/user-navigation.ts`, MEMORY D-328)
   - Note: The new menu item also changes the lists of items in `tests/e2e/site-header.spec.ts` and `tests/e2e/user-navigation.spec.ts` (found in T-240)
+  - Note: Done without the two points above and without push. The measured bottom bar has no room for a sixth item at 375 px in English, so the way to the page is a link card on S-09. The push switch comes with T-323 (MEMORY D-354)
 
 - [ ] **T-323** · Frontend: push permission and notifications
   - Part: frontend
@@ -3423,6 +3425,7 @@ Total: 466 tasks.
   - Depends on: T-322, T-320, T-059
   - Read: PRD N-02, P-03; ARCHITECTURE §6; SCREENS S-14
   - Learn: Browser permissions at the right time
+  - Note: Build the push switch and the device list on `/notifications` here. T-322 left them out, because nothing could send a push message yet. The switch must work with the one "Save" button of the form; decide in the plan when the browser asks for the permission (MEMORY D-354)
 
 - [ ] **T-324** **[Check K-18]** · Push on iPhone and iPad
   - Part: frontend
@@ -4175,3 +4178,4 @@ Total: 466 tasks.
 | 2026-12-28 | 2.31 | Notes in T-063 (three shards with 15 minutes each) and T-359 (one Allure artifact per backend shard, one report of all) (MEMORY D-163) |
 | 2026-12-28 | 2.32 | T-306, T-325, T-327, T-328 and T-331 done (one package, MEMORY D-370); Notes in T-313 (drafts), T-326 (period, incomplete tokens), T-332 (tokens as "at least"), T-333 (no search at each letter, search text not in the page address, `null` values), T-334 (id of an admin) and T-368 (no query in error reports) |
 | 2026-12-28 | 2.33 | T-333 and T-334 done (one package, MEMORY D-353); Note of T-334 (an entry has the id of its admin); Notes in T-332 (the period fields exist; its link in the admin rail in a low window) |
+| 2026-12-29 | 2.34 | T-299 and T-322 done (one package, MEMORY D-354), T-322 without push and without a navigation item; Note in T-323 (it builds the push switch and the device list) |
