@@ -363,8 +363,14 @@ function createUnexpectedResponseError(status: number): ApiError {
   });
 }
 
-/** Turn an error response into an ApiError (API_DESIGN §3.1). */
-async function createApiErrorFromResponse(
+/**
+ * Turn an error response into an ApiError (API_DESIGN §3.1). Only for the
+ * ways to send a request in `lib/api`; not exported from its index.
+ *
+ * @param response - The answer with an error status.
+ * @returns The error with the code of the answer.
+ */
+export async function createApiErrorFromResponse(
   response: Response,
 ): Promise<ApiError> {
   const responseBody = await readJsonBody(response);

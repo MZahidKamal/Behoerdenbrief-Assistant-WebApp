@@ -43,6 +43,24 @@ export function removeQueryAndFragmentFromUrl(url: string): string {
   return queryOrFragmentStart === -1 ? url : url.slice(0, queryOrFragmentStart);
 }
 
+// The path of a file download ends with a token that opens the file.
+const downloadTokenPattern = /(\/api\/v1\/downloads\/)[^/]+/;
+
+/**
+ * Remove everything secret from the URL of a request: the query, the
+ * fragment and the token of a file download. The server shows the same
+ * `***` in its answers and logs (SECURITY §15).
+ *
+ * @param url - A full or relative URL.
+ * @returns The URL without these parts.
+ */
+export function scrubRequestUrl(url: string): string {
+  return removeQueryAndFragmentFromUrl(url).replace(
+    downloadTokenPattern,
+    "$1***",
+  );
+}
+
 /**
  * Remove personal data from an error event before Sentry sends it. The
  * request keeps only its method and its URL without query and fragment;
@@ -69,7 +87,7 @@ export function scrubSentryEvent(event: ErrorEvent): ErrorEvent {
 /**
  * Remove personal data from a breadcrumb before Sentry keeps it. Console
  * breadcrumbs are dropped, because a console message can hold any data;
- * URLs lose their query and fragment.
+ * URLs lose their query, their fragment and the token of a file download.
  *
  * @param breadcrumb - The breadcrumb Sentry is about to keep.
  * @returns The scrubbed breadcrumb, or null to drop it.
@@ -85,7 +103,7 @@ export function scrubSentryBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null
   for (const urlDataKey of breadcrumbUrlDataKeys) {
     const urlValue: unknown = scrubbedData[urlDataKey];
     if (typeof urlValue === "string") {
-      scrubbedData[urlDataKey] = removeQueryAndFragmentFromUrl(urlValue);
+      scrubbedData[urlDataKey] = scrubRequestUrl(urlValue);
     }
   }
   return { ...breadcrumb, data: scrubbedData };

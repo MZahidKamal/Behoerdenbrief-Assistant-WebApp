@@ -11,10 +11,7 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query";
 
-// The allowed polling interval in milliseconds. The lower limit stops a
-// wrong value from flooding the API; the upper limit keeps screens fresh.
-const minimumPollingIntervalInMilliseconds = 1000;
-const maximumPollingIntervalInMilliseconds = 60000;
+import { parsePollingIntervalInMilliseconds } from "@/lib/public-settings";
 
 // Statuses of work that still runs (ARCHITECTURE §7.9, DATA_MODEL).
 // Every other value, also an unknown one, means "done", so a new status
@@ -24,9 +21,6 @@ const activeBackgroundStatuses: ReadonlySet<string> = new Set([
   "pending",
   "processing",
 ]);
-
-// Only digits: no sign, no decimal point, no spaces, no exponent.
-const wholeNumberPattern = /^\d+$/;
 
 /** One status value from API data; `null` or `undefined` when there is none. */
 export type BackgroundStatus = string | null | undefined;
@@ -39,23 +33,9 @@ export type BackgroundStatus = string | null | undefined;
  */
 export function getPollingIntervalInMilliseconds(): number {
   // Written out in full, so Next.js puts the value into the browser code.
-  const pollingIntervalText = process.env.NEXT_PUBLIC_POLL_INTERVAL_MS;
-  if (!pollingIntervalText) {
-    throw new Error("NEXT_PUBLIC_POLL_INTERVAL_MS is not set.");
-  }
-
-  // Check the text first, so values like "3e3" or " 3000" are refused.
-  const pollingIntervalInMilliseconds = Number(pollingIntervalText);
-  if (
-    !wholeNumberPattern.test(pollingIntervalText) ||
-    pollingIntervalInMilliseconds < minimumPollingIntervalInMilliseconds ||
-    pollingIntervalInMilliseconds > maximumPollingIntervalInMilliseconds
-  ) {
-    throw new Error(
-      `NEXT_PUBLIC_POLL_INTERVAL_MS must be a whole number from ${minimumPollingIntervalInMilliseconds} to ${maximumPollingIntervalInMilliseconds}.`,
-    );
-  }
-  return pollingIntervalInMilliseconds;
+  return parsePollingIntervalInMilliseconds(
+    process.env.NEXT_PUBLIC_POLL_INTERVAL_MS,
+  );
 }
 
 /**

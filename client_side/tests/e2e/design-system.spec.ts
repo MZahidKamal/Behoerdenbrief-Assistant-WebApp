@@ -723,7 +723,7 @@ test("test_profile_card_texts_are_14px_with_20px_line_height", async ({
   // text-body, Geist 300 14/20px (spec.md §5.3).
   const cardTexts = page.locator("[data-slot='card'] h2 + p");
 
-  await expect(cardTexts).toHaveCount(2);
+  await expect(cardTexts).toHaveCount(3);
   for (const cardText of await cardTexts.all()) {
     await expect(cardText).toHaveCSS("font-size", "14px");
     await expect(cardText).toHaveCSS("line-height", "20px");

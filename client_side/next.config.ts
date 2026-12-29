@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 import { getDevelopmentFileWatchPollIntervalInMilliseconds } from "./lib/development-file-watch";
+import { checkRequiredPublicSettings } from "./lib/public-settings";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
@@ -30,4 +32,17 @@ const nextConfig: NextConfig = {
 // to Next.js, so every page can read the language and the texts.
 const withNextIntl = createNextIntlPlugin();
 
-export default withNextIntl(nextConfig);
+/**
+ * Give the settings of Next.js. `next dev` first checks the required
+ * `NEXT_PUBLIC_*` values, so a missing one stops the start and not a page
+ * later. The build in the CI has none on purpose (MEMORY D-151, D-372).
+ *
+ * @param phase - What Next.js does, for example the development server.
+ * @returns The settings.
+ */
+export default function getNextConfig(phase: string): NextConfig {
+  if (phase === PHASE_DEVELOPMENT_SERVER) {
+    checkRequiredPublicSettings(process.env);
+  }
+  return withNextIntl(nextConfig);
+}
