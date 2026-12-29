@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.46
+**Document Version:** 0.47
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -610,7 +610,7 @@ In the explanation tab instead of the content: `ProcessingSteps` with three step
 | Personal data | First name, last name, date of birth, address; edit form | `PATCH /me`; `409 possible_existing_account` |
 | Links | Reminder settings → S-14, Subscription → S-15 | — |
 | Security | Change password (current password again, then `POST /me/password`, T-392); 2FA on and off (optional for users, A-03, T-108): `mfa.enroll` (TOTP, QR code), then `mfa.challenge` and `mfa.verify` with a code from the app; off: a current code, then `mfa.unenroll` (MEMORY D-292) | Backend (password); Supabase Auth (2FA) |
-| My data | "Download my data" → `POST /me/data-exports`; list with status (poll `GET /me/data-exports`), download when `ready`, expiry date (7 days) | H-06; `410 data_export_expired` |
+| My data | "Download my data" → `POST /me/data-exports`; list with status (poll `GET /me/data-exports`), when `ready` one download button for each part ("Part 1 of 2", with its size; a single part has no number) and the expiry date (7 days); a new export ends the older ones (MEMORY D-371) | H-06; `409`, `410 data_export_expired` |
 | Delete account | Danger zone: what happens (H-05) → password again (Supabase login) → `ConfirmDialog` → `DELETE /me` with `{ "confirmation": "delete_my_account" }` → logout → S-26 | `403 recent_login_required` → ask for the password again |
 
 **Built so far:** T-106 adds the Account card (customer number, email) and the Personal data card with read view and edit form; only changed fields are sent (MEMORY D-240). T-392 adds the Security card with "Change password": current password, new password twice; Save logs in again with the current password, then sends `POST /me/password`; the user stays logged in (MEMORY D-242). T-108 adds the 2FA part of the Security card: the state with "Turn on 2FA" or "Turn off 2FA"; the setup shows the QR code as an image, the setup key hidden like a password, and a code field; Cancel removes the unconfirmed factor; turning off asks for a current code first. For a user with 2FA the password form also asks for the code, and `POST /me/password` is sent with the `aal2` token (MEMORY D-292). T-446 and T-456 put the three parts on one sheet in the look of S-13 v2.3: first and last name as two values; "Edit personal data" and "Change password" are hidden while their form is open; the status text stands under the button; the edit form has one, two or three columns; the postal code field takes five characters. The password form follows the 2FA state of the moment: if it is not known, Save loads it first and sends nothing when that fails (MEMORY D-323). The section navigation, the language switch and Logout in the card (they stay in the header), and the other sections come with their tasks (T-322, T-350, T-351). Reference numbers are not part of the profile; they come from the letter headers (MEMORY D-250). The navigation (§2.1) and the link card of `/dashboard` lead to this page.
@@ -934,3 +934,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-26 | 0.44 | S-18: the settings card, "Index again", "Delete" and what the search uses; nothing is open for T-201 (TASKS T-201, MEMORY D-352) |
 | 2026-12-28 | 0.45 | S-21, S-22, S-24: "Built so far" as basic pages; S-16: the navigation has the links "Users", "Billing" and "Audit log" (TASKS T-333, T-334, MEMORY D-353) |
 | 2026-12-29 | 0.46 | S-23, S-14: "Built so far" as basic pages; S-14: one form with "Save" instead of a save at each switch, push with T-323; S-09: link card "Reminders"; §2.1: no navigation item for S-14; S-16: the navigation has the link "MCP tokens" (TASKS T-299, T-322, MEMORY D-354) |
+| 2026-12-29 | 0.47 | S-13: an export has one or more parts, each with its own download button (TASKS T-339 – T-341, MEMORY D-371) |

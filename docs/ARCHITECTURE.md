@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.50
+**Document Version:** 1.51
 **Status:** Draft
-**Last updated:** 2026-12-28
+**Last updated:** 2026-12-29
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
@@ -181,6 +181,7 @@ server_side/
 │   │   ├── file_storage.py           # Builds the path, encrypts and stores a personal file, reads it back; public source PDFs as they are (SECURITY §7)
 │   │   ├── uploaded_file_checks.py   # Size, real type and page count of uploaded files, with the position of the wrong file (SECURITY §8)
 │   │   ├── pdf_checks.py             # Refuses PDFs with dangerous parts and counts their pages, with limits for the work (SECURITY §8)
+│   │   ├── data_export_content.py    # What a feature gives for a data export, and its JSON form (§7.10)
 │   │   ├── download_tokens.py        # One-time 15-minute download tokens in Redis (SECURITY §7)
 │   │   ├── download_path.py          # Path of the download endpoint; hides its token in logs and error answers (SECURITY §15)
 │   │   ├── public_web_address.py     # One fixed form for a web address that our server opens later; refuses local names and IP addresses (SECURITY §12)
@@ -307,13 +308,13 @@ The `replies/` feature has one module of the same form for each step: `reply_pre
 
 The `billing/` feature has `overview_service.py` for the page of the plan. It asks `transactions` for the usage, and `transactions` asks `billing/service.py` for the plan, so both in one module would be an import circle (MEMORY D-226).
 
-The `users/` feature has `notification_settings_service.py` for the reminder settings. New days change the reminders of all letters, so it asks `letters/service.py`, which asks `notifications/service.py`. `letters/service.py` asks `users/service.py` for the days, so both in one module would be an import circle (MEMORY D-228). A test proves the import direction.
+The `users/` feature has `notification_settings_service.py` for the reminder settings. New days change the reminders of all letters, so it asks `letters/service.py`, which asks `notifications/service.py`. `letters/service.py` asks `users/service.py` for the days, so both in one module would be an import circle (MEMORY D-228). A test proves the import direction. The data export has the same split into two modules (§7.10, MEMORY D-371).
 
 ### 4.3 Feature responsibilities
 
 | Feature | Owns | Celery tasks |
 |---|---|---|
-| `users` | Registration with normalised duplicate check (first name + last name + date of birth), profile and profile completion, reminder preferences (email/push on/off, reminder days, default 7/3/1), soft account deletion and reactivation, admin role, data export (H-06), inactivity deletion (H-07), identity data purge after invoice retention | `delete_account_files`, `export_user_data`, `send_inactivity_warnings` (Beat), `delete_inactive_accounts` (Beat), `purge_expired_identity_data` (Beat), `delete_expired_data_exports` (Beat) |
+| `users` | Registration with normalised duplicate check (first name + last name + date of birth), profile and profile completion, reminder preferences (email/push on/off, reminder days, default 7/3/1), soft account deletion and reactivation, admin role, data export (H-06), inactivity deletion (H-07), identity data purge after invoice retention | `delete_account_files`, `export_user_data`, `send_inactivity_warnings` (Beat), `delete_inactive_accounts` (Beat), `purge_expired_identity_data` (Beat), `delete_expired_data_exports` (Beat, daily, 05:00 Berlin) |
 | `authorities` | Authority records, active flag, other names for recognition; tools `list_authorities`, `get_authority_details` (also on MCP) | — |
 | `downloads` | One endpoint: a one-time download token gives one decrypted file. The feature that creates the token checks the ownership first | — |
 | `cases` | Cases (Vorgänge) per user and authority, found by the HMAC of a reference number (SECURITY §5.6); their reference numbers and contact history, rebuilt from every confirmed header version; the dashboard lookup (PRD C-01–C-05) | — (runs inside the request that confirms or corrects a header) |
@@ -706,14 +707,22 @@ Plan price change (admin):
 ### 7.10 Data export, inactivity and retention
 
 ```
-Data export: user requests → enqueue export_user_data → ZIP built, encrypted, stored in
-             the exports bucket → user downloads with a one-time token → deleted after 7 days
+Data export: user requests → enqueue export_user_data → one or more ZIP files built (each at
+             most 40 MiB), encrypted, stored in the exports bucket → user downloads each part
+             with a one-time token → deleted after 7 days
 Inactivity:  Beat (daily) → send_inactivity_warnings (30 and 7 days before 3 years without login)
              → delete_inactive_accounts → same as account deletion (7.4)
 Retention:   Beat (daily) → purge_expired_identity_data (after invoice retention: delete
              email, name, date of birth; keep identity_hash), purge_old_audit_logs (2 years),
              delete_expired_data_exports, delete old Stripe events (1 year)
 ```
+
+The data export (MEMORY D-371):
+
+- `users/data_export_service.py` starts, lists and ends exports and never imports `letters`, so the deletion of a letter can call `end_all_exports_of_user`. `users/data_export_build_service.py` builds the files; only `users/tasks.py` imports it. Each feature gives its own data through its `export_service.py`, field by field.
+- The work reads letter by letter and holds at most one part and one source file. One letter stays in one part when it fits.
+- No file stays behind: the row in `data_export_files` is committed before its file is stored. A run that fails deletes its own files; the next start first deletes the files of the start before; `delete_expired_data_exports` (daily at 05:00) deletes the files of exports that are over, and of failed or ended ones after 1 hour. When the storage is down, it goes on the next day.
+- The last transaction locks the exported letters and then the exports. A letter that was deleted meanwhile makes the work start again, and an export that was ended meanwhile does not become `ready`.
 
 Webhooks are the single source of truth for subscription status; redirects alone never activate a subscription. Webhook processing is idempotent (each Stripe event handled once).
 
@@ -1602,3 +1611,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-28 | 1.48 | §7.11: only `update_reply_preview` runs again when the model repeats a call (T-256, MEMORY D-348) |
 | 2026-12-28 | 1.49 | §11.1: the default prompt version of the reply chat is 2 (T-256, MEMORY D-348) |
 | 2026-12-28 | 1.50 | §9.1, §9.2, §13.3: the backend tests run in three shards with a proof that none is lost, the E2E tests in four; time limits; one Allure report of all shards (MEMORY D-163) |
+| 2026-12-29 | 1.51 | §7.10: how a data export is built, why no file stays behind, what a deletion does; §4.1: `data_export_content.py`; §4.2: two modules of the export; §4.3: time of `delete_expired_data_exports` (T-339 – T-341, MEMORY D-371) |

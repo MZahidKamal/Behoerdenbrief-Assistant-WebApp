@@ -1,9 +1,9 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.50
+**Document Version:** 0.51
 **Status:** Draft
-**Last updated:** 2026-12-28
+**Last updated:** 2026-12-29
 
 > This document answers **what is stored in the database and how**.
 > Product rules: PRD.md · Flows, layers and configuration: ARCHITECTURE.md · Encryption method, keys and GDPR: SECURITY.md · Chunking and embedding model: RAG.md
@@ -41,6 +41,7 @@ erDiagram
     users ||--o{ reminders : "receives"
     users ||--o{ admin_audit_logs : "performs (admin)"
     users ||--o{ data_exports : "requests"
+    data_exports ||--o{ data_export_files : "has ZIP files"
     users ||--o{ mcp_access_tokens : "creates (admin)"
     users |o--o| users : "previous account"
 
@@ -185,6 +186,10 @@ erDiagram
     data_exports {
         uuid id PK
         uuid user_id FK
+    }
+    data_export_files {
+        uuid id PK
+        uuid data_export_id FK
     }
     llm_tool_calls {
         uuid id PK
@@ -829,10 +834,24 @@ Makes webhook processing idempotent. The content of an event is never stored. A 
 | `user_id` | uuid | no | → `users.id` |
 | `export_status` | text | no | `queued`, `processing`, `ready`, `failed`, `expired` |
 | `work_start_count` | integer | no | Starts of the background work, default `0` (§11) |
-| `storage_path` | text | yes | Encrypted ZIP in the `exports` bucket |
-| `expires_at` | timestamptz | yes | 7 days after `ready` |
-| `error_code` | text | yes | |
+| `expires_at` | timestamptz | yes | 7 days after `ready`; earlier when a newer export or a deletion has ended it. Set exactly for `ready` and `expired` (CHECK) |
+| `error_code` | text | yes | `internal_error`; set exactly for `failed` (CHECK) |
 | `created_at`, `updated_at` | timestamptz | no | |
+
+One user has at most one export that is `queued` or `processing` (partial unique index).
+
+#### `data_export_files`
+
+One row per ZIP file of an export (MEMORY D-371). The row is committed **before** its file is stored, so every stored file has a row that names it, also when the worker dies. The row goes away only after its file.
+
+| Column | Type | Null | Description |
+|---|---|---|---|
+| `id` | uuid | no | Primary key |
+| `data_export_id` | uuid | no | → `data_exports.id` |
+| `part_number` | integer | no | From 1; part 1 has the `README.txt`. Unique per export (checked at the end of a statement, so the numbers can be turned round) |
+| `storage_path` | text | no | Encrypted ZIP in the `exports` bucket, unique |
+| `size_bytes` | integer | no | Size of the ZIP file before the encryption, above 0, at most 40 MiB |
+| `created_at` | timestamptz | no | |
 
 ### 3.10 Feature `admin`
 
@@ -959,6 +978,7 @@ Insert-only history of a case (PRD C-02). Both tables have:
 | `mcp_access_tokens.created_by_admin_user_id` | `users.id` | n : 1 | `RESTRICT` |
 | `admin_audit_logs.admin_user_id` | `users.id` | n : 1 | `RESTRICT` |
 | `data_exports.user_id` | `users.id` | n : 1 | `CASCADE` |
+| `data_export_files.data_export_id` | `data_exports.id` | n : 1 | `CASCADE` |
 | `letters.user_id` | `users.id` | n : 1 | `RESTRICT` |
 | `letters.authority_id` | `authorities.id` | n : 1 | `RESTRICT` |
 | `letters.recognised_authority_id` | `authorities.id` | n : 1 | `RESTRICT` |
@@ -1015,6 +1035,7 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Admin audit logs (2 years) and Stripe events (1 year) are deleted only by retention jobs, never earlier | The shared trigger function `reject_delete_before_retention_period()` rejects `DELETE` of rows younger than the retention period given as the trigger argument (`'2 years'` on `admin_audit_logs`, T-111; `'1 year'` on `stripe_events`, T-203); retention jobs (ARCHITECTURE §7.10) |
 | Admin audit log rows (T-111) and Stripe events (T-203) are never changed, at any age | The shared trigger function `reject_update()` rejects every `UPDATE` on `admin_audit_logs` and `stripe_events` |
 | Retention rules (SECURITY §16.4): inactivity deletion after 3 years without login with two warnings; identity data purged after `identity_data_retained_until`; data exports expire after 7 days | Scheduled jobs in `users` and maintenance tasks |
+| One open data export per user; an export never becomes `ready` when one of its letters was deleted meanwhile; a deletion of a letter or an account ends all exports of the user in the same transaction (PRD H-04, MEMORY D-371) | Partial unique index; `users.data_export_build_service` locks the letters (`FOR KEY SHARE`), then the exports; `end_all_exports_of_user` |
 | Purging identity data sets `account_status = purged`, clears email, name and date of birth, keeps `identity_hash`, deletes the Supabase Auth user | `users.service` |
 | Registration matching a **purged** account: a new account is created without trial; the `identity_hash` moves from the purged row to the new row (purged row: `NULL`), and the new row stores `previous_user_id` | `users.service` (one database transaction) |
 | A token usage belongs to a transaction, except `knowledge_ingestion` and `mcp_query`, which never have one (MCP searches are linked to the MCP access token when there is one) | `CHECK ((transaction_id IS NULL) = (operation_type IN ('knowledge_ingestion', 'mcp_query')))` |
@@ -1086,7 +1107,8 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 | `users` | `customer_number` (unique), `stripe_customer_id` (unique) | Lookup |
 | `users` | `email` (unique); `last_login_at`; `identity_data_retained_until` (partial, `WHERE account_status = 'deleted'`) | Admin search and sync; inactivity job; purge job |
 | `authorities` | `lower(display_name)` (unique) | One name per authority, case ignored (`409 authority_name_exists`) |
-| `data_exports` | `(user_id, created_at)`; `expires_at` | Export list; expiry job |
+| `data_exports` | `(user_id, created_at)`; `expires_at`; `user_id` (unique, only `queued` and `processing`) | Export list; expiry job; one open export per user |
+| `data_export_files` | `(data_export_id, part_number)` (unique, deferrable); `storage_path` (unique) | Parts of an export; no two rows for one file |
 | `user_authority_cases` | `(user_id, authority_id, case_reference_lookup_hash)` (unique) | Find or create a case when a header is confirmed |
 | `user_authority_cases` | `authority_id` | Foreign key index; the `RESTRICT` check when an authority is deleted |
 | `letter_header_versions` | `(letter_id, version_number)` (unique) | Current header and history, also the foreign key index |
@@ -1171,6 +1193,7 @@ One SQLAlchemy model class per table, in the owning feature's `models.py` (ARCHI
 |---|---|---|
 | `users` | `User` | `features/users/models.py` |
 | `data_exports` | `DataExport` | `features/users/models.py` |
+| `data_export_files` | `DataExportFile` | `features/users/models.py` |
 | `letter_header_versions` | `LetterHeaderVersion` | `features/letters/models.py` |
 | `letter_translations` | `LetterTranslation` | `features/letters/models.py` |
 | `user_authority_cases`, `letter_cases`, `case_reference_numbers`, `case_contact_versions` | `UserAuthorityCase`, `LetterCase`, `CaseReferenceNumber`, `CaseContactVersion` | `features/cases/models.py` |
@@ -1208,7 +1231,7 @@ Only these transitions are allowed; services reject all others.
 | Table.column | Allowed transitions |
 |---|---|
 | `users.account_status` | `registered → verified → active`; `active → deleted`; `deleted → verified` (reactivation, no trial; the address is entered again); `deleted → purged` (no way back) |
-| `data_exports.export_status` | `queued → processing → ready → expired`; `queued → failed`; `processing → failed` |
+| `data_exports.export_status` | `queued → processing → ready → expired`; `queued → failed`; `processing → failed`; `queued → expired` and `processing → expired` (ended by a deletion, PRD H-04, MEMORY D-371) |
 | `letters.processing_status` | `queued → processing → ready`; `queued → failed`; `processing → failed`; `failed → queued` (retry, only for retryable error codes, API_DESIGN §4.5; not for `authority_not_supported` or `transaction_limit_reached`); `ready → processing` and `failed → processing` for `authority_not_supported` (authority changed by the user, step `analysing`, PRD E-09, E-10) |
 | `reply_previews.generation_status`, `letter_chat_messages.processing_status`, `reply_documents.generation_status` | `queued → processing → ready`; `queued → failed`; `processing → failed`; a failed item can be requested again (new `queued`). A `ready` draft of a German letter can be requested again too, and keeps its old text and PDF until the new ones are ready |
 | `reply_documents.document_status` | `draft → locked → sent` (no way back) |
@@ -1319,3 +1342,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-27 | 0.48 | `letter_chat_messages`: new error code `preview_changed` (§3.6); a downgrade of its migration turns this code into `internal_error`; the chat limit under the lock of the letter (§5) (T-255, T-256, MEMORY D-345) |
 | 2026-12-28 | 0.49 | `letter_chat_messages`: new error code `letter_usage_limit_reached` (§3.6); a downgrade of its migration turns this code into `internal_error`; `token_usages`: a surely free failed call has complete counts (§3.4) (T-466, MEMORY D-346) |
 | 2026-12-28 | 0.50 | §5: the `admin` feature reads through the services of the feature that owns the table (T-325, T-327, T-328, MEMORY D-370) |
+| 2026-12-29 | 0.51 | New table `data_export_files`; `data_exports` without `storage_path`, one open export per user, two new transitions to `expired` (§2 ERD text, §3.9, §4, §5, §7, §10, §11) (T-339 – T-341, MEMORY D-371); the drawing follows with K-117 |
