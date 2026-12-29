@@ -413,7 +413,7 @@
     "periodRangeText": "01.01.2000 থেকে 31.12.2100 পর্যন্ত একটি দিন লিখুন।",
     "periodOrderText": "শেষ দিন প্রথম দিনের আগে হতে পারে না।",
     "applyFiltersButton": "ফিল্টার প্রয়োগ করুন",
-    "clearFiltersButton": "ফিল্টার মুছুন",
+    "clearFiltersButton": "ফিল্টার সরান",
     "errorSummaryTitle": "অনুগ্রহ করে এগুলো ঠিক করুন:",
     "errorSummaryItem": "{fieldLabel}: {errorText}"
   },
@@ -438,13 +438,13 @@
     "accountUnknown": "অবস্থা জানা নেই",
     "subscriptionStatusLabel": "সাবস্ক্রিপশন",
     "neverSubscribed": "কখনো ছিল না",
-    "transactionsLabel": "লেনদেন",
+    "transactionsLabel": "চিঠির কাজ",
     "downloadsLabel": "ডাউনলোড",
     "createdLabel": "তৈরির তারিখ"
   },
   "adminBilling": {
     "title": "বিলিং",
-    "introText": "সব ব্যবহারকারীর ইনভয়েস: আগে খসড়া, তারপর নতুনগুলো। এই তালিকা প্রতিবার লোড হলে অডিট লগে তা লেখা হয়। প্রথম বা শেষ দিন দিলে শুধু ইস্যুর তারিখ আছে এমন ইনভয়েস দেখা যায়।",
+    "introText": "সব ব্যবহারকারীর ইনভয়েস: আগে খসড়া, তারপর নতুনগুলো। এই তালিকা প্রতিবার লোড হলে অডিট লগে তা লেখা হয়। প্রথম বা শেষ দিন দিলে শুধু সেই ইনভয়েসগুলো দেখা যায়, যেগুলোর তারিখ আছে।",
     "emptyText": "এখনো কোনো ইনভয়েস নেই।",
     "emptyFilterText": "এই ফিল্টারের সঙ্গে মেলে এমন কোনো ইনভয়েস নেই।",
     "listLabel": "ইনভয়েসের তালিকা",
@@ -456,8 +456,8 @@
     "statusVoid": "বাতিল",
     "statusUnknown": "অবস্থা জানা নেই",
     "customerNumberLabel": "গ্রাহক নম্বর",
-    "amountLabel": "পরিমাণ",
-    "issuedLabel": "ইস্যুর তারিখ",
+    "amountLabel": "টাকার পরিমাণ",
+    "issuedLabel": "ইনভয়েসের তারিখ",
     "paidLabel": "পরিশোধের তারিখ"
   },
   "adminAuditLog": {
@@ -469,8 +469,8 @@
     "entryTitle": "{table}: {action}",
     "timeLabel": "সময়",
     "adminLabel": "অ্যাডমিন",
-    "targetLabel": "সারির আইডি",
-    "actionLabel": "কাজ",
+    "targetLabel": "রেকর্ডের আইডি",
+    "actionLabel": "কাজের ধরন",
     "actionCreate": "তৈরি করা হয়েছে",
     "actionUpdate": "বদলানো হয়েছে",
     "actionDelete": "মুছে ফেলা হয়েছে",
