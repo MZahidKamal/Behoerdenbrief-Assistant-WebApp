@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.75
+**Document Version:** 0.76
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -125,12 +125,17 @@ Provider disk encryption (Supabase, Render) is an additional layer **(verify)**,
 
 ### 5.3 Key rotation
 
-1. Add the new key to `ENCRYPTION_KEYS`, set `ENCRYPTION_KEY_CURRENT_VERSION` to it, redeploy.
-2. New writes use the new key; old values stay readable.
-3. Run `start_reencryption`; the `reencrypt_with_current_key` task rewrites all columns and files in batches. In a table whose content may never change (`letter_header_versions`), a trigger allows this update only when the key version in the first byte is different, the length is the same and no other column changes; the task compares the content itself before it writes (DATA_MODEL §3.5, MEMORY D-334).
+1. First deploy: add the new key to `ENCRYPTION_KEYS` of the server and the worker. `ENCRYPTION_KEY_CURRENT_VERSION` stays as it is. Wait until no old process runs any more. Server and worker start one after the other, and a process without the new key could not read what the other one writes with it.
+2. Second deploy: set `ENCRYPTION_KEY_CURRENT_VERSION` to the new key. New writes use the new key; old values stay readable. Wait again until no old process runs, and note this time: it is the last moment at which something was written with the old key.
+3. Run `start_reencryption`; the `reencrypt_with_current_key` task rewrites all columns and files in batches (ARCHITECTURE §4.3, MEMORY D-374). In a table whose content may never change (`letter_header_versions`), a trigger allows this update only when the key version in the first byte is different, the length is the same and no other column changes; the task compares the content itself before it writes (DATA_MODEL §3.5, MEMORY D-334).
    - A locked reply document changes its text and its PDF together, in one `UPDATE` (DATA_MODEL §5, MEMORY D-336). The database cannot see the key of a file, but it sees the key of the text. So its trigger accepts a new PDF path only together with a new key of the text, and only in the same folder.
-   - The order is: upload the PDF with the new key to a new path; read both files and both texts back and compare them; update the row; delete the old file only after the commit. A crash then leaves at most one file too many, never a row without its file.
-4. When the task reports zero old values, remove the old key.
+   - The order for every file (letter pages and reply PDFs): save the new path in `pending_file_deletions`; upload the file with the new key to this path; read both files back and compare them; then, in one transaction, change the row (only when its old path is still there), take the new path off the list and put the old path on it. A crash then leaves at most one file too many, and the cleanup job deletes it. There is never a row without its file.
+   - The old file stays for one hour (`pending_file_deletions.not_before`), because a download token or a running task can still hold its path.
+   - No log line shows a key, a path or a content: only table, column, row id, key version and counts.
+4. Read the last log line of the task, "The change to the current encryption key is finished". Remove the old key only when all of this is true:
+   - `old_key_can_be_removed` is `yes`. This means zero old and zero unreadable values and files. With `no`, solve the cause and run the command again.
+   - `DATA_EXPORT_RETENTION_DAYS` plus one day have passed since the time of step 2. Files of data exports are not re-encrypted, because they are deleted after this time.
+   - The command ran after the time of step 2. When in doubt, run it once more; a second run changes nothing.
 
 Rotate immediately if a key may have leaked; otherwise review yearly.
 
@@ -610,3 +615,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-29 | 0.73 | §15: the browser Sentry replaces the token of a download path in a breadcrumb (T-351, MEMORY D-372) |
 | 2026-12-29 | 0.74 | §4.2: what the account deletion does with the sessions and the login, admins refused; §7: no file is forgotten after a deletion; §11: `DELETE /me` in the authentication limit; §16.3, §16.4: list of deleted and kept data, the new table (T-234, T-337, MEMORY D-373). The header had stayed at 0.72 |
 | 2026-12-29 | 0.75 | §10: a new try of a failed preview has a usage limit too; §11: the start of a preview counts in the chat limit (T-252, MEMORY D-349) |
+| 2026-12-29 | 0.76 | §5.3: a new key needs two deploys, the order of the file steps, and when the old key can be removed (T-348, T-349, MEMORY D-374) |

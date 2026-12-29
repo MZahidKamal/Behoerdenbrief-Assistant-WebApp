@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.42
+**Document Version:** 2.43
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -1561,6 +1561,7 @@ Total: 466 tasks.
   - Learn: Removing EXIF data; blocking work in threads
   - Note: Waits for a Pillow version that fixes GHSA-rr9w-vmjp-9cg9 and is older than 7 days (MEMORY K-96). Pillow and pillow-heif are approved for the package T-134 + T-135, with a clean pip-audit and without an exception. All rules are decided in MEMORY D-213.
   - Note: To settle in this package or in T-219: the cleaned file gets a new path and the original is deleted, and `content_type` becomes `image/jpeg`. But DATA_MODEL says that `letter_pages` is append-only and has no `updated_at`. Settled on 2026-12-25 with T-213: a page can change, and it still has only `created_at` (MEMORY D-222).
+  - Note: The cleaned file also sets `letter_pages.file_key_version` to the current key version, in the same `UPDATE` as its new path. This `UPDATE` checks the old path too, because the change to a new encryption key can give the page another path at the same moment (T-349, MEMORY D-374)
 
 - [ ] **T-135** · HEIC images
   - Part: backend
@@ -1571,6 +1572,7 @@ Total: 466 tasks.
   - Note: One package with T-134, and one function for all three image types (MEMORY D-213). Only the main image of a HEIC file is used. pi-heif is not used, because it is discontinued.
   - Note: Test also with one real HEIC photo from an iPhone without private content. The developer gives the photo for a local check; it never goes into the repository.
   - Note: In the same hand check with the real iPhone: the bottom bar of the user area stands above the home indicator (MEMORY K-116), a HEIC photo can be chosen and sent on `/upload` (T-239), and the cut dialog works with a finger: the corners, the sliders and the buttons (T-238)
+  - Note: The new file sets `file_key_version` and checks the old path, as in the Note of T-134 (MEMORY D-374)
 
 - [x] **T-136** **[Check K-12, K-14]** · ClamAV in the worker
   - Part: backend
@@ -2395,6 +2397,8 @@ Total: 466 tasks.
   - Note: The shared background work changes only the status and the error code, so `processing_step` stays after the end. This task clears the step at the end of the work, and the API shows it only while the status is `processing`. No CHECK enforces this (MEMORY D-222)
   - Note: This task chooses the time limit of `process_letter`. The model calls alone need up to 1,680 seconds at the worst: reading, translation and explanation with 360 seconds each, all tries together, and the loop of the recognition with 600 seconds (T-153, T-166, MEMORY D-342, D-343), and 361 more for the vectors of the search. The scan comes on top. Allowed are at most 1,800 seconds (`MAXIMUM_TIMEOUT_SECONDS`), and Redis gives a message out again after 3,600 (`VISIBILITY_TIMEOUT_SECONDS`). Saving finished steps in between would solve it too. Normal is much less: all calls for 10 half-full pages took 112 seconds together, with the preview and the German letter (MEMORY D-340)
   - Note: `save_in_own_transaction` (`core/repeated_save.py`) can save a paid result here too: a short transaction of its own, and only the save is tried again, for up to 48 seconds. After it, the service releases the session of the work and ends the run with `WorkStopReason.RESULT_SAVED`. It needs a transaction of the work that holds no lock on a row, and a save that checks the status and `work_start_count` itself (MEMORY D-346)
+  - Note: Every file that this task stores sets `letter_pages.file_key_version`, and the `UPDATE` of a path checks the old path (T-349, MEMORY D-374)
+  - Note: The old broken uploads of the Notes above have rows without a file. The change to a new encryption key counts them as not readable, so the old key cannot be removed before this task has ended such letters and their rows of missing files are gone (MEMORY D-374)
 
 - [ ] **T-220** · PDF pages to images
   - Part: backend
@@ -2895,6 +2899,7 @@ Total: 466 tasks.
   - Note: A letter may be created while questions of the preview are open. No document forbids it, and SCREENS S-12 shows the questions as a soft list. `build_german_letter_request` gets them as `open_questions`; what is open is not in the letter. The user must see this state before (T-274). An answer with an attachment that the preview does not have is `invented_attachment`, invalid output (T-465, MEMORY D-341)
   - Note: Lock the letter first with `lock_ready_letter`, then read the states and start the draft. The chat refuses a question while the draft is `queued` or `processing`, and this endpoint refuses a draft while a chat answer is open (API_DESIGN §4.6); only the common lock makes both safe for two requests at the same moment (MEMORY D-345)
   - Note: The German letter never asks for the usage limit of the letter. Its calls count, but a letter at the limit still gets its German letter (T-466, MEMORY D-346)
+  - Note: `reply_documents` has no column for the key of the PDF: the key version of the text tells it. So the text and the PDF of a draft are always encrypted with the same key and saved in one `UPDATE`. Read the path of the old PDF only in the last transaction, under the lock of the row, because the change to a new encryption key can have given it another path. That change leaves a draft alone while it is `queued` or `processing` (T-349, MEMORY D-374)
 
 - [ ] **T-265** · Outdated draft and chat blocking
   - Part: backend
@@ -3661,14 +3666,14 @@ Total: 466 tasks.
   - Note: `purge_old_tool_calls` works with the trigger on `llm_tool_calls`: it lets rows be deleted only when they are older than 1 year (T-157, MEMORY D-217)
   - Note: Delete also the rows of `data_exports` that are `expired` or `failed` and have had no files for 90 days (SECURITY §16.4). Never delete a row that still has rows in `data_export_files`: they name files that the storage has not deleted yet (MEMORY D-371)
 
-- [ ] **T-348** · Command `start_reencryption`
+- [x] **T-348** · Command `start_reencryption`
   - Part: backend
   - Done when: The command enqueues `reencrypt_with_current_key`; test
   - Depends on: T-027, T-042
   - Read: SECURITY §5.3
   - Learn: Operations commands
 
-- [ ] **T-349** · Task `reencrypt_with_current_key`
+- [x] **T-349** · Task `reencrypt_with_current_key`
   - Part: backend
   - Done when: Re-encrypts columns and files with an old key version in batches; tests with two key versions
   - Depends on: T-348, T-127, T-131
@@ -3677,6 +3682,7 @@ Total: 466 tasks.
   - Note: Decided (MEMORY D-334): on `letter_header_versions` (T-404) a trigger allows the update only with another key version in the first byte, the same length and no other changed column. So update only this one column, and only rows with an old key. The database cannot see the content: decrypt the new value and compare it with the old text before the update. Write the JSON text back as it was, because a new form can have another length
   - Note: Decided (MEMORY D-336): on a locked or sent row of `reply_documents` the trigger allows `german_text_encrypted` and `pdf_storage_path` only together, in one `UPDATE`, with no other changed column; for the text the same rule as above holds. Order: upload the PDF with the new key to a new path in the same folder, compare both texts and both files, update the row, delete the old file only after the commit (SECURITY §5.3). Do the same for a draft
   - Note: A new key never changes `reply_previews.text_changed_at`, or every draft would look outdated (MEMORY D-336)
+  - Note: Done together with T-348 (MEMORY D-374). The tests use a storage fake and invented keys; the first run with the real storage is not tried yet. Before the first real rotation, read SECURITY §5.3 again: two deploys, then the command
 
 - [ ] **T-350** · Frontend: delete account
   - Part: frontend
@@ -4217,3 +4223,4 @@ Total: 466 tasks.
 | 2026-12-29 | 2.40 | T-234 (brought forward before T-233) and T-337 done (one package, MEMORY D-373); Notes in T-338 (what is still open, needed before payments), T-090 (order of a reactivation), T-344 and T-345 (empty retention date) and T-350 (answers of the route) |
 | 2026-12-29 | 2.41 | Note in T-350: a slow or lost answer of `DELETE /me` is not an error |
 | 2026-12-29 | 2.42 | T-249, T-250 and T-252 done (one package, MEMORY D-349), before T-230 and T-231; T-230 starts the preview when a reply is needed (moved from T-250); Notes in T-274 (text for the new `403`), T-281 and T-382 (close the routes of the reply chat too); T-350 corrected: a lost answer of `DELETE /me` is no proof of a deletion |
+| 2026-12-29 | 2.43 | T-348 and T-349 done (one package, MEMORY D-374); Notes in T-134, T-135, T-219 and T-264 (set the key version of a new file, check the old path) |
