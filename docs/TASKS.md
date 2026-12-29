@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.34
+**Document Version:** 2.35
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -3408,6 +3408,7 @@ Total: 466 tasks.
   - Learn: Idempotent daily jobs
   - Note: Take the scheduled rows with `remind_on` up to today in Berlin, not only equal to today, because the worker can be down for a day. When the deadline is already over, cancel. When several days of one letter are due, send only once and cancel the others. Check the deadline and the two switches again at the moment of sending. Set `reminder_status` and `sent_at` in one `UPDATE`; a sent or canceled row cannot change any more. A row can disappear at any time, and the job follows the lock order user, letters, reminders, or locks only the reminder (MEMORY D-228)
   - Note: Decided by the reviewer: the status is set to `sent` after the provider has accepted the message, because a missed deadline is worse than a second message. To keep second messages rare: each reminder has its own short transaction; the row is claimed, so two workers never send it together; no lock is held while the provider is called; an idempotency key made from the reminder id is passed on where the provider supports one. Email and push are separate: when one of them was accepted, a retry never sends that one again. This task decides how this is stored; a new column is allowed (MEMORY D-228)
+  - Note: The settings page `/notifications` (S-14) exists since T-322, so users already choose their days and the email switch. No reminder is sent before this task, also not by email (MEMORY D-354)
 
 - [x] **T-322** · Frontend: reminder settings
   - Part: frontend
@@ -4179,3 +4180,4 @@ Total: 466 tasks.
 | 2026-12-28 | 2.32 | T-306, T-325, T-327, T-328 and T-331 done (one package, MEMORY D-370); Notes in T-313 (drafts), T-326 (period, incomplete tokens), T-332 (tokens as "at least"), T-333 (no search at each letter, search text not in the page address, `null` values), T-334 (id of an admin) and T-368 (no query in error reports) |
 | 2026-12-28 | 2.33 | T-333 and T-334 done (one package, MEMORY D-353); Note of T-334 (an entry has the id of its admin); Notes in T-332 (the period fields exist; its link in the admin rail in a low window) |
 | 2026-12-29 | 2.34 | T-299 and T-322 done (one package, MEMORY D-354), T-322 without push and without a navigation item; Note in T-323 (it builds the push switch and the device list) |
+| 2026-12-29 | 2.35 | Note in T-321: the settings page exists, but no reminder is sent before this task |
