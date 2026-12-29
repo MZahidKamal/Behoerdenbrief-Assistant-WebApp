@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.40
+**Document Version:** 2.41
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -3678,7 +3678,7 @@ Total: 466 tasks.
   - Depends on: T-338, T-106
   - Read: PRD H-05; API_DESIGN §2.4; SCREENS S-13, S-26
   - Learn: Dangerous actions in the UI
-  - Note: The route exists since T-337. Body exactly `{ "confirmation": "delete_my_account" }`. `403 recent_login_required`: ask for the password again; a login through the reset link does not count. `403 forbidden` for an admin: do not show the button there. `403 account_deleted`: it is already done, show the result page. `503`: nothing was changed. The answer can take some seconds. After `204` every session is dead: clear all local data and the session without asking the API (MEMORY D-373)
+  - Note: The route exists since T-337. Body exactly `{ "confirmation": "delete_my_account" }`. `403 recent_login_required`: ask for the password again; a login through the reset link does not count. `403 forbidden` for an admin: do not show the button there. `403 account_deleted`: it is already done, show the result page. `503`: nothing was changed. The answer can take more than a minute when outside services are slow, although the account is already deleted after the first moment. So the page must not end in an error: a lost answer or `403 account_deleted` after the click means that it is done. After `204` every session is dead: clear all local data and the session without asking the API (MEMORY D-373)
 
 - [x] **T-351** · Frontend: download my data
   - Part: frontend
@@ -4209,3 +4209,4 @@ Total: 466 tasks.
 | 2026-12-29 | 2.38 | T-351 done (MEMORY D-372); Note in T-372: a storage error starts an export again (MEMORY K-128) |
 | 2026-12-29 | 2.39 | Note in T-457: count of the runs and the rule when the task may be cancelled (MEMORY K-81) |
 | 2026-12-29 | 2.40 | T-234 (brought forward before T-233) and T-337 done (one package, MEMORY D-373); Notes in T-338 (what is still open, needed before payments), T-090 (order of a reactivation), T-344 and T-345 (empty retention date) and T-350 (answers of the route) |
+| 2026-12-29 | 2.41 | Note in T-350: a slow or lost answer of `DELETE /me` is not an error |

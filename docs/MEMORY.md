@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.63
+**Document Version:** 2.64
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -1195,6 +1195,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Measured on the TestDB, without network, for 300 letters with 1,200 pages beside 3,000 letters of another user: 0.09 to 0.17 seconds for the request, 11 statements in the transaction, locks for 0.07 to 0.14 seconds.
 - Known limits: the answer waits for Supabase Auth (up to 2 × 10 seconds) and for the storage of the exports (up to 60 seconds) when they hang. A download token works until its file is deleted, normally seconds; when the storage or the queue is down, until its end after 15 minutes.
 - Known limit: a trial that was running stays as it is. After a reactivation it can be used until its old end; it is never longer, and there is no new one (PRD A-10).
+- Known limit: the login job takes the 20 oldest accounts of each run. When these always fail, later ones wait. It is no security gap, because the API refuses a deleted account at every request. T-090 or the first real case changes the order.
 - Reason: Rules in the task prompt; the right to deletion (GDPR Art. 17), PRD H-04 and H-05. With only a task, the files would stay for ever when Redis is down or the worker dies.
 - Alternatives (all not chosen): files: only a task after the commit, or a second look at the end of the deletion; login: disable it inside the transaction.
 - Details: API_DESIGN §2.4, §4.3, §4.5; DATA_MODEL §3.1, §3.13, §5, §11; ARCHITECTURE §7.4, §7.10; SECURITY §4.2, §7, §16.4; `test_letter_deletion.py`, `test_me_deletion.py`, `test_deletion_races.py`, `test_delete_pending_files.py`, `test_account_deletion.py`, `test_pending_file_deletions_table.py`; TASKS T-090, T-234, T-337, T-338, T-344, T-345, T-350; MEMORY D-183, D-194, D-225, D-227, D-228, D-345, D-371, K-112
@@ -3339,3 +3340,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-29 | 2.61 | D-164: an E2E test that runs out of time saves evidence of its page; K-127: second case, facts of both traces, the repetition; K-81: the noise of 2026-12-27 and the count of 72 runs |
 | 2026-12-29 | 2.62 | K-127: the most likely cause, the next step, and the limit that the recorder is always on; D-164: the same limit |
 | 2026-12-29 | 2.63 | D-373: delete a letter and the own account, with the table of the files that wait (T-234, T-337, parts of T-338); K-112 done |
+| 2026-12-29 | 2.64 | D-373: known limit of the login job |
