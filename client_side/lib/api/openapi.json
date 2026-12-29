@@ -341,6 +341,255 @@
         ]
       }
     },
+    "/api/v1/me/data-exports": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "List Data Exports",
+        "description": "List the data exports of the user, the newest first (API_DESIGN §4.3).\n\nAccess: User, also with a read-only account. The frontend asks again while\nan export is `queued` or `processing`. Only a ready export has parts. The\nlist has at most 30 exports.\n\nArgs:\n    current_user: The user who asks.\n    database_session: The session of the request.\n    clock: Decides whether an export is over.\n\nReturns:\n    The exports.",
+        "operationId": "list_data_exports",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExportListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Create Data Export",
+        "description": "Start an export of all data of the user (API_DESIGN §4.3).\n\nAccess: User, also with a read-only account. The work runs in the\nbackground, so the answer has the status `queued`. While an export waits or\nis being built, the answer is this one, and no second one starts. Only a\nreally new export counts for the limit of 3 per day.\n\nArgs:\n    current_user: The user who asks.\n    database_session: The session of the request.\n    rate_limiter: Counts the new exports.\n    rate_limit_groups: The export limit is in it.\n    task_sender: Sends the background task.\n\nReturns:\n    The new export, or the open one.",
+        "operationId": "create_data_export",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExportResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/data-exports/{data_export_id}/download-token": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Create Data Export Download Token",
+        "description": "Create a one-time link to one ZIP file (API_DESIGN §1.8, §4.3).\n\nAccess: User, also with a read-only account. The link is for one part, and\nthe browser saves the file. An export of another user, an unknown id and an\nunknown part give the same `404 not_found`. An export that is not finished\ngives `409 invalid_state`, and one that is over `410 data_export_expired`.\n\nArgs:\n    data_export_id: The export.\n    download_request: The number of the part.\n    current_user: The user who asks.\n    database_session: The session of the request.\n    download_token_store: Stores the token.\n    clock: Decides whether the export is over.\n\nReturns:\n    The path of the download and its end time.",
+        "operationId": "create_data_export_download_token",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "data_export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Data Export Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataExportDownloadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadTokenResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The user has no such export or no such part.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The export is not ready.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The time of the export is over.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/authorities": {
       "get": {
         "tags": [
@@ -3898,6 +4147,117 @@
         ],
         "title": "Currency",
         "description": "The currencies of prices and invoices."
+      },
+      "DataExportDownloadRequest": {
+        "properties": {
+          "part_number": {
+            "type": "integer",
+            "maximum": 9999.0,
+            "minimum": 1.0,
+            "title": "Part Number"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "part_number"
+        ],
+        "title": "DataExportDownloadRequest",
+        "description": "Which ZIP file the user wants to download.\n\nAttributes:\n    part_number: The number of the file, from 1."
+      },
+      "DataExportListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DataExportResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "DataExportListResponse",
+        "description": "The data exports of the user, the newest first.\n\nAttributes:\n    items: At most 30 exports."
+      },
+      "DataExportPartResponse": {
+        "properties": {
+          "part_number": {
+            "type": "integer",
+            "title": "Part Number"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "part_number",
+          "size_bytes"
+        ],
+        "title": "DataExportPartResponse",
+        "description": "One ZIP file of a data export.\n\nAttributes:\n    part_number: The number of the file, from 1.\n    size_bytes: The size of the file that the user downloads."
+      },
+      "DataExportResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "export_status": {
+            "$ref": "#/components/schemas/DataExportStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/DataExportPartResponse"
+            },
+            "type": "array",
+            "title": "Parts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "export_status",
+          "created_at",
+          "expires_at",
+          "parts"
+        ],
+        "title": "DataExportResponse",
+        "description": "One data export of the user (API_DESIGN §4.3).\n\nAttributes:\n    id: The export id.\n    export_status: The state. `expired` also when the files are over but\n        not deleted yet.\n    created_at: When the user asked for it.\n    expires_at: Until when the user can download it; only for `ready` and\n        `expired`.\n    parts: The ZIP files in their order; empty unless the state is `ready`."
+      },
+      "DataExportStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "processing",
+          "ready",
+          "failed",
+          "expired"
+        ],
+        "title": "DataExportStatus",
+        "description": "The state of one data export (DATA_MODEL §3.9, §11)."
       },
       "DeliveryMethod": {
         "type": "string",

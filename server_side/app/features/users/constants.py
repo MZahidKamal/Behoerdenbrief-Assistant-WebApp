@@ -74,6 +74,8 @@ class UsersErrorCode(StrEnum):
     # The signup code is wrong, expired or already used, or no account waits
     # for a code with this email. One code for every case (API_DESIGN §4.2).
     INVALID_VERIFICATION_CODE = "invalid_verification_code"
+    # The time of the data export is over, so its files are gone (PRD H-06).
+    DATA_EXPORT_EXPIRED = "data_export_expired"
 
 
 class RegistrationRefusalReason(StrEnum):
@@ -146,6 +148,47 @@ class PasswordChangeRefusalReason(StrEnum):
     PASSWORD_IS_LEAKED = "password_is_leaked"  # noqa: S105  (a log reason)
     # Supabase Auth has no user with the token's user id.
     AUTHENTICATION_USER_NOT_FOUND = "authentication_user_not_found"
+
+
+class DataExportStatus(StrEnum):
+    """The state of one data export (DATA_MODEL §3.9, §11)."""
+
+    QUEUED = "queued"
+    PROCESSING = "processing"
+    READY = "ready"
+    FAILED = "failed"
+    # The time is over, a newer export is ready, or something that is in the
+    # export was deleted. Its files are gone or go away soon.
+    EXPIRED = "expired"
+
+
+# The user has to wait for these exports. There is at most one of them per user.
+OPEN_DATA_EXPORT_STATUSES: Final = (
+    DataExportStatus.QUEUED,
+    DataExportStatus.PROCESSING,
+)
+
+
+class DataExportErrorCode(StrEnum):
+    """Why a data export failed (API_DESIGN §3.4)."""
+
+    INTERNAL_ERROR = "internal_error"
+
+
+# The full name of the task, because the service cannot import it.
+EXPORT_USER_DATA_TASK_NAME: Final = "app.features.users.tasks.export_user_data"
+
+# The shared limit is 30 minutes. This leaves time for the clean-up.
+DATA_EXPORT_TIMEOUT_SECONDS: Final = 1_700
+
+# The largest ZIP file before the encryption. The bucket and the free plan of
+# Supabase allow 50 MiB for one file (MEMORY D-371).
+MAXIMUM_DATA_EXPORT_PART_BYTES: Final = 40 * 1024 * 1024
+
+# A worker that was told to stop can still store its last file. So the rows that
+# name the files stay for this time after an export has ended. It is longer than
+# the longest run.
+DATA_EXPORT_FILE_ROWS_KEPT_FOR: Final = timedelta(hours=1)
 
 
 class ProfileChangeRefusalReason(StrEnum):

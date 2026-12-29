@@ -74,6 +74,41 @@ class RegistrationServiceUnavailableError(AppException):
     title = "Service unavailable"
 
 
+class DataExportNotFoundError(AppException):
+    """The user has no such data export, or it has no part with this number.
+
+    The answer is the same for an unknown export, the export of another user and
+    an unknown part, so nobody learns which ids exist (API_DESIGN §2.3).
+    """
+
+    code = CommonErrorCode.NOT_FOUND
+    status = 404
+    title = "Data export not found"
+
+
+class DataExportNotReadyError(AppException):
+    """The export waits, is being built or has failed (API_DESIGN §4.3).
+
+    Args:
+        export_status: The state that the export has now.
+    """
+
+    code = CommonErrorCode.INVALID_STATE
+    status = 409
+    title = "Invalid state"
+
+    def __init__(self, export_status: str) -> None:
+        super().__init__(f"The data export is in the state {export_status}.")
+
+
+class DataExportExpiredError(AppException):
+    """The time of the export is over, so nobody can download it any more."""
+
+    code = UsersErrorCode.DATA_EXPORT_EXPIRED
+    status = 410
+    title = "Data export expired"
+
+
 class PasswordChangeServiceUnavailableError(AppException):
     """Supabase Auth cannot be reached, is too slow or fails.
 

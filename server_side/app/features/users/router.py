@@ -5,18 +5,22 @@ Each route calls one service function (RULES §4.1).
 
 from datetime import date
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import SecretBytes
 
+from app.core.background_task_sender import BackgroundTaskSender
 from app.core.date_and_time import Clock, get_berlin_calendar_day
 from app.core.dependencies import (
     AuthenticationRateLimit,
     CurrentUser,
     DatabaseSession,
     get_authentication_adapter,
+    get_background_task_sender,
     get_clock,
+    get_download_token_store,
     get_encryption_keys,
     get_identity_hash_key,
     get_leaked_password_checker,
@@ -24,14 +28,23 @@ from app.core.dependencies import (
     get_rate_limit_hash_key,
     get_rate_limiter,
 )
+from app.core.download_tokens import DownloadTokenResponse, DownloadTokenStore
 from app.core.encryption import EncryptionKeys
-from app.core.exceptions import FieldErrorCode
+from app.core.exceptions import FieldErrorCode, describe_problem_answer
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import RateLimitGroups
 from app.features.billing import service as billing_service
-from app.features.users import notification_settings_service, repository, service
+from app.features.users import (
+    data_export_service,
+    notification_settings_service,
+    repository,
+    service,
+)
 from app.features.users.repository import UserAddress, UserIdentity
 from app.features.users.schemas import (
+    DataExportDownloadRequest,
+    DataExportListResponse,
+    DataExportResponse,
     NotificationSettingsChangeRequest,
     NotificationSettingsResponse,
     OwnAccountChangeRequest,
@@ -447,6 +460,123 @@ async def change_own_password(
         clock=clock,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/me/data-exports",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="create_data_export",
+)
+async def create_data_export(
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    rate_limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    rate_limit_groups: Annotated[RateLimitGroups, Depends(get_rate_limit_groups)],
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
+) -> DataExportResponse:
+    """Start an export of all data of the user (API_DESIGN §4.3).
+
+    Access: User, also with a read-only account. The work runs in the
+    background, so the answer has the status `queued`. While an export waits or
+    is being built, the answer is this one, and no second one starts. Only a
+    really new export counts for the limit of 3 per day.
+
+    Args:
+        current_user: The user who asks.
+        database_session: The session of the request.
+        rate_limiter: Counts the new exports.
+        rate_limit_groups: The export limit is in it.
+        task_sender: Sends the background task.
+
+    Returns:
+        The new export, or the open one.
+    """
+    data_export = await data_export_service.start_data_export(
+        database_session,
+        user_id=current_user.user.id,
+        rate_limiter=rate_limiter,
+        rate_limit_groups=rate_limit_groups,
+        task_sender=task_sender,
+    )
+    return DataExportResponse.model_validate(data_export, from_attributes=True)
+
+
+@router.get("/me/data-exports", operation_id="list_data_exports")
+async def list_data_exports(
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> DataExportListResponse:
+    """List the data exports of the user, the newest first (API_DESIGN §4.3).
+
+    Access: User, also with a read-only account. The frontend asks again while
+    an export is `queued` or `processing`. Only a ready export has parts. The
+    list has at most 30 exports.
+
+    Args:
+        current_user: The user who asks.
+        database_session: The session of the request.
+        clock: Decides whether an export is over.
+
+    Returns:
+        The exports.
+    """
+    data_exports = await data_export_service.list_data_exports(
+        database_session, user_id=current_user.user.id, clock=clock
+    )
+    return DataExportListResponse(
+        items=[
+            DataExportResponse.model_validate(data_export, from_attributes=True)
+            for data_export in data_exports
+        ]
+    )
+
+
+@router.post(
+    "/me/data-exports/{data_export_id}/download-token",
+    operation_id="create_data_export_download_token",
+    responses={
+        404: describe_problem_answer("The user has no such export or no such part."),
+        409: describe_problem_answer("The export is not ready."),
+        410: describe_problem_answer("The time of the export is over."),
+    },
+)
+async def create_data_export_download_token(
+    data_export_id: UUID,
+    download_request: DataExportDownloadRequest,
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    download_token_store: Annotated[
+        DownloadTokenStore, Depends(get_download_token_store)
+    ],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> DownloadTokenResponse:
+    """Create a one-time link to one ZIP file (API_DESIGN §1.8, §4.3).
+
+    Access: User, also with a read-only account. The link is for one part, and
+    the browser saves the file. An export of another user, an unknown id and an
+    unknown part give the same `404 not_found`. An export that is not finished
+    gives `409 invalid_state`, and one that is over `410 data_export_expired`.
+
+    Args:
+        data_export_id: The export.
+        download_request: The number of the part.
+        current_user: The user who asks.
+        database_session: The session of the request.
+        download_token_store: Stores the token.
+        clock: Decides whether the export is over.
+
+    Returns:
+        The path of the download and its end time.
+    """
+    return await data_export_service.create_data_export_download_token(
+        database_session,
+        user_id=current_user.user.id,
+        data_export_id=data_export_id,
+        part_number=download_request.part_number,
+        download_token_store=download_token_store,
+        clock=clock,
+    )
 
 
 def _require_minimum_age(date_of_birth: date, clock: Clock) -> None:

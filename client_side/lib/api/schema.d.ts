@@ -290,6 +290,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/data-exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Data Exports
+         * @description List the data exports of the user, the newest first (API_DESIGN §4.3).
+         *
+         *     Access: User, also with a read-only account. The frontend asks again while
+         *     an export is `queued` or `processing`. Only a ready export has parts. The
+         *     list has at most 30 exports.
+         *
+         *     Args:
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *         clock: Decides whether an export is over.
+         *
+         *     Returns:
+         *         The exports.
+         */
+        get: operations["list_data_exports"];
+        put?: never;
+        /**
+         * Create Data Export
+         * @description Start an export of all data of the user (API_DESIGN §4.3).
+         *
+         *     Access: User, also with a read-only account. The work runs in the
+         *     background, so the answer has the status `queued`. While an export waits or
+         *     is being built, the answer is this one, and no second one starts. Only a
+         *     really new export counts for the limit of 3 per day.
+         *
+         *     Args:
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *         rate_limiter: Counts the new exports.
+         *         rate_limit_groups: The export limit is in it.
+         *         task_sender: Sends the background task.
+         *
+         *     Returns:
+         *         The new export, or the open one.
+         */
+        post: operations["create_data_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/data-exports/{data_export_id}/download-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Data Export Download Token
+         * @description Create a one-time link to one ZIP file (API_DESIGN §1.8, §4.3).
+         *
+         *     Access: User, also with a read-only account. The link is for one part, and
+         *     the browser saves the file. An export of another user, an unknown id and an
+         *     unknown part give the same `404 not_found`. An export that is not finished
+         *     gives `409 invalid_state`, and one that is over `410 data_export_expired`.
+         *
+         *     Args:
+         *         data_export_id: The export.
+         *         download_request: The number of the part.
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *         download_token_store: Stores the token.
+         *         clock: Decides whether the export is over.
+         *
+         *     Returns:
+         *         The path of the download and its end time.
+         */
+        post: operations["create_data_export_download_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/authorities": {
         parameters: {
             query?: never;
@@ -1735,6 +1822,78 @@ export interface components {
          * @enum {string}
          */
         Currency: "EUR";
+        /**
+         * DataExportDownloadRequest
+         * @description Which ZIP file the user wants to download.
+         *
+         *     Attributes:
+         *         part_number: The number of the file, from 1.
+         */
+        DataExportDownloadRequest: {
+            /** Part Number */
+            part_number: number;
+        };
+        /**
+         * DataExportListResponse
+         * @description The data exports of the user, the newest first.
+         *
+         *     Attributes:
+         *         items: At most 30 exports.
+         */
+        DataExportListResponse: {
+            /** Items */
+            items: components["schemas"]["DataExportResponse"][];
+        };
+        /**
+         * DataExportPartResponse
+         * @description One ZIP file of a data export.
+         *
+         *     Attributes:
+         *         part_number: The number of the file, from 1.
+         *         size_bytes: The size of the file that the user downloads.
+         */
+        DataExportPartResponse: {
+            /** Part Number */
+            part_number: number;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /**
+         * DataExportResponse
+         * @description One data export of the user (API_DESIGN §4.3).
+         *
+         *     Attributes:
+         *         id: The export id.
+         *         export_status: The state. `expired` also when the files are over but
+         *             not deleted yet.
+         *         created_at: When the user asked for it.
+         *         expires_at: Until when the user can download it; only for `ready` and
+         *             `expired`.
+         *         parts: The ZIP files in their order; empty unless the state is `ready`.
+         */
+        DataExportResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            export_status: components["schemas"]["DataExportStatus"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Expires At */
+            expires_at: string | null;
+            /** Parts */
+            parts: components["schemas"]["DataExportPartResponse"][];
+        };
+        /**
+         * DataExportStatus
+         * @description The state of one data export (DATA_MODEL §3.9, §11).
+         * @enum {string}
+         */
+        DataExportStatus: "queued" | "processing" | "ready" | "failed" | "expired";
         /**
          * DeliveryMethod
          * @description How the user got a version for the first time. This locked it.
@@ -3322,6 +3481,147 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_data_exports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExportListResponse"];
+                };
+            };
+        };
+    };
+    create_data_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExportResponse"];
+                };
+            };
+        };
+    };
+    create_data_export_download_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                data_export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataExportDownloadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadTokenResponse"];
+                };
+            };
+            /** @description The user has no such export or no such part. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The export is not ready. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The time of the export is over. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
             };
             /** @description Validation Error */
             422: {

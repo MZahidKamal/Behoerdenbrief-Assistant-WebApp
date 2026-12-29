@@ -36,6 +36,7 @@ from app.features.users.constants import (
     MIN_REMINDER_DAYS_BEFORE_DEADLINE,
     MINIMUM_AGE_IN_YEARS,
     AccountStatus,
+    DataExportStatus,
     UserRole,
 )
 from app.features.users.identity_normalisation import (
@@ -489,6 +490,60 @@ class NotificationSettingsChangeRequest(BaseModel):
     def refuse_null(cls, value: object) -> object:
         """Refuse a sent `null` with `refuse_null_value`."""
         return refuse_null_value(value)
+
+
+class DataExportPartResponse(BaseModel):
+    """One ZIP file of a data export.
+
+    Attributes:
+        part_number: The number of the file, from 1.
+        size_bytes: The size of the file that the user downloads.
+    """
+
+    part_number: int
+    size_bytes: int
+
+
+class DataExportResponse(BaseModel):
+    """One data export of the user (API_DESIGN §4.3).
+
+    Attributes:
+        id: The export id.
+        export_status: The state. `expired` also when the files are over but
+            not deleted yet.
+        created_at: When the user asked for it.
+        expires_at: Until when the user can download it; only for `ready` and
+            `expired`.
+        parts: The ZIP files in their order; empty unless the state is `ready`.
+    """
+
+    id: UUID
+    export_status: DataExportStatus
+    created_at: datetime
+    expires_at: datetime | None
+    parts: list[DataExportPartResponse]
+
+
+class DataExportListResponse(BaseModel):
+    """The data exports of the user, the newest first.
+
+    Attributes:
+        items: At most 30 exports.
+    """
+
+    items: list[DataExportResponse]
+
+
+class DataExportDownloadRequest(BaseModel):
+    """Which ZIP file the user wants to download.
+
+    Attributes:
+        part_number: The number of the file, from 1.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    part_number: Annotated[StrictInt, Field(ge=1, le=9_999)]
 
 
 class OwnAccountChangeRequest(BaseModel):

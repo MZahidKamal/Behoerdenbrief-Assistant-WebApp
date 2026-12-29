@@ -1,0 +1,124 @@
+"""Background tasks of the `users` feature (ARCHITECTURE §7.10).
+
+Beat sends the periodic job. Its time is in `BEAT_SCHEDULE`
+(`app/worker/celery_app.py`).
+"""
+
+import logging
+from datetime import timedelta
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.background_work import BackgroundWorkKind
+from app.core.config import Settings, get_settings
+from app.core.date_and_time import SystemClock
+from app.core.encryption import EncryptionKeys
+from app.features.users import data_export_service
+from app.features.users.constants import (
+    DATA_EXPORT_TIMEOUT_SECONDS,
+    EXPORT_USER_DATA_TASK_NAME,
+    DataExportErrorCode,
+)
+from app.features.users.data_export_build_service import (
+    DataExportTools,
+    export_user_data,
+)
+from app.features.users.models import DataExport
+from app.integrations.storage.base import StorageAdapter
+from app.integrations.storage.supabase import SupabaseStorageAdapter
+from app.worker.background_tasks import create_background_task
+from app.worker.celery_app import DELETE_EXPIRED_DATA_EXPORTS_TASK_NAME, celery_app
+from app.worker.task_base import get_worker_session_factory, run_async
+
+# Enough to delete the files of many exports, also when the storage is slow.
+DELETE_EXPORTS_TIMEOUT_SECONDS = 4 * 60.0
+DELETE_EXPORTS_TIME_LIMIT_SECONDS = 5 * 60
+
+logger = logging.getLogger(__name__)
+
+DATA_EXPORT_BUILDING = BackgroundWorkKind(
+    name="data_export",
+    id_column=DataExport.id,
+    status_column=DataExport.export_status,
+    start_count_column=DataExport.work_start_count,
+    updated_at_column=DataExport.updated_at,
+    error_code_column=DataExport.error_code,
+    error_codes=frozenset(DataExportErrorCode),
+)
+
+
+def build_storage_adapter(settings: Settings) -> StorageAdapter:
+    """Build the adapter of the real storage. It makes no call.
+
+    Args:
+        settings: The app settings.
+
+    Returns:
+        A new adapter.
+    """
+    return SupabaseStorageAdapter(
+        str(settings.supabase_url), settings.supabase_secret_key
+    )
+
+
+def build_data_export_tools(settings: Settings) -> DataExportTools:
+    """Build the real outside parts of the export. It makes no call.
+
+    Args:
+        settings: The app settings.
+
+    Returns:
+        New parts for one run.
+    """
+    return DataExportTools(
+        session_factory=get_worker_session_factory(),
+        storage_adapter=build_storage_adapter(settings),
+        encryption_keys=EncryptionKeys.from_settings(settings),
+        clock=SystemClock(),
+        kept_for=timedelta(days=settings.data_export_retention_days),
+    )
+
+
+async def _export_user_data(
+    database_session: AsyncSession, data_export_id: UUID
+) -> None:
+    await export_user_data(
+        database_session,
+        data_export_id,
+        tools=build_data_export_tools(get_settings()),
+    )
+
+
+export_user_data_task = create_background_task(
+    celery_app,
+    name=EXPORT_USER_DATA_TASK_NAME,
+    work_kind=DATA_EXPORT_BUILDING,
+    service_function=_export_user_data,
+    timeout_seconds=DATA_EXPORT_TIMEOUT_SECONDS,
+)
+
+
+async def _delete_expired_data_exports(database_session: AsyncSession) -> int:
+    return await data_export_service.delete_expired_data_exports(
+        database_session,
+        session_factory=get_worker_session_factory(),
+        storage_adapter=build_storage_adapter(get_settings()),
+        clock=SystemClock(),
+    )
+
+
+@celery_app.task(
+    name=DELETE_EXPIRED_DATA_EXPORTS_TASK_NAME,
+    shared=False,
+    time_limit=DELETE_EXPORTS_TIME_LIMIT_SECONDS,
+)
+def delete_expired_data_exports() -> None:
+    """Delete the files of the data exports that are over (PRD H-06)."""
+    cleaned_count = run_async(
+        _delete_expired_data_exports, timeout_seconds=DELETE_EXPORTS_TIMEOUT_SECONDS
+    )
+    logger.info(
+        "The files of old data exports are deleted",
+        extra={"data_export_count": cleaned_count},
+    )
