@@ -1178,6 +1178,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (reviewer), limit: an own text for `429` at the start, without a number. It is also right for the general limit.
 - Found in the work: Sentry would have kept the path of a file request, with its token, in a breadcrumb. `scrubRequestUrl` now replaces the token with `***`.
 - Decision (reviewer), settings: `next dev` stops at its start with one message that names all missing and wrong `NEXT_PUBLIC_*` settings, never a value. The build does not check, because the CI has no values (D-151). The rule for the polling interval is there only once (`lib/public-settings.ts`).
+- Decision (reviewer), pictures: the 40 visual baselines of the profile page are new. The edge and the tint of the sheet changed in them too, because its gradient goes over the full height, and its shadow and the fixed background lie at another place of the taller sheet.
 - Known limit: the whole file is in the memory of the browser until it is saved (at most 40 MiB for each part). Saving on a real iPhone is not tested (K-130).
 - Reason: Rules in the task prompt. When the storage fails, an opened link would lead out of the app to a page with JSON. On 2026-12-29 `/letters` crashed on the computer of the developer because one setting was missing, and the start page had not shown it.
 - Alternatives (all not chosen): download: open the link, or a "Download all" button (browsers block several downloads); settings: check them in the build too.
