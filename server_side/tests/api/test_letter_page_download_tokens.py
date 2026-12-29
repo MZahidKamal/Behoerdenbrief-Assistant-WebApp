@@ -14,10 +14,12 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.core.database import create_session_factory
 from app.core.file_storage import (
     build_personal_file_path,
     store_encrypted_file_at_path,
 )
+from app.features.file_deletion.service import delete_pending_files
 from app.features.letters.constants import (
     LetterErrorCode,
     LetterPageContentType,
@@ -287,6 +289,55 @@ async def test_page_token_opens_the_decrypted_page_only_once(
     disposition = download.headers.get("Content-Disposition")
     assert disposition == f'inline; filename="{file_name}"'
     assert second_download.status_code == 404
+
+
+async def test_old_page_token_gives_nothing_after_the_letter_is_deleted(
+    access_level_application: FastAPI,
+    access_level_client: httpx.AsyncClient,
+    token_store: InMemoryDownloadTokenStore,
+    storage_adapter: ObservedStorageAdapter,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> None:
+    allure.dynamic.story("PRD H-04")
+
+    # Arrange: two tokens of the same page.
+    user_id, header = await save_letter_user(test_database_engine, signing_key)
+    letter_id, page_id = await _save_letter_with_page(test_database_engine, user_id)
+    [page] = await list_saved_pages(test_database_engine)
+    await store_encrypted_file_at_path(
+        b"the page",
+        StorageBucket.LETTERS,
+        page.storage_path,
+        storage_adapter=storage_adapter,
+        encryption_keys=access_level_application.state.encryption_keys,
+    )
+    first_url, second_url = [
+        (
+            await access_level_client.post(
+                _build_path(letter_id, page_id), headers=header
+            )
+        )
+        .json()
+        .get("download_url")
+        for _ in range(2)
+    ]
+
+    # Act: the task that the deletion sends has not run yet at the first use.
+    deletion = await access_level_client.delete(
+        f"{LETTERS_ROUTE_PATH}/{letter_id}", headers=header
+    )
+    download_before_the_task = await access_level_client.get(first_url)
+    await delete_pending_files(
+        create_session_factory(test_database_engine), storage_adapter
+    )
+    download_after_the_task = await access_level_client.get(second_url)
+
+    # Assert: a token lives until the file is gone, not longer.
+    assert deletion.status_code == 204
+    assert download_before_the_task.status_code == 200
+    assert download_after_the_task.status_code == 404
+    assert b"the page" not in download_after_the_task.content
 
 
 async def test_create_page_token_is_refused_for_a_heic_image(

@@ -363,6 +363,20 @@ class PasswordChangeRequest(BaseModel):
     password: Password
 
 
+class AccountDeletionRequest(BaseModel):
+    """The body of `DELETE /api/v1/me` (API_DESIGN §4.3).
+
+    An unknown field is refused.
+
+    Attributes:
+        confirmation: A fixed text, so no request deletes an account by mistake.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    confirmation: Literal["delete_my_account"]
+
+
 class UserAddressResponse(BaseModel):
     """The postal address in `GET /api/v1/me` (API_DESIGN §4.3).
 

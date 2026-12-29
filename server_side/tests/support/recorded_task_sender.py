@@ -18,16 +18,16 @@ class RecordedTaskSender:
     """
 
     def __init__(self) -> None:
-        self.sent_tasks: list[tuple[str, UUID]] = []
+        self.sent_tasks: list[tuple[str, UUID | None]] = []
         self.is_unavailable = False
         self.before_send: Callable[[], Awaitable[None]] | None = None
 
-    async def send_task(self, task_name: str, work_id: UUID) -> None:
+    async def send_task(self, task_name: str, work_id: UUID | None = None) -> None:
         """Remember one task.
 
         Args:
             task_name: The full name of the task.
-            work_id: The id of the row with the work.
+            work_id: The id of the row with the work, or `None` for a job.
 
         Raises:
             OperationalError: `is_unavailable` is `True`.

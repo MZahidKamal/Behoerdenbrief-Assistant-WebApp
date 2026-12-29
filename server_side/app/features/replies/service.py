@@ -75,3 +75,18 @@ async def get_locked_version_counts(
     return await repository.count_locked_versions_by_user(
         database_session, select_letters_of_users(user_ids)
     )
+
+
+async def list_pdf_paths_of_letters(
+    database_session: AsyncSession, letter_ids: Collection[UUID]
+) -> list[str]:
+    """Read where all reply PDFs of letters are, before the letters are deleted.
+
+    Args:
+        database_session: The session that also deletes the letters.
+        letter_ids: The letters. The caller has checked their owner.
+
+    Returns:
+        The paths in the bucket `replies`. Never log or show them.
+    """
+    return await repository.list_pdf_paths(database_session, letter_ids)

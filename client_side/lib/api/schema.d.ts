@@ -193,7 +193,27 @@ export interface paths {
         get: operations["get_own_account"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Own Account
+         * @description Delete the own account with all letters (API_DESIGN §4.3).
+         *
+         *     Access: User, also with a read-only account and with an incomplete profile.
+         *     It needs a password login under 5 minutes old and the fixed text in the
+         *     body. All letters, their files, the address and the data exports go away,
+         *     and every session ends. The name, the email, the transactions and the
+         *     invoices stay. An admin account gives `403 forbidden`.
+         *
+         *     Args:
+         *         _account_deletion_request: The checked body.
+         *         current_user: The account and its checked token.
+         *         database_session: The session of the request.
+         *         session_factory: Gives the session that saves the disabled login.
+         *         authentication_adapter: Ends the sessions and disables the login.
+         *         storage_adapter: Deletes the files of the data exports.
+         *         task_sender: Sends the task that deletes the files of the letters.
+         *         clock: Gives the moment of the deletion.
+         */
+        delete: operations["delete_own_account"];
         options?: never;
         head?: never;
         /**
@@ -1135,7 +1155,25 @@ export interface paths {
         get: operations["get_letter"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Letter
+         * @description Delete a letter with everything that belongs to it (API_DESIGN §4.5).
+         *
+         *     Access: User, also with a read-only account. It works in every status and
+         *     cannot be undone. The transaction stays, so the letter still counts for its
+         *     month. All data exports of the user end, because they have a copy of the
+         *     letter. A letter of another user, a letter that is deleted already and an
+         *     unknown id give the same `404 not_found`.
+         *
+         *     Args:
+         *         letter_id: The letter.
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *         storage_adapter: Deletes the files of the data exports.
+         *         task_sender: Sends the task that deletes the files of the letter.
+         *         clock: Gives the end time of the data exports.
+         */
+        delete: operations["delete_letter"];
         options?: never;
         head?: never;
         /**
@@ -1416,6 +1454,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccountDeletionRequest
+         * @description The body of `DELETE /api/v1/me` (API_DESIGN §4.3).
+         *
+         *     An unknown field is refused.
+         *
+         *     Attributes:
+         *         confirmation: A fixed text, so no request deletes an account by mistake.
+         */
+        AccountDeletionRequest: {
+            /**
+             * Confirmation
+             * @constant
+             */
+            confirmation: "delete_my_account";
+        };
         /**
          * AccountStatus
          * @description The stage of an account (DATA_MODEL §3.1, §11).
@@ -3396,6 +3450,37 @@ export interface operations {
             };
         };
     };
+    delete_own_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountDeletionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_own_account: {
         parameters: {
             query?: never;
@@ -4582,6 +4667,57 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LetterResponse"];
                 };
+            };
+            /** @description The user has no letter with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_letter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                letter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The user has no letter with this id. */
             404: {

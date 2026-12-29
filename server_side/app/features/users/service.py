@@ -70,6 +70,8 @@ from app.features.users.identity_normalisation import (
 from app.features.users.models import User
 from app.features.users.repository import (
     DecryptedUser,
+    LockedAccount,
+    LockedNotificationSettings,
     NewUser,
     UserAddress,
     UserIdentity,
@@ -570,7 +572,7 @@ async def change_password(
         InvalidTokenError: Supabase Auth has no user with the token's user id.
         PasswordChangeServiceUnavailableError: Supabase Auth cannot be reached.
     """
-    if not _has_recent_login(access_token, clock.now()):
+    if not has_recent_login(access_token, clock.now(), is_reset_link_accepted=True):
         _log_refused_password_change(PasswordChangeRefusalReason.RECENT_LOGIN_MISSING)
         raise RecentLoginRequiredError
 
@@ -633,6 +635,49 @@ class NotificationSettings:
     reminder_days_before_deadline: tuple[int, ...]
 
 
+def require_open_account[AccountType: (LockedAccount, LockedNotificationSettings)](
+    account: AccountType | None,
+) -> AccountType:
+    """Refuse an account that was deleted since the check of the token.
+
+    Args:
+        account: What a lock of the row has read, or `None` without a row.
+
+    Returns:
+        The same values.
+
+    Raises:
+        InvalidTokenError: The account is gone.
+        AccountDeletedError: The account was deleted.
+    """
+    if account is None:
+        reason = "No account exists for the token user."
+        raise InvalidTokenError(reason)
+    if account.account_status in DELETED_ACCOUNT_STATUSES:
+        raise AccountDeletedError
+    return account
+
+
+async def keep_account_open(database_session: AsyncSession, user_id: UUID) -> None:
+    """Make sure that nobody deletes the account until the commit.
+
+    Everything that saves new personal data of a user calls it first. So a
+    deletion of the account finds all rows, or the new rows are never saved. It
+    is the first lock of the transaction (MEMORY D-228).
+
+    Args:
+        database_session: The session that also saves the new rows.
+        user_id: The id of the account.
+
+    Raises:
+        InvalidTokenError: The account is gone since the check of the token.
+        AccountDeletedError: The account was deleted since then.
+    """
+    require_open_account(
+        await repository.lock_account(database_session, user_id, is_shared=True)
+    )
+
+
 async def lock_notification_settings(
     database_session: AsyncSession, user_id: UUID, *, is_shared: bool
 ) -> NotificationSettings:
@@ -656,14 +701,11 @@ async def lock_notification_settings(
         InvalidTokenError: The account is gone since the check of the token.
         AccountDeletedError: The account was deleted since then.
     """
-    settings = await repository.get_locked_notification_settings(
-        database_session, user_id, is_shared=is_shared
+    settings = require_open_account(
+        await repository.get_locked_notification_settings(
+            database_session, user_id, is_shared=is_shared
+        )
     )
-    if settings is None:
-        reason = "No account exists for the token user."
-        raise InvalidTokenError(reason)
-    if settings.account_status in DELETED_ACCOUNT_STATUSES:
-        raise AccountDeletedError
     return NotificationSettings(
         reminder_email_enabled=settings.reminder_email_enabled,
         reminder_push_enabled=settings.reminder_push_enabled,
@@ -952,6 +994,12 @@ async def change_own_identity(
 class OwnAccountChangeRepository(OwnIdentityChangeRepository, Protocol):
     """The reads and writes that `PATCH /me` needs (RULES §4.1, MEMORY D-186)."""
 
+    async def lock_account(
+        self, database_session: AsyncSession, user_id: UUID, *, is_shared: bool
+    ) -> LockedAccount | None:
+        """Lock the row of one account and read its status."""
+        ...
+
     async def update_user_address(
         self,
         database_session: AsyncSession,
@@ -1032,10 +1080,17 @@ async def change_own_account(
         The account after the change; the router builds the answer.
 
     Raises:
+        InvalidTokenError: The account is gone since the check of the token.
+        AccountDeletedError: The account was deleted since then.
         PossibleExistingAccountError: The new identity matches another account.
         RuntimeError: The row or an identity value of the account is missing.
         DecryptionFailedError: A stored value was changed or moved.
     """
+    # A deletion at the same moment has removed the address. Without the lock,
+    # this request would write a new one into the deleted account.
+    require_open_account(
+        await users_repository.lock_account(database_session, user_id, is_shared=False)
+    )
     account = await change_own_identity(
         database_session,
         user_id,
@@ -1095,13 +1150,25 @@ async def _change_own_address(
     )
 
 
-def _has_recent_login(access_token: VerifiedAccessToken, now: datetime) -> bool:
-    # A `password` login, or an `otp` login from the reset link (T-391 hand
-    # test), under 5 minutes old (API_DESIGN §2.4).
+def has_recent_login(
+    access_token: VerifiedAccessToken, now: datetime, *, is_reset_link_accepted: bool
+) -> bool:
+    """Tell whether the token shows a login under 5 minutes old.
+
+    Args:
+        access_token: The checked token of the request.
+        now: The current time.
+        is_reset_link_accepted: Whether the `otp` login of the reset link counts
+            too. Only a new password may accept it (API_DESIGN §2.4).
+
+    Returns:
+        `True` when one accepted login is new enough.
+    """
     login_times = [
         authentication_method.authenticated_at
         for authentication_method in access_token.authentication_methods
-        if authentication_method.method == EMAIL_OTP_AUTHENTICATION_METHOD
+        if is_reset_link_accepted
+        and authentication_method.method == EMAIL_OTP_AUTHENTICATION_METHOD
     ]
     if access_token.password_authenticated_at is not None:
         login_times.append(access_token.password_authenticated_at)

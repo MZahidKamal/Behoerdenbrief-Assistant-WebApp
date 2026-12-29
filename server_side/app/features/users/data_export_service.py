@@ -1,7 +1,7 @@
 """Start, show, download and end the data exports of a user (PRD H-06, H-04).
 
-This module never imports the `letters` feature: the deletion of a letter will
-call `end_all_exports_of_user` (T-234), and `letters` must be able to import it.
+This module never imports the `letters` feature: the deletion of a letter calls
+`end_all_exports_of_user`, so `letters` must be able to import it.
 The work itself is in `data_export_build_service.py`.
 """
 
@@ -41,6 +41,7 @@ from app.features.users.exceptions import (
     DataExportNotReadyError,
 )
 from app.features.users.models import DataExport
+from app.features.users.service import keep_account_open
 from app.integrations.storage.base import (
     StorageAdapter,
     StorageAdapterError,
@@ -98,7 +99,10 @@ async def start_data_export(
     Raises:
         RateLimitExceededError: Too many new exports today. Nothing is saved.
         RateLimitServiceUnavailableError: Redis is down. Nothing is saved.
+        InvalidTokenError: The account is gone since the check of the token.
+        AccountDeletedError: The account was deleted since then.
     """
+    await keep_account_open(database_session, user_id)
     while True:
         new_export = await repository.add_queued_export(database_session, user_id)
         if new_export is not None:
@@ -233,8 +237,8 @@ async def end_all_exports_of_user(
 ) -> None:
     """End every export of a user and delete its files (PRD H-04).
 
-    The deletion of a letter (T-234) and of an account (T-338) call it in their
-    own transaction, after they have deleted the data. So no export with the
+    The deletion of a letter and of an account call it in their own
+    transaction, after they have deleted the data. So no export with the
     deleted data can become ready afterwards: the work locks its letters before
     it ends, and it stops when its own row is not running any more.
 

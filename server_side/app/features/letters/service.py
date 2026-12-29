@@ -32,6 +32,7 @@ from app.core.upload_places import UploadAlreadyRunningError
 from app.core.uploaded_file_checks import CheckedFile, check_uploaded_files
 from app.features.authorities import service as authorities_service
 from app.features.authorities.service import AuthoritySummary
+from app.features.file_deletion import service as file_deletion_service
 from app.features.letters import repository
 from app.features.letters.constants import (
     ERROR_CODES_AFTER_MALWARE_SCAN,
@@ -54,6 +55,7 @@ from app.features.notifications import service as notifications_service
 from app.features.replies import service as replies_service
 from app.features.replies.service import LatestReplyVersion
 from app.features.transactions import service as transactions_service
+from app.features.users import data_export_service
 from app.features.users import service as users_service
 from app.integrations.storage.base import (
     StorageAdapter,
@@ -184,6 +186,8 @@ async def upload_letter(
     Raises:
         UploadedFileError: A file is not allowed.
         UploadAlreadyRunningError: Another request with this key still runs.
+        InvalidTokenError: The account is gone since the check of the token.
+        AccountDeletedError: The account was deleted since then.
         AccountReadOnlyError: The plan of the user has ended meanwhile.
         TransactionLimitReachedError: The monthly limit is used up.
         LetterStorageUnavailableError: The files could not be stored. Nothing
@@ -502,6 +506,85 @@ async def update_reminders_of_user(
     )
 
 
+async def delete_letter(
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    letter_id: UUID,
+    storage_adapter: StorageAdapter,
+    task_sender: BackgroundTaskSender,
+    clock: Clock,
+) -> None:
+    """Delete one letter with everything that belongs to it (PRD H-04).
+
+    It works in every state of the letter. Work that is still running finds no
+    letter any more and saves nothing. The record of the transaction stays, so
+    the letter still counts for its month.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The user who asks.
+        letter_id: The letter.
+        storage_adapter: Deletes the files of the data exports.
+        task_sender: Sends the task that deletes the files of the letter.
+        clock: Gives the end time of the data exports.
+
+    Raises:
+        LetterNotFoundError: This user has no letter with this id.
+        InvalidTokenError: The account is gone since the check of the token.
+        AccountDeletedError: The account was deleted since then.
+    """
+    # The lock order is user, letter, exports (MEMORY D-228).
+    await users_service.keep_account_open(database_session, user_id)
+    letter_ids = await repository.lock_letters_for_deletion(
+        database_session, user_id, letter_id
+    )
+    if not letter_ids:
+        raise LetterNotFoundError
+    await _delete_locked_letters(database_session, letter_ids)
+
+    file_deletion_service.send_deletion_after_commit(database_session, task_sender)
+    # A data export has a copy of the letter.
+    await data_export_service.end_all_exports_of_user(
+        database_session,
+        user_id=user_id,
+        storage_adapter=storage_adapter,
+        clock=clock,
+    )
+
+
+async def delete_all_letters_of_user(
+    database_session: AsyncSession, user_id: UUID
+) -> None:
+    """Delete all letters of an account that is being deleted (PRD H-05).
+
+    The caller sends the task for the files and ends the data exports.
+
+    Args:
+        database_session: The session that holds the lock on the account, so no
+            upload can add a letter.
+        user_id: The account.
+    """
+    letter_ids = await repository.lock_letters_for_deletion(database_session, user_id)
+    if letter_ids:
+        await _delete_locked_letters(database_session, letter_ids)
+
+
+async def _delete_locked_letters(
+    database_session: AsyncSession, letter_ids: Sequence[UUID]
+) -> None:
+    # The places of the files are saved in the same transaction. Afterwards no
+    # other row knows them.
+    await file_deletion_service.add_pending_files(
+        database_session,
+        letter_paths=await repository.list_page_paths(database_session, letter_ids),
+        reply_paths=await replies_service.list_pdf_paths_of_letters(
+            database_session, letter_ids
+        ),
+    )
+    await repository.delete_letters(database_session, letter_ids)
+
+
 def is_letter_scanned(
     processing_status: str, processing_step: str | None, error_code: str | None
 ) -> bool:
@@ -598,6 +681,8 @@ async def _save_letter_rows(
 ) -> tuple[UUID, list[str]] | None:
     # One short transaction: it locks the key and then the limit of the user
     # until its end, so nothing slow may happen here (MEMORY D-224).
+    # The body took a while. An account that was deleted meanwhile gets no letter.
+    await users_service.keep_account_open(database_session, user_id)
     await repository.release_key_of_dead_upload(database_session, user_id, upload_key)
     letter_id = await repository.add_uploaded_letter(
         database_session, user_id, upload_key
@@ -641,7 +726,14 @@ async def _remove_failed_upload(
                 database_session, letter_id
             )
             await repository.delete_letter(database_session, letter_id)
+            # The storage can still finish an upload that had raised an error.
+            # So the job deletes the files once more after an hour (MEMORY K-112).
+            await file_deletion_service.add_pending_files(
+                database_session, letter_paths=storage_paths
+            )
         else:
+            # When the user has deleted the letter meanwhile, the deletion has
+            # already written these paths down, and this changes nothing.
             # The next try of the user must not find this broken letter.
             await repository.release_upload_key(database_session, letter_id)
         await commit_and_run_after_commit_callbacks(database_session)

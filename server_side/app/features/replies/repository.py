@@ -374,6 +374,27 @@ async def find_preview_of_letter(
     )
 
 
+async def list_pdf_paths(
+    database_session: AsyncSession, letter_ids: Collection[UUID]
+) -> list[str]:
+    """Read where the PDFs of several letters are: the draft and every version.
+
+    Args:
+        database_session: The session that also deletes the letters.
+        letter_ids: The letters. The caller has checked their owner.
+
+    Returns:
+        The paths in the bucket `replies`. A document without a PDF has none.
+    """
+    pdf_storage_paths = await database_session.scalars(
+        select(ReplyDocument.pdf_storage_path).where(
+            ReplyDocument.letter_id.in_(letter_ids),
+            ReplyDocument.pdf_storage_path.is_not(None),
+        )
+    )
+    return [path for path in pdf_storage_paths if path is not None]
+
+
 async def lock_preview_of_letter(
     database_session: AsyncSession, letter_id: UUID
 ) -> ReplyPreview | None:

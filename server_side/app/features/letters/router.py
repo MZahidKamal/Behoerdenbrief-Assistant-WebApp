@@ -6,7 +6,7 @@ The app includes this router with the prefix `/api/v1`.
 from typing import Annotated, Any, Final
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.core.background_task_sender import BackgroundTaskSender
 from app.core.date_and_time import Clock
@@ -263,6 +263,47 @@ async def update_letter(
         clock=clock,
     )
     return LetterResponse.model_validate(letter, from_attributes=True)
+
+
+@router.delete(
+    "/letters/{letter_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    operation_id="delete_letter",
+    responses={404: describe_problem_answer("The user has no letter with this id.")},
+)
+async def delete_letter(
+    letter_id: UUID,
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    storage_adapter: Annotated[StorageAdapter, Depends(get_storage_adapter)],
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> None:
+    """Delete a letter with everything that belongs to it (API_DESIGN §4.5).
+
+    Access: User, also with a read-only account. It works in every status and
+    cannot be undone. The transaction stays, so the letter still counts for its
+    month. All data exports of the user end, because they have a copy of the
+    letter. A letter of another user, a letter that is deleted already and an
+    unknown id give the same `404 not_found`.
+
+    Args:
+        letter_id: The letter.
+        current_user: The user who asks.
+        database_session: The session of the request.
+        storage_adapter: Deletes the files of the data exports.
+        task_sender: Sends the task that deletes the files of the letter.
+        clock: Gives the end time of the data exports.
+    """
+    await service.delete_letter(
+        database_session,
+        user_id=current_user.user.id,
+        letter_id=letter_id,
+        storage_adapter=storage_adapter,
+        task_sender=task_sender,
+        clock=clock,
+    )
 
 
 @router.post(

@@ -10,9 +10,9 @@ from uuid import UUID
 
 @runtime_checkable
 class BackgroundTaskSender(Protocol):
-    """Sends the task for one row of the database."""
+    """Sends the task for one row of the database, or a job without a row."""
 
-    async def send_task(self, task_name: str, work_id: UUID) -> None:
+    async def send_task(self, task_name: str, work_id: UUID | None = None) -> None:
         """Put one task into the queue.
 
         Call it only after the commit of the row, for example with
@@ -20,6 +20,7 @@ class BackgroundTaskSender(Protocol):
 
         Args:
             task_name: The full name of the task.
-            work_id: The id of the row with the work.
+            work_id: The id of the row with the work. `None` for a job that
+                finds its work itself; it then gets no argument.
         """
         ...

@@ -11,6 +11,7 @@ from app.features.users.constants import AccountStatus
 from app.features.users.models import User
 from app.features.users.repository import (
     DecryptedUser,
+    LockedAccount,
     NewUser,
     UserAddress,
     UserIdentity,
@@ -213,6 +214,27 @@ class FakeUsersRepository:
         for stored_decrypted_user in self._stored_decrypted_users:
             if stored_decrypted_user.id == user_id:
                 return stored_decrypted_user
+        return None
+
+    async def lock_account(
+        self, database_session: AsyncSession, user_id: UUID, *, is_shared: bool
+    ) -> LockedAccount | None:
+        """Return the status and the role of the stored plain account.
+
+        Args:
+            database_session: Not used; the protocol needs it.
+            user_id: The id to look for.
+            is_shared: Not used; the fake has no locks.
+
+        Returns:
+            The values, or `None` when no account has this id.
+        """
+        for stored_decrypted_user in self._stored_decrypted_users:
+            if stored_decrypted_user.id == user_id:
+                return LockedAccount(
+                    account_status=stored_decrypted_user.account_status,
+                    role=stored_decrypted_user.role,
+                )
         return None
 
     async def update_user_identity(

@@ -31,12 +31,13 @@ class CeleryTaskSender:
         self._celery_app = celery_app
         self._socket_timeout_seconds = socket_timeout_seconds
 
-    async def send_task(self, task_name: str, work_id: UUID) -> None:
+    async def send_task(self, task_name: str, work_id: UUID | None = None) -> None:
         """Put one task into the queue.
 
         Args:
             task_name: The full name of the task.
-            work_id: The id of the row with the work.
+            work_id: The id of the row with the work, or `None` for a job that
+                finds its work itself.
 
         Raises:
             kombu.exceptions.OperationalError: Redis cannot be reached or does
@@ -44,9 +45,10 @@ class CeleryTaskSender:
                 after-commit hook logs the error (MEMORY D-057).
         """
         # Celery blocks while it sends, so it runs in a thread (RULES §4.3).
-        await asyncio.to_thread(self._send, task_name, str(work_id))
+        task_arguments = [] if work_id is None else [str(work_id)]
+        await asyncio.to_thread(self._send, task_name, task_arguments)
 
-    def _send(self, task_name: str, work_id: str) -> None:
+    def _send(self, task_name: str, task_arguments: list[str]) -> None:
         # The limits are only for this connection. In the settings of the app
         # they would also end the long, quiet waiting of the worker.
         with self._celery_app.connection_for_write() as connection:
@@ -59,7 +61,7 @@ class CeleryTaskSender:
             }
             self._celery_app.send_task(
                 task_name,
-                args=[work_id],
+                args=task_arguments,
                 connection=connection,
                 retry=False,
                 ignore_result=True,

@@ -42,6 +42,28 @@ async def test_send_task_puts_only_the_id_into_the_queue() -> None:
     assert isinstance(task_sender, BackgroundTaskSender)
 
 
+async def test_send_task_without_an_id_sends_no_arguments() -> None:
+    allure.dynamic.story("ARCHITECTURE §7.10")
+
+    # Arrange: such a task looks into the database for its work.
+    celery_app = Celery("sender-test", broker="memory://no-arguments")
+
+    # Act
+    await CeleryTaskSender(celery_app).send_task("tests.example")
+
+    # Assert
+    with (
+        celery_app.connection_for_read() as connection,
+        connection.SimpleQueue("celery") as queue,
+    ):
+        message = queue.get(block=False)
+        message.ack()
+    arguments, keyword_arguments, _ = message.payload
+    assert message.headers.get("task") == "tests.example"
+    assert arguments == []
+    assert keyword_arguments == {}
+
+
 async def test_send_task_gives_up_when_the_queue_never_answers() -> None:
     allure.dynamic.story("RULES §4.3")
 
