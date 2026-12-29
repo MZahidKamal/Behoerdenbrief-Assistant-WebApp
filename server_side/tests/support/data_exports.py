@@ -87,6 +87,8 @@ FORBIDDEN_SEARCH_QUERY: Final = "geheime Suchanfrage"
 FORBIDDEN_EXPLANATION_CHAT: Final = "Frage im Erklärungschat"
 FOREIGN_TEXT: Final = "Fremder Brief von Karim"
 FOREIGN_PAGE: Final = b"\xff\xd8 foreign page"
+FOREIGN_PLAN_NAME: Final = "Fremder Tarif"
+FOREIGN_INVOICE_NUMBER: Final = "FREMD-0002"
 
 LETTER_HEADER: Final[dict[str, Any]] = {
     "sender": {
@@ -409,7 +411,7 @@ def save_complete_account(world: DataExportWorld) -> UUID:
 
 
 def save_foreign_account(world: DataExportWorld) -> UUID:
-    """Save another user with a letter and its page.
+    """Save another user with a letter, its page, a subscription and an invoice.
 
     Args:
         world: The parts with the database and the storage.
@@ -437,6 +439,16 @@ def save_foreign_account(world: DataExportWorld) -> UUID:
         page = build_letter_page(letter_id)
         await _add_rows(session, page, build_transaction(user.id))
         await world.store_file(StorageBucket.LETTERS, page.storage_path, FOREIGN_PAGE)
+        subscription = await add_subscription_of_user(
+            session,
+            user.id,
+            SubscriptionStatus.ACTIVE,
+            {"display_name": FOREIGN_PLAN_NAME},
+        )
+        invoice = build_invoice(
+            user.id, subscription.id, invoice_number=FOREIGN_INVOICE_NUMBER
+        )
+        await _add_rows(session, invoice)
         return user.id
 
     return world.use_database(save)

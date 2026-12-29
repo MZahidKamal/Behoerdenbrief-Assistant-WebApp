@@ -7,6 +7,7 @@ step of the test can change the database, as another user or job would do.
 import asyncio
 import json
 import logging
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -14,17 +15,26 @@ from uuid import UUID, uuid4
 import allure
 import pytest
 from pydantic import SecretStr
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.background_work import BackgroundWorkStoppedError
-from app.core.database import create_database_engine, create_session_factory
+from app.core.database import (
+    commit_and_run_after_commit_callbacks,
+    create_database_engine,
+    create_session_factory,
+)
 from app.features.billing.models import Invoice, Subscription
 from app.features.letters import export_service as letters_export_service
 from app.features.letters.models import Letter, LetterPage
 from app.features.replies.export_service import read_reply_for_export
 from app.features.transactions.models import Transaction
-from app.features.users import data_export_build_service, data_export_service
+from app.features.users import (
+    data_export_build_service,
+    data_export_repository,
+    data_export_service,
+)
 from app.features.users.constants import DataExportStatus
 from app.features.users.data_export_build_service import (
     DataExportTools,
@@ -42,7 +52,9 @@ from tests.support.data_exports import (
     EXPORT_TIME,
     FORBIDDEN_EXPLANATION_CHAT,
     FORBIDDEN_SEARCH_QUERY,
+    FOREIGN_INVOICE_NUMBER,
     FOREIGN_PAGE,
+    FOREIGN_PLAN_NAME,
     FOREIGN_TEXT,
     LETTER_HEADER,
     DataExportWorld,
@@ -53,6 +65,7 @@ from tests.support.data_exports import (
     save_letter_with_pages,
 )
 from tests.support.encrypted_account_rows import TEST_ENCRYPTION_KEYS
+from tests.support.knowledge_requests import wait_until_a_statement_waits
 from tests.support.worker_runtime import use_own_session
 
 pytestmark = [allure.feature("users")]
@@ -415,17 +428,18 @@ def test_the_export_has_no_internal_and_no_foreign_value(
     async def read_internal_values(session: AsyncSession) -> list[str]:
         letters = (await session.scalars(select(Letter))).all()
         pages = (await session.scalars(select(LetterPage))).all()
-        invoice = (await session.scalars(select(Invoice))).one()
-        subscription = (await session.scalars(select(Subscription))).one()
+        invoices = (await session.scalars(select(Invoice))).all()
+        subscriptions = (await session.scalars(select(Subscription))).all()
+        assert len(invoices) == len(subscriptions) == 2
         user = await session.get_one(User, user_id)
         return [
             str(value)
             for value in (
                 user_id,
                 user.identity_hash,
-                invoice.stripe_invoice_id,
-                invoice.hosted_invoice_url,
-                subscription.stripe_subscription_id,
+                *(invoice.stripe_invoice_id for invoice in invoices),
+                *(invoice.hosted_invoice_url for invoice in invoices),
+                *(row.stripe_subscription_id for row in subscriptions),
                 *(letter.id for letter in letters),
                 *(page.id for page in pages),
                 *(page.storage_path for page in pages),
@@ -438,6 +452,8 @@ def test_the_export_has_no_internal_and_no_foreign_value(
         FORBIDDEN_SEARCH_QUERY,
         FORBIDDEN_EXPLANATION_CHAT,
         FOREIGN_TEXT,
+        FOREIGN_PLAN_NAME,
+        FOREIGN_INVOICE_NUMBER,
         "malware_detected",
         "llm_unavailable",
         "internal_error",
@@ -581,6 +597,24 @@ def test_a_new_export_ends_the_older_ready_ones(world: DataExportWorld) -> None:
     assert second_export.expires_at == world.clock.now() + timedelta(days=7)
     assert other_export.export_status == DataExportStatus.READY
     assert world.list_export_files() == {*second_paths, *other_paths}
+
+
+@story("MEMORY D-371 (one copy)")
+def test_an_end_time_that_is_over_is_not_moved_later(world: DataExportWorld) -> None:
+    """The user sees when the older export really ended."""
+    user_id = save_empty_account(world)
+    first_export_id = world.add_export(user_id)
+    world.run_export(first_export_id)
+    end_time = world.clock.now() + timedelta(days=7)
+    world.clock.move_forward(timedelta(days=8))
+    second_export_id = world.add_export(user_id)
+
+    world.run_export(second_export_id)
+
+    first_export, _ = world.read_export(first_export_id)
+    assert first_export is not None
+    assert first_export.export_status == DataExportStatus.EXPIRED
+    assert first_export.expires_at == end_time
 
 
 @story(FILES_STORY)
@@ -900,6 +934,88 @@ def test_an_export_that_is_ended_at_the_last_moment_stops(
     data_export, _ = world.read_export(export_id)
     assert data_export is not None
     assert data_export.export_status == DataExportStatus.EXPIRED
+    assert world.list_export_files() == set()
+
+
+@story(DELETION_STORY)
+def test_a_letter_cannot_go_away_while_its_export_ends(
+    world: DataExportWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """From the last check of the letters to the commit, a deletion waits."""
+    user_id, _, letter_id = _save_two_letters(world)
+    export_id = world.add_export(user_id)
+    set_export_ready = data_export_repository.set_export_ready
+    database_error_codes: list[str | None] = []
+
+    async def delete_letter(session: AsyncSession) -> None:
+        await session.execute(text("SET LOCAL lock_timeout = '500ms'"))
+        await _delete_letter(session, letter_id)
+
+    async def try_to_delete_first(*arguments: Any, **named_arguments: Any) -> None:
+        try:
+            await use_own_session(world.database_url, delete_letter)
+        except DBAPIError as error:
+            database_error_codes.append(getattr(error.orig, "sqlstate", None))
+        await set_export_ready(*arguments, **named_arguments)
+
+    monkeypatch.setattr(data_export_repository, "set_export_ready", try_to_delete_first)
+
+    world.run_export(export_id)
+
+    # The code of Postgres for "the lock was not free in time".
+    assert database_error_codes == ["55P03"]
+    assert _list_page_contents(world.open_parts(export_id)) == [FIRST_PAGE, SECOND_PAGE]
+
+
+@story(DELETION_STORY)
+def test_a_finished_export_and_a_deletion_never_block_each_other(
+    world: DataExportWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both lock the exports of the user in the same order (no deadlock)."""
+    user_id = save_empty_account(world)
+    # A deletion locks the smaller id first. This is the older export, which the
+    # work of the newer one wants to end.
+    older_export_id, newer_export_id = sorted((uuid4(), uuid4()))
+    world.run_export(world.add_export(user_id, id=older_export_id))
+    world.add_export(user_id, id=newer_export_id)
+    end_ready_exports = data_export_repository.end_ready_exports_of_user
+    deletions: list[Future[None]] = []
+
+    async def end_exports(session: AsyncSession) -> None:
+        await data_export_service.end_all_exports_of_user(
+            session, user_id=user_id, storage_adapter=world.storage, clock=world.clock
+        )
+        # As a request does it: the files go right after the commit.
+        await commit_and_run_after_commit_callbacks(session)
+
+    async def let_a_deletion_begin_first(
+        *arguments: Any, **named_arguments: Any
+    ) -> list[UUID]:
+        if not deletions:
+            deletions.append(executor.submit(world.use_database, end_exports))
+            engine = create_database_engine(world.database_url)
+            try:
+                await wait_until_a_statement_waits(engine)
+            finally:
+                await engine.dispose()
+        return await end_ready_exports(*arguments, **named_arguments)
+
+    monkeypatch.setattr(
+        data_export_repository, "end_ready_exports_of_user", let_a_deletion_begin_first
+    )
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        world.run_export(newer_export_id)
+        assert len(deletions) == 1
+        deletion_error = deletions[0].exception(timeout=20)
+
+    assert deletion_error is None
+    # One start was enough, so Postgres did not stop the work either.
+    assert world.storage.upload_count == 1
+    for export_id in (older_export_id, newer_export_id):
+        data_export, _ = world.read_export(export_id)
+        assert data_export is not None
+        assert data_export.export_status == DataExportStatus.EXPIRED
     assert world.list_export_files() == set()
 
 
