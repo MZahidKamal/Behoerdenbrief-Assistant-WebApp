@@ -203,6 +203,10 @@ class LetterPage(Base):
             name="content_type_allowed_values",
         ),
         CheckConstraint("storage_path <> ''", name="storage_path_not_empty"),
+        CheckConstraint(
+            "file_key_version BETWEEN 1 AND 255",
+            name="file_key_version_between_1_and_255",
+        ),
         # Explicit name: the naming convention would name only the first
         # column. The index of this rule also serves the foreign key.
         UniqueConstraint(
@@ -223,6 +227,9 @@ class LetterPage(Base):
     # The place of the encrypted file in the bucket `letters`. Two rows never
     # share a file, or deleting one letter would take a page from another.
     storage_path: Mapped[str] = mapped_column(Text, unique=True)
+    # The key that encrypted the file. Everybody who stores a page file sets it.
+    # Empty means unknown, so the file counts as old (SECURITY §5.3).
+    file_key_version: Mapped[int | None] = mapped_column(Integer)
     content_type: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")

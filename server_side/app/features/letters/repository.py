@@ -11,10 +11,11 @@ from datetime import date
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, delete, func, select, update
+from sqlalchemy import ColumnElement, and_, delete, func, not_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.key_rotation import OldFile, RowWithFile
 from app.features.letters.constants import (
     LONGEST_UPLOAD_DURATION,
     LetterKind,
@@ -34,6 +35,7 @@ class NewLetterPage:
     """One file of a new letter, before it is stored."""
 
     storage_path: str
+    file_key_version: int
     content_type: LetterPageContentType
 
 
@@ -193,6 +195,7 @@ async def add_letter_pages(
             letter_id=letter_id,
             page_number=page_number,
             storage_path=new_page.storage_path,
+            file_key_version=new_page.file_key_version,
             content_type=new_page.content_type,
         )
         for page_number, new_page in enumerate(new_pages, start=1)
@@ -513,6 +516,105 @@ async def find_letter_with_page_of_user(
     )
     row = result.one_or_none()
     return None if row is None else (row[0], row[1])
+
+
+async def find_page_with_old_key(
+    database_session: AsyncSession, current_key_version: int, after_id: UUID | None
+) -> OldFile | None:
+    """Find the next page whose file has another key than the current one.
+
+    There is no user in the query: only the job for a new encryption key calls
+    it, and it needs the pages of all users.
+
+    Args:
+        database_session: The session of the job.
+        current_key_version: The version of the current key.
+        after_id: The page before, or `None` for the first one.
+
+    Returns:
+        The page. It is in use while its upload can still run, because a failed
+        upload deletes only the paths that it knows.
+    """
+    statement = (
+        select(
+            LetterPage.id,
+            LetterPage.storage_path,
+            and_(
+                Letter.files_stored_at.is_(None), not_(_is_older_than_longest_upload())
+            ),
+        )
+        .join(Letter, Letter.id == LetterPage.letter_id)
+        # An unknown version counts as old too.
+        .where(LetterPage.file_key_version.is_distinct_from(current_key_version))
+        .order_by(LetterPage.id)
+        .limit(1)
+    )
+    if after_id is not None:
+        statement = statement.where(LetterPage.id > after_id)
+    row = (await database_session.execute(statement)).one_or_none()
+    if row is None:
+        return None
+    return OldFile(
+        row=RowWithFile(row_id=row[0], storage_path=row[1]), is_in_use=row[2]
+    )
+
+
+async def lock_page_file(
+    database_session: AsyncSession, letter_page_id: UUID
+) -> RowWithFile | None:
+    """Lock a page, and first its letter.
+
+    A deletion locks the letter before it reads the paths. So it either sees the
+    new path, or this function finds no page any more.
+
+    Args:
+        database_session: The session of the job.
+        letter_page_id: The page.
+
+    Returns:
+        The page as it is now, or `None` when it is gone.
+    """
+    await database_session.execute(
+        select(Letter.id)
+        .join(LetterPage, LetterPage.letter_id == Letter.id)
+        .where(LetterPage.id == letter_page_id)
+        # `FOR KEY SHARE`: other changes of the letter do not wait for it.
+        .with_for_update(read=True, key_share=True, of=Letter)
+    )
+    storage_path = await database_session.scalar(
+        select(LetterPage.storage_path)
+        .where(LetterPage.id == letter_page_id)
+        # `FOR NO KEY UPDATE`
+        .with_for_update(key_share=True)
+    )
+    if storage_path is None:
+        return None
+    return RowWithFile(row_id=letter_page_id, storage_path=storage_path)
+
+
+async def save_new_page_file(
+    database_session: AsyncSession,
+    old_row: RowWithFile,
+    new_row: RowWithFile,
+    key_version: int,
+) -> None:
+    """Save the new path of a page and the key version of its file.
+
+    Args:
+        database_session: The session that holds the lock on the page.
+        old_row: The page as it is. The UPDATE checks its path again.
+        new_row: The page with the new path.
+        key_version: The key of the new file.
+    """
+    await database_session.execute(
+        update(LetterPage)
+        .where(
+            LetterPage.id == old_row.row_id,
+            LetterPage.storage_path == old_row.storage_path,
+        )
+        .values(storage_path=new_row.storage_path, file_key_version=key_version)
+        .execution_options(synchronize_session=False)
+    )
 
 
 async def count_letters_of_user(

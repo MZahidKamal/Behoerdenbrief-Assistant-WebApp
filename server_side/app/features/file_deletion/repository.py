@@ -53,6 +53,87 @@ async def add_pending_files(
     )
 
 
+async def add_file_to_delete_later(
+    database_session: AsyncSession,
+    bucket: StorageBucket,
+    storage_path: str,
+    *,
+    delay: timedelta,
+) -> None:
+    """Insert the row of one file that must stay for a while.
+
+    Args:
+        database_session: The session of the caller.
+        bucket: The bucket of the file.
+        storage_path: The file. When it already waits, its row stays as it is.
+        delay: How long the job must not touch the file. The clock of the
+            database counts it.
+    """
+    await database_session.execute(
+        postgresql_insert(PendingFileDeletion)
+        .values(
+            bucket_name=bucket.value,
+            storage_path=storage_path,
+            not_before=func.now() + delay,
+        )
+        .on_conflict_do_nothing()
+    )
+
+
+async def take_back_file(
+    database_session: AsyncSession,
+    bucket: StorageBucket,
+    storage_path: str,
+    *,
+    smallest_rest: timedelta,
+) -> bool:
+    """Remove the row of a file that the job has surely not touched yet.
+
+    Args:
+        database_session: The session that also saves the new use of the file.
+        bucket: The bucket of the file.
+        storage_path: The file.
+        smallest_rest: How far away the time of the row must still be. A run of
+            the job that starts now can then not have read the row.
+
+    Returns:
+        `False` when there is no such row, or when its time is too near.
+    """
+    removed_id = await database_session.scalar(
+        delete(PendingFileDeletion)
+        .where(
+            PendingFileDeletion.bucket_name == bucket.value,
+            PendingFileDeletion.storage_path == storage_path,
+            PendingFileDeletion.first_deleted_at.is_(None),
+            PendingFileDeletion.not_before > func.now() + smallest_rest,
+        )
+        .returning(PendingFileDeletion.id)
+        .execution_options(synchronize_session=False)
+    )
+    return removed_id is not None
+
+
+async def allow_deletion_now(
+    database_session: AsyncSession, bucket: StorageBucket, storage_path: str
+) -> None:
+    """Let the next run of the job delete a file that should have stayed.
+
+    Args:
+        database_session: The session of the caller.
+        bucket: The bucket of the file.
+        storage_path: The file. Without a row, nothing changes.
+    """
+    await database_session.execute(
+        update(PendingFileDeletion)
+        .where(
+            PendingFileDeletion.bucket_name == bucket.value,
+            PendingFileDeletion.storage_path == storage_path,
+        )
+        .values(not_before=None)
+        .execution_options(synchronize_session=False)
+    )
+
+
 async def list_files_to_delete(
     database_session: AsyncSession,
     *,
@@ -82,7 +163,13 @@ async def list_files_to_delete(
             PendingFileDeletion.storage_path,
             is_last_time.label("is_last_time"),
         )
-        .where(or_(PendingFileDeletion.first_deleted_at.is_(None), is_last_time))
+        .where(
+            or_(PendingFileDeletion.first_deleted_at.is_(None), is_last_time),
+            or_(
+                PendingFileDeletion.not_before.is_(None),
+                PendingFileDeletion.not_before <= func.now(),
+            ),
+        )
         .order_by(PendingFileDeletion.id)
         .limit(limit)
     )

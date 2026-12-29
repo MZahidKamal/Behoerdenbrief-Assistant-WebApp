@@ -8,12 +8,21 @@ owner: a reply of another user is never even loaded (API_DESIGN §2.3).
 from collections.abc import Collection, Sequence
 from uuid import UUID
 
-from sqlalchemy import ScalarSelect, Subquery, func, select
+from sqlalchemy import (
+    ColumnElement,
+    ScalarSelect,
+    Subquery,
+    func,
+    not_,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
+from app.core.key_rotation import OldFile, RowWithFile, has_other_key_version
 from app.features.replies.constants import (
     ChatKind,
     ChatMessageStatus,
@@ -410,6 +419,136 @@ async def list_pdf_paths(
         )
     )
     return [path for path in pdf_storage_paths if path is not None]
+
+
+async def find_document_with_old_key(
+    database_session: AsyncSession, current_key_version: int, after_id: UUID | None
+) -> OldFile | None:
+    """Find the next document whose text and PDF have another key.
+
+    Both always change together, so the version in the text is also the one of
+    the PDF (MEMORY D-336). There is no user in the query: only the job for a
+    new encryption key calls it.
+
+    Args:
+        database_session: The session of the job.
+        current_key_version: The version of the current key.
+        after_id: The document before, or `None` for the first one.
+
+    Returns:
+        The document. It is in use while a new text is being generated.
+    """
+    statement = (
+        select(
+            ReplyDocument.id,
+            ReplyDocument.german_text_encrypted,
+            ReplyDocument.pdf_storage_path,
+            _is_document_in_use(),
+        )
+        .where(
+            has_other_key_version(
+                ReplyDocument.german_text_encrypted, current_key_version
+            )
+        )
+        .order_by(ReplyDocument.id)
+        .limit(1)
+    )
+    if after_id is not None:
+        statement = statement.where(ReplyDocument.id > after_id)
+    row = (await database_session.execute(statement)).one_or_none()
+    if row is None:
+        return None
+    return OldFile(
+        row=RowWithFile(
+            row_id=row[0],
+            text_encrypted=row[1],
+            storage_path=row[2],  # type: ignore[arg-type]  # A text has a PDF (CHECK).
+        ),
+        is_in_use=row[3],
+    )
+
+
+async def find_letter_id_of_document(
+    database_session: AsyncSession, reply_document_id: UUID
+) -> UUID | None:
+    """Read which letter a document belongs to. This never changes.
+
+    Args:
+        database_session: The session of the job.
+        reply_document_id: The document.
+
+    Returns:
+        The letter, or `None` when the document is gone.
+    """
+    return await database_session.scalar(
+        select(ReplyDocument.letter_id).where(ReplyDocument.id == reply_document_id)
+    )
+
+
+async def lock_document_file(
+    database_session: AsyncSession, reply_document_id: UUID
+) -> RowWithFile | None:
+    """Lock a document for a change of its text and its PDF.
+
+    Args:
+        database_session: The session that holds the lock on the letter.
+        reply_document_id: The document.
+
+    Returns:
+        The document as it is now. `None` when it is gone, or when a new text
+        is being generated since it was found.
+    """
+    result = await database_session.execute(
+        select(ReplyDocument.german_text_encrypted, ReplyDocument.pdf_storage_path)
+        .where(
+            ReplyDocument.id == reply_document_id,
+            ReplyDocument.pdf_storage_path.is_not(None),
+            not_(_is_document_in_use()),
+        )
+        # `FOR NO KEY UPDATE`
+        .with_for_update(key_share=True)
+    )
+    row = result.one_or_none()
+    if row is None:
+        return None
+    return RowWithFile(
+        row_id=reply_document_id,
+        text_encrypted=row[0],
+        storage_path=row[1],  # type: ignore[arg-type]  # The query asks for a path.
+    )
+
+
+async def save_new_document_file(
+    database_session: AsyncSession, old_row: RowWithFile, new_row: RowWithFile
+) -> None:
+    """Save the text and the path of the PDF with a new key, in one UPDATE.
+
+    The trigger of a locked version allows exactly this change and no other.
+
+    Args:
+        database_session: The session that holds the lock on the document.
+        old_row: The document as it is. The UPDATE checks both values again.
+        new_row: The document with the new values.
+    """
+    await database_session.execute(
+        update(ReplyDocument)
+        .where(
+            ReplyDocument.id == old_row.row_id,
+            ReplyDocument.german_text_encrypted == old_row.text_encrypted,
+            ReplyDocument.pdf_storage_path == old_row.storage_path,
+        )
+        .values(
+            german_text_encrypted=new_row.text_encrypted,
+            pdf_storage_path=new_row.storage_path,
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
+def _is_document_in_use() -> ColumnElement[bool]:
+    return ReplyDocument.generation_status.in_(
+        [GenerationStatus.QUEUED, GenerationStatus.PROCESSING]
+    )
 
 
 async def lock_preview_of_letter(

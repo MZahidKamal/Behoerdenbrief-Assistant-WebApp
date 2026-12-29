@@ -46,6 +46,9 @@ class PendingFileDeletion(Base):
     storage_path: Mapped[str] = mapped_column(Text)
     # When the file was deleted for the first time; empty until then.
     first_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The file must stay until then, because somebody can still read it. Empty
+    # means that it can go at once.
+    not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), index=True
     )
