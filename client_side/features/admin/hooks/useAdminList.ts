@@ -1,10 +1,12 @@
 /**
- * Hook of the admin lists with pages and filters: users, invoices and the
- * audit log (SCREENS S-21, S-22, S-24; MEMORY D-353).
+ * Hook of the admin lists with pages: users, invoices, MCP access tokens and
+ * the audit log (SCREENS S-21 to S-24; MEMORY D-353).
  *
  * Each loaded page of users or invoices writes an audit entry (API_DESIGN
  * §5.7), so a page loads only when the admin asks for it: on opening the
  * page, with a new search or filter, with another page and with "Try again".
+ * The tokens write no entry, but they load by the same rule, and again after
+ * the admin changed them.
  */
 import {
   hashKey,

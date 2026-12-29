@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * The frame of the admin pages with a list to read: users, invoices and the
- * audit log (SCREENS S-21, S-22, S-24). It shows the title, the search or the
- * filters, the states of the list and its pages. Built from Design System
- * parts until the final design round (MEMORY D-320, D-353).
+ * The frame of the admin pages with a list: users, invoices, MCP access
+ * tokens and the audit log (SCREENS S-21 to S-24). It shows the title, the
+ * search, the filters or a form, the states of the list and its pages. Built
+ * from Design System parts until the final design round (MEMORY D-320,
+ * D-353).
  */
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
@@ -37,17 +38,27 @@ type AdminListFrameProps<TPage extends AdminListPage> = {
     page: number;
     changePage: (page: number) => void;
   };
-  /** The search or the filters above the list. */
+  /** The search, the filters or a form above the list. */
   children: ReactNode;
   /** Shows the cards; `isBusy` while the old list waits for a new one. */
   renderCards: (listPage: TPage, isBusy: boolean) => ReactNode;
 };
 
 /**
+ * Give the page title, which takes the focus after a dialog whose button left
+ * the page.
+ *
+ * @returns The element, or null when no list is on the page.
+ */
+export function getAdminListTitle(): HTMLElement | null {
+  return document.getElementById(pageTitleId);
+}
+
+/**
  * Move the focus to the page title, when the pressed button leaves the page.
  */
 export function focusAdminListTitle(): void {
-  document.getElementById(pageTitleId)?.focus();
+  getAdminListTitle()?.focus();
 }
 
 /**

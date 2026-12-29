@@ -1,9 +1,10 @@
 /**
  * Home page `/dashboard` (SCREENS S-09; S-09 v2.2 spec.md §2): the title,
- * the message after the profile completion, the link to the profile and the
- * usage of this month. The letter cards come with later tasks.
+ * the message after the profile completion, the links to the profile and the
+ * reminder settings, and the usage of this month. The letter cards come with
+ * later tasks.
  */
-import { ArrowRight, UserRound } from "lucide-react";
+import { ArrowRight, Bell, UserRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -11,8 +12,15 @@ import { useTranslations } from "next-intl";
 import { UserPage, UserPageTitle } from "@/components/ui/UserPage";
 import { ProfileCompletedMessage } from "@/features/billing/components/ProfileCompletedMessage";
 import { UsageCard } from "@/features/billing/components/UsageCard";
+import { reminderSettingsPath } from "@/features/notifications/notification-paths";
 import { profilePath } from "@/features/users/user-navigation";
 import { getPageTitleMetadata } from "@/lib/page-title-metadata";
+
+// The link cards in their order.
+const linkCards = [
+  { path: profilePath, messageKey: "profileLink", icon: UserRound },
+  { path: reminderSettingsPath, messageKey: "remindersLink", icon: Bell },
+] as const;
 
 // The guard in app/(user)/layout.tsx shows this page only after the
 // browser knows the account, so a navigation here cannot be instant
@@ -42,22 +50,25 @@ export default function DashboardPage() {
       <ProfileCompletedMessage />
 
       {/* The card grid: one column, two from 768px, three from 1024px. The
-          links also stand in the navigation; the cards stay, because S-09 is
-          approved with them. */}
+          profile also stands in the navigation; its card stays, because S-09
+          is approved with it. The reminders have only this card (MEMORY
+          D-354). */}
       <div className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <Link href={profilePath} className="link-card">
-          {/* Decoration: the name of the link is only its text. */}
-          <span aria-hidden="true" className="link-card-tile">
-            <UserRound className="size-5" />
-          </span>
-          <span className="min-w-0 flex-1 text-h2 wrap-break-word">
-            {translateDashboard("profileLink")}
-          </span>
-          <ArrowRight
-            aria-hidden="true"
-            className="link-card-arrow size-[18px]"
-          />
-        </Link>
+        {linkCards.map(({ path, messageKey, icon: CardIcon }) => (
+          <Link key={path} href={path} className="link-card">
+            {/* Decoration: the name of the link is only its text. */}
+            <span aria-hidden="true" className="link-card-tile">
+              <CardIcon className="size-5" />
+            </span>
+            <span className="min-w-0 flex-1 text-h2 wrap-break-word">
+              {translateDashboard(messageKey)}
+            </span>
+            <ArrowRight
+              aria-hidden="true"
+              className="link-card-arrow size-[18px]"
+            />
+          </Link>
+        ))}
         <UsageCard />
       </div>
     </UserPage>

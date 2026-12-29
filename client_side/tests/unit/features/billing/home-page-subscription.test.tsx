@@ -160,7 +160,7 @@ describe("the usage card", () => {
     const linkTargets = screen
       .getAllByRole("link")
       .map((link) => link.getAttribute("href"));
-    expect(linkTargets).toEqual(["/profile", "/subscription"]);
+    expect(linkTargets).toEqual(["/profile", "/notifications", "/subscription"]);
   });
 });
 

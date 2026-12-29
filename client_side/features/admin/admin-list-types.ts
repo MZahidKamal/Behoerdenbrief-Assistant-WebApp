@@ -16,6 +16,13 @@ export type InvoiceStatus = components["schemas"]["InvoiceStatus"];
 /** One entry of the audit log. */
 export type AuditLogEntry = components["schemas"]["AdminAuditLogResponse"];
 
+/** One MCP access token in the list; it never holds the token itself. */
+export type McpAccessToken = components["schemas"]["McpAccessTokenResponse"];
+
+/** The body that creates an MCP access token. */
+export type McpAccessTokenCreateRequest =
+  components["schemas"]["McpAccessTokenCreateRequest"];
+
 /** What an admin did. */
 export type AuditActionType = components["schemas"]["AdminAuditActionType"];
 

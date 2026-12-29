@@ -295,11 +295,17 @@ test("test_navigation_has_no_admin_link_for_a_user", async ({ page }) => {
   ]);
 });
 
+const pageNamesWithUserNavigation = [
+  "dashboard",
+  "letters",
+  "profile",
+  "reminder_settings",
+  "subscription",
+  "upload",
+];
+
 for (const builtPage of builtPages.filter(
-  ({ name }) =>
-    !["dashboard", "letters", "profile", "subscription", "upload"].includes(
-      name,
-    ),
+  ({ name }) => !pageNamesWithUserNavigation.includes(name),
 )) {
   test(`test_${builtPage.name}_page_has_no_user_navigation`, async ({ page }) => {
     await builtPage.prepare?.(page);

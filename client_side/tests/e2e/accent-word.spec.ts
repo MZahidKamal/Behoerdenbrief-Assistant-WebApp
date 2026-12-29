@@ -26,6 +26,7 @@ const pageNamesWithoutAccentWord = [
   "admin_sources",
   "admin_users",
   "admin_billing",
+  "admin_mcp_tokens",
   "admin_audit_log",
 ];
 

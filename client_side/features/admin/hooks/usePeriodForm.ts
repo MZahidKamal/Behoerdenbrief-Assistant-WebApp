@@ -11,7 +11,7 @@ import {
   type PeriodFieldName,
   type PeriodTexts,
 } from "@/features/admin/list-period";
-import { useErrorSummaryFocus } from "@/features/admin/hooks/useErrorSummaryFocus";
+import { useErrorSummaryFocus } from "@/lib/useErrorSummaryFocus";
 
 const emptyTexts: PeriodTexts = { from: "", to: "" };
 const noCheckedFields = { from: false, to: false };

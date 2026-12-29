@@ -23,8 +23,8 @@ test("test_mocked_session_shows_logout_on_dashboard_without_unmocked_calls", asy
   // The guard fixture fails the test at its end if any request to the
   // invented services was not mocked.
   await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
-  await expect(page.locator("a.link-card")).toHaveText("Profile");
-  await expect(page.locator("a.link-card")).toBeVisible();
+  await expect(page.locator("a.link-card")).toHaveText(["Profile", "Reminders"]);
+  await expect(page.locator("a.link-card").first()).toBeVisible();
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 

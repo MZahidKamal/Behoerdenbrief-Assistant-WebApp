@@ -5,6 +5,7 @@
 import {
   BookOpen,
   Building2,
+  KeyRound,
   ReceiptText,
   ScrollText,
   Users,
@@ -23,6 +24,9 @@ export const adminUsersPath = "/admin/users";
 /** The page of all invoices (SCREENS S-22). */
 export const adminBillingPath = "/admin/billing";
 
+/** The page of the MCP access tokens (SCREENS S-23). */
+export const adminMcpTokensPath = "/admin/mcp-tokens";
+
 /** The page of the audit log (SCREENS S-24). */
 export const adminAuditLogPath = "/admin/audit-log";
 
@@ -36,6 +40,7 @@ export type AdminNavigationItem = {
     | "knowledgeSourcesLink"
     | "usersLink"
     | "billingLink"
+    | "mcpTokensLink"
     | "auditLogLink";
   /** The decorative icon before the text (S-16 v1.3 spec.md §2.2). */
   icon: LucideIcon;
@@ -54,5 +59,6 @@ export const adminNavigationItems: readonly AdminNavigationItem[] = [
   },
   { path: adminUsersPath, messageKey: "usersLink", icon: Users },
   { path: adminBillingPath, messageKey: "billingLink", icon: ReceiptText },
+  { path: adminMcpTokensPath, messageKey: "mcpTokensLink", icon: KeyRound },
   { path: adminAuditLogPath, messageKey: "auditLogLink", icon: ScrollText },
 ];

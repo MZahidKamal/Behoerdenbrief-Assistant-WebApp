@@ -13,12 +13,14 @@ import { generateMetadata as generateVerifyCodeMetadata } from "@/app/(auth)/ver
 import { generateMetadata as generateCompleteProfileMetadata } from "@/app/(user)/complete-profile/page";
 import { generateMetadata as generateDashboardMetadata } from "@/app/(user)/dashboard/page";
 import { generateMetadata as generateLettersMetadata } from "@/app/(user)/letters/page";
+import { generateMetadata as generateReminderSettingsMetadata } from "@/app/(user)/notifications/page";
 import { generateMetadata as generateProfileMetadata } from "@/app/(user)/profile/page";
 import { generateMetadata as generateSubscriptionMetadata } from "@/app/(user)/subscription/page";
 import { generateMetadata as generateUploadMetadata } from "@/app/(user)/upload/page";
 import { generateMetadata as generateAuditLogMetadata } from "@/app/admin/audit-log/page";
 import { generateMetadata as generateAuthoritiesMetadata } from "@/app/admin/authorities/page";
 import { generateMetadata as generateBillingMetadata } from "@/app/admin/billing/page";
+import { generateMetadata as generateMcpTokensMetadata } from "@/app/admin/mcp-tokens/page";
 import { generateMetadata as generateSourcesMetadata } from "@/app/admin/sources/page";
 import { generateMetadata as generateUsersMetadata } from "@/app/admin/users/page";
 import type { SupportedLocale } from "@/i18n/locale-settings";
@@ -64,7 +66,9 @@ describe("generateMetadata of the pages", () => {
     ["adminKnowledgeSources", generateSourcesMetadata],
     ["adminUsers", generateUsersMetadata],
     ["adminBilling", generateBillingMetadata],
+    ["adminMcpTokens", generateMcpTokensMetadata],
     ["adminAuditLog", generateAuditLogMetadata],
+    ["reminderSettings", generateReminderSettingsMetadata],
   ] as const)(
     "test_generate_metadata_returns_title_of_%s_in_both_languages",
     async (messageGroup, generateMetadata) => {
