@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.43
+**Document Version:** 2.44
 **Status:** Draft
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -1325,13 +1325,14 @@ Total: 466 tasks.
   - Note: High risk (RULES §10.5)
   - Note: Done on 2026-12-26 (MEMORY D-351): `lib/browser-logout.ts`, used by all eight places and protected by an ESLint rule. While it waits, the page says "You are being logged out …". The known limit is in SECURITY §4.2
 
-- [ ] **T-464** · Frontend: a logout never leaves the page waiting
+- [x] **T-464** · Frontend: a logout never leaves the page waiting
   - Part: frontend
   - Done when: Every end of a session on a user page leads to the login page, also while the second factor is asked for, for example during a password change; after a click on "Log out" the content of the user leaves the page at once, with every state of the token and of the network; it is decided and built whether a page load after `403 mfa_required` or after the end of a session may stop a running save, and what the user is told; tests with real servers for each point
   - Depends on: T-463
   - Read: SECURITY §4.1, §4.2; SCREENS §1.1, §2.3; MEMORY D-211, D-234, D-237, D-292, D-351
   - Learn: Safe ends for every state of a session
   - Note: High risk (RULES §10.5); must be done before the launch
+  - Note: Done on 2026-12-30 (MEMORY D-355): the content leaves the page at the click, and after at most 3 seconds the session is gone and the login page loads, also with an old token, without a network or with a silent server. After `403 mfa_required` the page waits for running changes, and the login page says when the last change may not be saved. Proven in `tests/e2e/session-end.spec.ts` with real servers
 
 
 ### M06 Admin Basics and Authorities
@@ -3969,6 +3970,7 @@ Total: 466 tasks.
   - Learn: Releasing a product responsibly
   - Note: Set `LETTER_USAGE_LIMIT_UNITS` and `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL` from the measured cost of T-330 (T-466, MEMORY D-346). Check that a normal letter with all questions of the plan, each with one tool call, stays below the limit. First values with short invented letters: median 9,066 and largest 16,297 units for one question, so the limit of 1,500,000 fits all 20 questions there (MEMORY D-347). Later values: median 12,116 and largest 36,301 units, and all 20 questions still fit (MEMORY D-348)
   - Note: The reply chat goes live only when T-354 has passed; until then MEMORY K-126 blocks the launch (MEMORY D-348). Hiding the page is not enough: with previews and ready letters the chat can be used through the API. So before the launch either T-354 has passed, or the routes of the reply chat (question and retry) are closed in the API too; check it with a real request (MEMORY D-349)
+  - Note: T-464 is done: a logout ends after at most 3 seconds (MEMORY D-355). Still open, to decide before the launch: requests to Supabase Auth have no time limit. When its server is silent, a page that opens with an old token waits for its first refresh, and a login, a 2FA check or a password change keeps its button busy
 
 - [ ] **T-394** **[Developer]** · Switch the repository to private
   - Part: other
@@ -4224,3 +4226,4 @@ Total: 466 tasks.
 | 2026-12-29 | 2.41 | Note in T-350: a slow or lost answer of `DELETE /me` is not an error |
 | 2026-12-29 | 2.42 | T-249, T-250 and T-252 done (one package, MEMORY D-349), before T-230 and T-231; T-230 starts the preview when a reply is needed (moved from T-250); Notes in T-274 (text for the new `403`), T-281 and T-382 (close the routes of the reply chat too); T-350 corrected: a lost answer of `DELETE /me` is no proof of a deletion |
 | 2026-12-29 | 2.43 | T-348 and T-349 done (one package, MEMORY D-374); Notes in T-134, T-135, T-219 and T-264 (set the key version of a new file, check the old path) |
+| 2026-12-30 | 2.44 | T-464 done (MEMORY D-355); Note in T-382: requests to Supabase Auth have no time limit yet, to decide before the launch |
