@@ -1,9 +1,9 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.49
+**Document Version:** 0.50
 **Status:** Draft
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 
 > This document answers **how the AI finds the right official information and produces correct answers**.
 > Product rules: PRD.md · Flows (including the tool-calling loop and the MCP server), tasks and configuration names: ARCHITECTURE.md · Tables (`authorities`, `knowledge_*`, `letters`, `token_usages`, `llm_tool_calls`): DATA_MODEL.md · What may be sent to the LLM, prompt-injection rules, tool and MCP security, provider requirements: SECURITY.md
@@ -618,8 +618,10 @@ The MCP server (ARCHITECTURE §7.12) uses the same handlers as §7.8 for its thr
 
 | Item | Content |
 |---|---|
-| Resource "authority catalog" | Active authorities with `display_name`, `description` and their searchable sources (§6.1; `title`, `source_url`, `last_indexed_at`) |
-| Prompt "explain an official topic of an authority in simple Bengali" | Arguments `authority_name` and `topic`. Returns a message template from `mcp_explain_official_topic_v1.md` that asks the client's model to call `search_official_sources`, answer in simple Bengali (§7.4) with the source URLs, and say so when nothing is found |
+| Resource `behoerdenbrief://authority-catalog` | Active authorities with `id`, `display_name`, `description` and their searchable sources (§6.1; `title`, `source_url`, `last_indexed_at`), read with `list_searchable_sources` and no second filter. An authority without a searchable source has an empty list |
+| Prompt `explain_official_topic` | Arguments `authority_name` and `topic`. Returns a message from `mcp_explain_official_topic_v1.md` that asks the client's model to find the authority with `list_authorities`, call `search_official_sources`, answer in simple Bengali (§7.4) with the source URLs, and say so when nothing is found or when the search has failed |
+
+The two values of the prompt are untrusted: a length limit, one line, no hidden signs, and both go in during one pass, so a value with braces cannot fill the other place (MEMORY D-276).
 
 No model call of ours runs for MCP requests; only the search query is embedded (tokens recorded as `mcp_query`, §6.3).
 
@@ -895,3 +897,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-28 | 0.47 | §7.1, §11: version 2 of the reply chat is active without a passed trial, and the chat must not go live before T-354 has passed; §7.8: a value that nobody has named is refused, our code writes the list of changes and the text for "nothing found" (T-256, MEMORY D-348, K-126) |
 | 2026-12-28 | 0.48 | §7.8: known limits of the rule for a value that nobody has named (T-256, MEMORY D-348) |
 | 2026-12-29 | 0.49 | §6.2: the sources of the preview and the German letter, case by case; §7.3: deadline of the preview; §7.8: usage limit of a new try; §8.1: time of the preview (T-249, T-250, T-252, MEMORY D-349) |
+| 2026-12-30 | 0.50 | §7.10: address and content of the authority catalog, name of the MCP prompt and the checks of its two values (T-289, MEMORY D-276) |

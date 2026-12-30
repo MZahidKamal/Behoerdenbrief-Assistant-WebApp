@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.49
+**Document Version:** 2.50
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -3151,19 +3151,21 @@ Total: 467 tasks.
 
 ### M14 MCP Server
 
-- [ ] **T-284** **[Check K-24]** · MCP Python SDK and specification
+- [x] **T-284** **[Check K-24]** · MCP Python SDK and specification
   - Part: backend
-  - Done when: It is confirmed how the current official MCP Python SDK (FastMCP) mounts its Streamable HTTP app in FastAPI at `/mcp`, reads the `Authorization` header and runs over stdio, and which specification version it implements; result in MEMORY.md
+  - Done when: It is confirmed how the current official MCP Python SDK mounts its Streamable HTTP app in FastAPI at `/mcp`, reads the `Authorization` header and runs over stdio, and which specification version it implements; result in MEMORY.md
   - Depends on: T-015
   - Read: ARCHITECTURE §3, §7.12, §13.5; API_DESIGN §6
   - Learn: What MCP is: a standard way for AI clients to use tools, resources and prompts
+  - Note: Done on 2026-12-30. SDK 2.4.1, specification 2026-07-28 (MEMORY K-24)
 
-- [ ] **T-285** **[Check K-25, K-26]** · MCP clients and the `Origin` rule
+- [x] **T-285** **[Check K-25, K-26]** · MCP clients and the `Origin` rule
   - Part: backend
   - Done when: It is confirmed which MCP clients can send a bearer token to a remote server and what the specification says about `Origin` validation; results in MEMORY.md (propose document changes if needed)
   - Depends on: T-284
   - Read: ARCHITECTURE §13.5; SECURITY §10a.2
   - Learn: Why remote MCP servers must defend against browsers
+  - Note: Done on 2026-12-30, from official pages and an own test of `Origin`; no client was tried by hand (MEMORY K-25, K-26)
 
 - [x] **T-286** · MCP access tokens: service
   - Part: backend
@@ -3181,21 +3183,23 @@ Total: 467 tasks.
   - Learn: Showing a secret once and never again
   - Note: Done on 2026-12-27 with T-263 and T-286 (MEMORY D-229)
 
-- [ ] **T-288** · MCP server with the public tools
+- [x] **T-288** · MCP server with the public tools
   - Part: backend
-  - Done when: `mcp_server/server.py` creates the FastMCP server and registers only the `public` tools from `tool_registry.py`; a test fails if a `user_scoped` tool is listed
+  - Done when: `mcp_server/server.py` creates the MCP server and registers only the `public` tools from `tool_registry.py`; a test fails if a `user_scoped` tool is listed
   - Depends on: T-284, T-198, T-223
   - Read: ARCHITECTURE §7.12; RAG §7.8; RULES §6a
   - Learn: Exposing the same tools to external AI clients
   - Note: A tool with `needs_authority` takes the authority from the scope, not from its input. For such a tool the server adds an MCP parameter `authority_id` of its own, checks that it is a UUID and puts it into `ToolScope`; read the mark, never the name of the tool. The scope has no user and no letter, and the payer is `McpTokenPayer` with the id of the access token, or `None` for the local command. Never write the `authority_id` of a client or a query into a log line or an error text. An error of the provider must reach the client as an error, not as `found: false` (MEMORY D-333)
+  - Note: Done on 2026-12-30 with T-284, T-285, T-289 and T-294 (MEMORY D-275)
 
-- [ ] **T-289** · MCP resource and prompt
+- [x] **T-289** · MCP resource and prompt
   - Part: backend
   - Done when: The authority catalog resource (active authorities with their searchable sources, RAG §6.1) and the prompt from `mcp_explain_official_topic_v1.md` (version from `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`) with `authority_name` and `topic`; tests
   - Depends on: T-288, T-154
   - Read: RAG §7.1, §7.10; ARCHITECTURE §11; PRD MC-01–MC-02
   - Learn: The difference between MCP tools, resources and prompts
   - Note: The catalog shows the searchable sources through `list_searchable_sources` in `features/knowledge/searchable_source_service.py`, with no second filter. It gives title and address; the catalog also needs the date of the last indexing (ARCHITECTURE §7.12), so this task adds it there (MEMORY D-333)
+  - Note: Done on 2026-12-30. Address of the resource: `behoerdenbrief://authority-catalog` (MEMORY D-276)
 
 - [ ] **T-290** · MCP over HTTP at `/mcp`
   - Part: backend
@@ -3203,6 +3207,8 @@ Total: 467 tasks.
   - Depends on: T-289
   - Read: ARCHITECTURE §4, §7.12; API_DESIGN §6; PRD MC-03
   - Learn: Mounting a second protocol inside a FastAPI app
+  - Note: Use `build_mcp_server` (`mcp_server/server.py`) with `McpServerParts.from_settings`; the import rule test then also allows `main.py`. Our lifespan must run `session_manager.run()`, or every request fails. `app.mount("/mcp", …)` answers `POST /mcp` with `307` to `/mcp/`; a mount at `""` with the inner path `/mcp`, or an own route, answers directly (both tried). Older clients get sessions in the memory of one process, so choose `stateless_http=True` when there can be several (MEMORY K-24)
+  - Note: A real host name gets `421` until `TransportSecuritySettings.allowed_hosts` names it, so this needs our public host per environment (MEMORY K-24)
 
 - [ ] **T-291** · MCP token check
   - Part: backend
@@ -3211,6 +3217,7 @@ Total: 467 tasks.
   - Read: SECURITY §10a.2; API_DESIGN §6, §3; PRD MC-05
   - Learn: Authenticating machines instead of people
   - Note: `mcp_access.service.check_access_token(session, text, clock=…)` returns the id of the token or raises `McpAccessTokenRefusedError`, without a reason. Then `record_access_token_use(session, id, clock=…)` saves the last use. Both need a session, and the caller commits (T-286, MEMORY D-229)
+  - Note: The check runs before the SDK and hands the id of the token to `build_mcp_server` through `read_access_token_id`. This function gets the context of the call, whose `request` is the HTTP request. A request without an id must never count as the local command, so raise an error there (MEMORY D-275)
 
 - [ ] **T-292** · MCP: browser block and rate limits
   - Part: backend
@@ -3219,6 +3226,7 @@ Total: 467 tasks.
   - Read: SECURITY §10a.2, §11; API_DESIGN §1.9, §6; ARCHITECTURE §11
   - Learn: Protecting an endpoint that costs money per call
   - Note: `McpAccessTokenRefusedError` of the check (T-291) counts for the limit of failed checks per IP; the returned token id is the key of the limits per token (MEMORY D-229)
+  - Note: The specification demands `403` for an invalid `Origin` and says nothing about a missing one. The check of the SDK also answers `403`, but as plain text and not as our `403 browser_origin_not_allowed`, so our check must come first (MEMORY K-26)
 
 - [ ] **T-293** · MCP tool-call log and query tokens
   - Part: backend
@@ -3226,13 +3234,15 @@ Total: 467 tasks.
   - Depends on: T-291, T-158, T-146
   - Read: DATA_MODEL `llm_tool_calls`, `token_usages`, §5; SECURITY §10a.2, §15; MEMORY D-050
   - Learn: Usage statistics without content
+  - Note: Already built in T-288 and T-294: the tokens of a search as `mcp_query`, with the token id or without one. Open: the `llm_tool_calls` rows, also for the local command. The place is `call_public_tool` (`mcp_server/tool_calls.py`), which sees every known tool, its error code and its end; an unknown name ends earlier in `server.py` (MEMORY D-275, D-276)
 
-- [ ] **T-294** · Command `run_mcp_server_local`
+- [x] **T-294** · Command `run_mcp_server_local`
   - Part: backend
   - Done when: `python -m app.command_line run_mcp_server_local` runs the MCP server over stdio for local clients; it refuses to start when `APP_ENV` is `production`; test
   - Depends on: T-289, T-027
   - Read: ARCHITECTURE §7.12; SECURITY §10a.2; RULES §2
   - Learn: Local MCP servers started by the client
+  - Note: Done on 2026-12-30, before T-293, so the command writes no `llm_tool_calls` row yet. The tests of the real process are in `tests/mcp/test_local_command.py` and already cover the part "local command" of T-297 (MEMORY D-276)
 
 - [ ] **T-295** · The AI coding assistant uses our MCP server
   - Part: other
@@ -3276,6 +3286,7 @@ Total: 467 tasks.
   - Depends on: T-298, T-299
   - Read: ARCHITECTURE §13.5; PRD §6.11
   - Learn: Documentation for external users of an API
+  - Note: The README needs a decision of the developer first: how it names the clients of K-25, because no file of the repository may name some of these products (MEMORY D-296, K-25)
 
 
 ### M15 Payments
@@ -4255,3 +4266,4 @@ Total: 467 tasks.
 | 2026-12-30 | 2.47 | T-319 and T-320 done, with http-ece in place of pywebpush (MEMORY D-377); new Notes in T-321 (how to use the adapter) and T-323 (logout, the public key); T-338: the push subscriptions are done |
 | 2026-12-30 | 2.48 | New Note in T-321: each reminder on its own, and a CI step that imports the real push sender in the built image |
 | 2026-12-30 | 2.49 | T-323 done, its Note about a shared device corrected (MEMORY D-379); T-324: hand test on real phones; T-321: which rows of push devices may be deleted; T-382: check of the refresh token on a real Supabase server |
+| 2026-12-30 | 2.50 | T-284, T-285, T-288, T-289, T-294 done; Notes for the HTTP part in T-290 – T-293 (MEMORY D-275, D-276, K-24 – K-26) |

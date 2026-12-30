@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.73
+**Document Version:** 2.74
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -299,7 +299,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: ARCHITECTURE §4.3, §7.11; RAG §7.8; RULES §6a
 
 #### D-034 · 2026-11-21 · MCP server
-- Decision: An MCP server built with the official MCP Python SDK (FastMCP), mounted in the FastAPI app at `/mcp` (Streamable HTTP) and available as a local process (`run_mcp_server_local`, stdio transport, development and tests only); three public tools, the authority catalog resource and one prompt; never personal data.
+- Decision: An MCP server built with the official MCP Python SDK (its low-level server class, D-275), mounted in the FastAPI app at `/mcp` (Streamable HTTP) and available as a local process (`run_mcp_server_local`, stdio transport, development and tests only); three public tools, the authority catalog resource and one prompt; never personal data.
 - Reason: Uses the real services and database without a second deployment; public data only keeps privacy simple.
 - Alternatives: A separate MCP service (rejected: extra deployment); MCP access to the user's own letters (rejected: privacy, out of scope).
 - Details: PRD §6.11; ARCHITECTURE §7.12; API_DESIGN §6
@@ -415,6 +415,37 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Limits that stay: `updated_at` is set at the claim. When work longer than 15 minutes ends with a temporary error, the job can send the task before its own retry (10 to 40 s) comes. The lock still allows only one run at a time, but the retry can count one start more.
 - Alternatives (not chosen): two settings for the two statuses; a restart counter per row; a list where each feature registers its kind; the advisory lock inside the `WHERE`.
 - Details: RULES §4.4; ARCHITECTURE §4.1, §7.9; DATA_MODEL §5, §11; TASKS T-389; MEMORY D-057, D-272, D-273
+
+#### D-275 · 2026-12-30 · T-284, T-285, T-288: the MCP server and its tools
+- Status: pending; source of the decisions: the reviewer. "Chosen in the work" marks the rest.
+- Decision (reviewer), package: `mcp` 2.4.1 (MIT). It brings `mcp-types`, `jsonschema`, `jsonschema-specifications`, `referencing`, `rpds-py`, `sse-starlette` and, only on Windows, `pywin32`. `rpds-py` 2026.9.1 and `sse-starlette` 4.0.1 are older versions, because the newest ones were younger than 7 days (D-153).
+- Decision (reviewer), tools: only from `tool_registry.get_public_tools()`, no second list of names. Every call goes through `run_tool`, and the client sees the schema of our own input class.
+- Chosen in the work, class of the SDK: the low-level `Server`, not `MCPServer` (the new name of `FastMCP`). `MCPServer` builds the schema from a Python function and checks the input itself, and its error text repeats the input. The low-level class takes our schema and needs no private function.
+- Decision (reviewer), authority: the mark `needs_authority` decides, never a name. The server adds `authority_id`, checks it, puts it into the scope and takes it out of the input. A wrong form gives `invalid_tool_input`; an unknown and an inactive authority give the same `not_found`.
+- Decision (reviewer), errors: a result marked as an error with only our `error_code`. A failed provider and every unexpected error give `internal_error`, never `found: false`. Our code catches it before the SDK, which would log its text. Our one log line has the tool name and the class of the error.
+- Decision (reviewer), unknown tool: also a result, with `unknown_tool`, because a model can read it and correct itself. The example of the specification uses the JSON-RPC error `-32602`; the `MCPServer` of the SDK gives a result too. The name from the client is never repeated, not in the answer and not in a log line.
+- Decision (reviewer), sessions: each call has a session of its own, read-only and closed at the end. Nothing is open while the embedding runs (D-333).
+- Chosen in the work, cancel: the SDK cancels every `await` of a cancelled call again and again, so a search could not save the tokens it has paid. The work runs in a task of its own, is cancelled once and has 10 seconds to end.
+- Decision (reviewer), payer: `McpTokenPayer`. The caller of the builder gives a function that tells the id of the access token; nothing guesses it.
+- Chosen in the work, tracing: the SDK writes OpenTelemetry spans. Without an exporter nothing is sent, and tool inputs are never in a span, but the text of an unexpected error is. So the builder removes this part. The logger `mcp` is silent below `CRITICAL`, because it repeats broken messages.
+- Reason: outside clients get public data only, and what they type stays out of answers, logs and traces.
+- Alternatives (all not chosen): class: `MCPServer` with a check of its own before it, or with changed private parts; unknown tool: JSON-RPC error `-32602`; tracing: leave it on, because no exporter is installed.
+- Details: ARCHITECTURE §7.12; API_DESIGN §6; SECURITY §10a.2; `app/mcp_server/`, `tests/mcp/`; MEMORY K-24, K-25, K-26, D-034, D-076, D-333
+
+#### D-276 · 2026-12-30 · T-289, T-294: authority catalog, prompt and the local MCP command
+- Status: pending; source of the decisions: the reviewer. "Chosen in the work" marks the rest.
+- Decision (reviewer), catalog: the active authorities with their searchable sources (title, address, last indexing) through `list_searchable_sources`, with no second filter. One query reads the sources of all authorities.
+- Chosen in the work, address: `behoerdenbrief://authority-catalog`, JSON. An authority without a searchable source is there with an empty list, as in `list_authorities`. An unknown address gives `-32602`, as the specification demands, and the answer does not repeat it.
+- Decision (reviewer), prompt: `explain_official_topic` with `authority_name` and `topic`, from `mcp_explain_official_topic_v1.md`. `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` is optional, default 1.
+- Chosen in the work, limits: 100 characters for the name, 300 for the topic, one line each, no hidden signs. Both values go in during one pass, so a value with braces cannot fill the other place. An error has one fixed text.
+- Decision (reviewer), command: `run_mcp_server_local` refuses production before any connection. All its log lines go to standard error, because standard output belongs to the protocol.
+- Found by the test with the real process: the command did not know all tables, so a search could not save its tokens. It imports `app.database_models` now, like the server and the worker, and the guard test covers it.
+- Proven with the real process: every line of standard output is a protocol message, UTF-8 with `\n` also on Windows, with Bengali and German signs; the process ends with code 0 when the client closes the input.
+- Decision (reviewer): no row in `llm_tool_calls` before T-293. The tokens of a search are saved as `mcp_query` without a token id.
+- Known limit: the SDK protects standard output only while it serves. A `print` in a new module before the start would break the protocol. The process test finds it.
+- Reason: a local client can use the server without a token, but never in production.
+- Alternatives (all not chosen): catalog: leave out authorities without a source; prompt: `str.format` or two replacements one after the other; command: write log lines into a file.
+- Details: RAG §7.10; ARCHITECTURE §7.12, §11.1, §12.2; `authority_catalog.py`, `topic_prompt.py`, `local_command.py`; `tests/mcp/test_local_command.py`; MEMORY D-333
 
 ### 2.3 Data and Security (D-040 – D-059, D-170 – D-229, D-370 – D-389)
 
@@ -2328,6 +2359,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (not chosen): only the trace, because it ends with the page; messages in the console, because some tests check the console.
 - Details: `client_side/tests/e2e/support/standstill-evidence.ts`, `end-to-end-test.ts`; tests in `guard-self-test.spec.ts`; ARCHITECTURE §9.3; K-127
 
+#### D-165 · 2026-12-30 · T-323: E2E tests wait for the saved state, and a red visual run that a new commit replaces
+- Decision (reviewer), waiting: an E2E test waits for the saved state of the page, not only for the request counter of the fake server.
+- Decision (reviewer), red run: the failed job `visual` of CI run 52779484305 was not repeated, because a new commit followed. That commit changed only tests, and its run 52785138048 was green.
+- Reason: the counter goes up before the page has worked with the answer.
+- Details: ARCHITECTURE §9.3; TASKS T-323
+
 ### 2.7 User Interface (D-130 – D-149, D-230 – D-249, D-290 – D-309, D-310 – D-329, D-350 – D-369)
 
 #### D-130 · 2026-12-01 · UI components and icons
@@ -3068,9 +3105,9 @@ Status: `open` until checked; then `done` with result and date.
 | K-21 | GitHub secret scanning and push protection for the repository | SECURITY §12 | done | Private personal repositories on GitHub Free have no protected branches, secret scanning or push protection; GitHub Pro adds protected branches only; GitHub Secret Protection can be bought only by organizations (Team, Enterprise Cloud). Public repositories get secret scanning and push protection for free. Repository made public (D-051) and both enabled (GitHub docs, checked 2026-11-21). 2026-11-22 |
 | K-22 | Provider requirements (DPA, no training, retention, region) for every processor — fill §5 | SECURITY §9.2 | open | |
 | K-23 | Tool (function) calling of the chosen Gemini and Claude models on Vertex AI, and how tool definitions are passed in the current SDK | RAG §2; ARCHITECTURE §13.5 | open | Proven for `gemini-3.8-flash` with the two tools of the authority recognition, unchanged, also together with a JSON schema (2026-12-27, D-340). Open for Claude (K-01) |
-| K-24 | Official MCP Python SDK: mounting the Streamable HTTP app in FastAPI at `/mcp`, reading the `Authorization` header, running over stdio; current MCP specification version | ARCHITECTURE §13.5; API_DESIGN §6 | open | |
-| K-25 | Which MCP clients can send a bearer token to a remote server (some expect OAuth) | ARCHITECTURE §13.5 | open | |
-| K-26 | `Origin` header validation as required by the MCP specification (DNS rebinding) | SECURITY §10a.2 | open | |
+| K-24 | Official MCP Python SDK: mounting the Streamable HTTP app in FastAPI at `/mcp`, reading the `Authorization` header, running over stdio; current MCP specification version | ARCHITECTURE §13.5; API_DESIGN §6 | done | SDK 2.4.1, specification 2026-07-28 (modelcontextprotocol.io/specification/2026-07-28, py.sdk.modelcontextprotocol.io; own tests). `FastMCP` is now called `MCPServer`. The current version has no session and no handshake; the SDK also serves older clients that send `initialize`, without a setting. Mounting: the lifespan of our own app must run `session_manager.run()`, or every request fails. A mount at `/mcp` answers `POST /mcp` with `307` to `/mcp/`; a mount at `""` with the inner path `/mcp`, or an own route, answers directly. A real host name gets `421` until `allowed_hosts` names it. `Authorization`: from `ctx.request.headers` in a handler, or a check before the SDK. stdio: works, standard output only for messages. Tracing: see D-275. 2026-12-30 |
+| K-25 | Which MCP clients can send a bearer token to a remote server (some expect OAuth) | ARCHITECTURE §13.5 | done | From the official pages of the clients, read on 2026-12-30; no client was tried by hand. Yes: from the maker of our fallback model (D-060) the command-line client, the connectors of its web and desktop app and the connector of its API; from the maker of the GPT models the API and the command-line client; VS Code, Gemini CLI, Zed, Cline, LM Studio. Yes for own headers, a bearer token is not shown: Windsurf, MCP Inspector. No: the chat app of the maker of the GPT models (only OAuth or no login). Not confirmed: Cursor, JetBrains AI Assistant, a remote server in the configuration file of a desktop app. How the README names them is open (T-300). 2026-12-30 |
+| K-26 | `Origin` header validation as required by the MCP specification (DNS rebinding) | SECURITY §10a.2 | done | The specification (2026-07-28 and 2025-11-25, Streamable HTTP): a server MUST check `Origin` on all connections and MUST answer `403` when it is present and invalid. It says nothing about a request without `Origin`; the SDK lets it pass. Our rule, `403` for every `Origin`, is a check with an empty list of allowed ones. The text does not name this case, so "it conforms" is our reading. The price: no client that runs in a browser. Own test: with an empty list the SDK answers `403` too. 2026-12-30 |
 | K-27 | Current usage of the MCP Inspector | RULES §1.5 | open | |
 | K-29 | Current formats of the AI coding assistant's permission settings and `.mcp.json` | RULES §1.6 | done | Permission settings: `permissions.allow/deny/ask` lists of `Tool(pattern)` rules, `Read()`/`Edit()` for files, deny wins (checked in the settings schema of version 2.1.330). `.mcp.json`: `{"mcpServers": {name: {type, url\|command, …}}}`. 2026-11-21 |
 | K-28 | The seed pages give enough text after extraction (e.g. the federal administration portal page without JavaScript) | RAG §3.2 | open | |
@@ -3181,6 +3218,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-129 | A data export needs space in the storage in addition to the letters: about 2.4 GB for 300 large letters, for up to 7 days. Total storage of Supabase: 1 GB on the Free plan; 100 GB on the Pro plan, then 0.0213 $ per GB and month (supabase.com/docs/guides/platform/manage-your-usage/storage-size, 2026-12-29). Over the limit, uploads and downloads can be refused with `402`. Traffic out of Supabase: 5 GB on the Free plan, 250 GB on the Pro plan, then 0.09 $ per GB (supabase.com/docs/guides/platform/billing-on-supabase, 2026-12-29). A new encryption key needs space too: every page file and reply PDF exists twice for one to two hours, so in the worst case all of them at the same time, and each file is read about twice from the storage (D-374) | Open, to decide with the hosting before the launch, together with K-98. The Free plan is too small for such an account, also without an export. Building the export and downloading it both read about 2.4 GB from the storage |
 | K-130 | The files of a data export are saved through a `blob:` address (D-372). This is tested with Chromium only, not on a real iPhone, also not in the installed app | Open, to check before the launch on a real iPhone, in Safari and in the installed app, together with K-100: a file of 40 MB, its name, two parts one after the other, and the way back to the page |
 | K-131 | The page with the error of the route guard and "Try again" (status `session_unavailable`, D-356) has no Logout button. On a shared computer a user cannot log out there while Supabase Auth is silent | Open. It does not block T-467 (reviewer, 2026-12-30) |
+| K-132 | Push devices page: "Remove" does nothing and shows nothing while another action runs (`removeDevice` in `usePushDevice.ts` ignores the click). No data risk | Open, low priority. Planned: show the button as disabled, in the next package that changes this card, at the latest in the design round (reviewer, 2026-12-30) |
 
 ## 4. Models and Evaluation Results
 
@@ -3512,3 +3550,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-30 | 2.71 | D-377: Web Push with http-ece in place of pywebpush, and the push subscriptions (T-319, T-320); D-378: a lost race for one account gives the normal `409`; pointers in D-198 and in the first choice of pywebpush, one line in D-375 |
 | 2026-12-30 | 2.72 | D-377: no `xn--` in the host of a push address, and an address that httpx cannot read is only a result |
 | 2026-12-30 | 2.73 | D-379: push on the devices; the app removes a subscription when another user logs in and never moves it by itself (T-323) |
+| 2026-12-30 | 2.74 | D-275, D-276: the MCP server, its catalog, prompt and local command (T-284, T-285, T-288, T-289, T-294); K-24, K-25, K-26 done; D-034: no FastMCP; D-165: E2E tests wait for the saved state; new K-132 ("Remove" of a push device) |
