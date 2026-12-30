@@ -33,6 +33,7 @@ import {
   PushDeviceServer,
   pushDevicesPath,
   readBrowserAddress,
+  readMarkTime,
   secondUserId,
   takeBrowserSteps,
 } from "@/tests/e2e/support/push-devices";
@@ -99,12 +100,16 @@ function getDevices(page: Page, listTitle = texts.listTitle) {
     .getByRole("listitem");
 }
 
-/** Turn push on with the button, and forget the steps of it. */
+/** Turn push on with the button, wait for its end, and forget its steps. */
 async function turnOn(page: Page) {
   await openHydratedPage(page, remindersPath);
   await getButton(page, texts.turnOnButton).click();
   await expect(page.getByText(texts.onText)).toBeVisible();
   await expect(page.getByText(texts.currentDevice, { exact: true })).toBeVisible();
+  // The switch of the account comes last; until then the page takes no click.
+  await expect(getButton(page, texts.turnOffButton)).not.toHaveAttribute(
+    "aria-busy",
+  );
   await takeBrowserSteps(page);
 }
 
@@ -312,8 +317,13 @@ test("test_start_with_a_fitting_mark_confirms_quietly_once", async ({
   expect(countPushRequests(servers, "POST")).toBe(1);
 
   await makeMarkTwoDaysOld(page);
+  const oldMarkTime = await readMarkTime(page);
   await openHydratedPage(page, "/dashboard");
   await expect.poll(() => countPushRequests(servers, "POST")).toBe(2);
+  // The server counts the request before the page has saved the answer.
+  await expect
+    .poll(() => readMarkTime(page))
+    .toBeGreaterThan(oldMarkTime ?? Infinity);
   await page.reload();
   await openHydratedPage(page, remindersPath);
   await expect(page.getByText(texts.onText)).toBeVisible();

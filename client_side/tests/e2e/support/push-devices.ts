@@ -178,6 +178,16 @@ export async function makeMarkTwoDaysOld(page: Page): Promise<void> {
   });
 }
 
+/** Give the time of the last confirmation in the mark, or null without one. */
+export async function readMarkTime(page: Page): Promise<number | null> {
+  return page.evaluate(() => {
+    const mark = JSON.parse(localStorage.getItem("push-device") ?? "null") as {
+      checkedAt: number;
+    } | null;
+    return mark?.checkedAt ?? null;
+  });
+}
+
 /** Build the session of the second user. */
 export function buildSecondUserSession(): MockSupabaseSession {
   const session = buildMockSupabaseSession();

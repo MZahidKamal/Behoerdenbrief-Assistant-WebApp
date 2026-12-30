@@ -201,6 +201,26 @@ describe("turnOnPushDevice", () => {
     expect(browser.subscription).not.toBeNull();
   });
 
+  it("test_late_subscription_that_replaces_the_one_in_use_is_removed", async () => {
+    vi.useFakeTimers();
+    browser.subscribeMode = "silent";
+    const result = turnOn().catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(subscribeLimitInMilliseconds);
+    await result;
+    vi.useRealTimers();
+    browser.subscribeMode = "works";
+    const usedAddress = await startWithPushOn();
+
+    // The first call brings another address, which the server does not know.
+    const lateAddress = browser.makeSubscription().endpoint;
+    expect(lateAddress).not.toBe(usedAddress);
+    await browser.answerLate();
+    await vi.waitFor(() => {
+      expect(browser.steps).toEqual(["unsubscribe"]);
+    });
+    expect(browser.subscription).toBeNull();
+  });
+
   it("test_logout_while_the_post_runs_leaves_nothing_behind", async () => {
     server.beforeAnswer = (method) => {
       if (method === "POST") {
@@ -558,6 +578,29 @@ describe("checkPushDevice: the same user", () => {
     });
     expect(server.rows).toEqual([]);
     expect(readPushDeviceMark()).toBeNull();
+  });
+
+  it("test_device_saved_again_after_the_logout_is_deleted_again", async () => {
+    await startWithPushOn();
+    makeMarkOlder(recheckAfterMilliseconds + 1);
+    fakeApiClient.requestApi.mockImplementation((path, options) => {
+      if (options.method === "POST") {
+        // The `DELETE` of the logout overtakes the `POST` on its way.
+        leavePushDevice();
+        removeSession();
+      }
+      return server.answer(path, options);
+    });
+    await startApp();
+    await vi.waitFor(() => {
+      expect(server.rows).toEqual([]);
+    });
+    expect(server.requests.map(({ method, id }) => [method, id])).toEqual([
+      ["GET", undefined],
+      ["DELETE", "device-1"],
+      ["POST", undefined],
+      ["DELETE", "device-2"],
+    ]);
   });
 
   it.each([null, otherInventedPublicKey])(
