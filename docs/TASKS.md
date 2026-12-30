@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.51
+**Document Version:** 2.52
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -3221,7 +3221,7 @@ Total: 467 tasks.
 
 - [x] **T-292** · MCP: browser block and rate limits
   - Part: backend
-  - Done when: Requests with an `Origin` header → `403 browser_origin_not_allowed`; no CORS for `/mcp`; rate-limit group `mcp` (30 per minute, 1,000 per day per token, `RATE_LIMIT_MCP_PER_MINUTE_TOKEN`, `RATE_LIMIT_MCP_PER_DAY_TOKEN`); failed token checks use the authentication limit per IP; API tests
+  - Done when: Requests with an `Origin` header → `403 browser_origin_not_allowed`; no CORS for `/mcp`; rate-limit group `mcp` (30 per minute, 1,000 per day per token, `RATE_LIMIT_MCP_PER_MINUTE_TOKEN`, `RATE_LIMIT_MCP_PER_DAY_TOKEN`); failed token checks use the value of the authentication limit per IP address, with a counter of their own; API tests
   - Depends on: T-291, T-080, T-285
   - Read: SECURITY §10a.2, §11; API_DESIGN §1.9, §6; ARCHITECTURE §11
   - Learn: Protecting an endpoint that costs money per call
@@ -3873,13 +3873,14 @@ Total: 467 tasks.
   - Read: ARCHITECTURE §9.3
   - Learn: Testing a correction flow and an external client end to end
 
-- [ ] **T-368** · Sentry for API and worker
+- [x] **T-368** · Sentry for API and worker
   - Part: backend
   - Done when: Sentry with personal data scrubbing; a test error appears without personal data
   - Depends on: T-018, T-120
   - Read: SECURITY §15
   - Learn: Error monitoring with privacy
   - Note: Remove the query of the URL from every event and breadcrumb, also `query_string`. The search text of `GET /admin/users` can be an email address. The filter for the access log does not work for Sentry (MEMORY D-370)
+  - Note: Done on 2026-12-30 with an allow list: a report has no URL at all, only the route template, and no breadcrumbs (MEMORY D-380). All tests keep the reports in memory; nothing was sent to Sentry. The test error from the real server is a step of T-378
 
 - [x] **T-369** · Sentry for the frontend
   - Part: frontend
@@ -3944,6 +3945,8 @@ Total: 467 tasks.
   - Note: Create a new production `IDENTITY_HASH_KEY` and set it only in Render. It must never be the same as a local or test key, or as an encryption key. Back it up in a password manager before the first registration: it is permanent, and a lost key lets purged people get a second trial (MEMORY D-124).
   - Note: Set fixed pool sizes for the server and for each worker process before the launch, so that all of them together stay below the connection limit chosen in T-374. A chat answer needs 4 connections of its worker process at the same moment (MEMORY D-346)
   - Note: Render can reset outgoing connections ([documentation](https://render.com/docs/outbound-connection-resets)). A chat answer is saved in a new connection for this reason; check it once in production with a long answer (MEMORY D-346)
+  - Note: Decided by the reviewer: the waiting time of the host at a stop must be about 90 seconds (`maxShutdownDelaySeconds` at Render, default 30, at most 300). A request to `/mcp` can take 60 seconds, plus up to 15 to stop. With a shorter time, a call that is ended by force loses its paid tokens without a log line. Check here too whether Uvicorn needs a limit of its own just below this value (`--timeout-graceful-shutdown`, today none), so a hanging connection cannot use up the whole time (MEMORY D-277, D-278)
+  - Note: The developer creates a second Sentry project in the EU region for the backend, with the same project settings as the browser project (Prevent Storing of IP Addresses, Data Scrubber, Default Scrubbers, the `$user.geo.**` rule; MEMORY D-302), and sets its address as `SENTRY_DSN` for the web service and the worker, only in Render. The test error follows in T-378 (MEMORY D-380)
 
 - [ ] **T-376** **[Developer]** · Production Netlify site
   - Part: other
@@ -3967,6 +3970,7 @@ Total: 467 tasks.
   - Depends on: T-377
   - Read: PRD §11
   - Learn: Verifying a release
+  - Note: Send one test error from the real server and look at it in Sentry: it must hold only the fields of SECURITY §15, no IP address and no place, and the short commit id as release (T-368, MEMORY D-380)
 
 
 ### M22 Legal and Launch
@@ -4274,3 +4278,4 @@ Total: 467 tasks.
 | 2026-12-30 | 2.49 | T-323 done, its Note about a shared device corrected (MEMORY D-379); T-324: hand test on real phones; T-321: which rows of push devices may be deleted; T-382: check of the refresh token on a real Supabase server |
 | 2026-12-30 | 2.50 | T-284, T-285, T-288, T-289, T-294 done; Notes for the HTTP part in T-290 – T-293 (MEMORY D-275, D-276, K-24 – K-26) |
 | 2026-12-30 | 2.51 | T-290 – T-293, T-296 and T-297 done (one package, MEMORY D-277, D-278); "Done when" of T-293 corrected: only a call with a result or one of our error codes has a row; T-298: what the check with the Inspector needs; T-382: test `/mcp` behind the real proxy |
+| 2026-12-30 | 2.52 | T-368 done (MEMORY D-380); T-375: waiting time of 90 seconds at a stop, second Sentry project; T-378: test error from the real server; "Done when" of T-292 corrected: a counter of their own for failed token checks |

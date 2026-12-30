@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.61
+**Document Version:** 1.62
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -111,7 +111,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Payments | Stripe (Python SDK) | Card, PayPal, SEPA; subscriptions and invoices; no card data stored by us |
 | Web Push | Web Push protocol with VAPID keys: http-ece encrypts, PyJWT signs, httpx sends | Standard browser push from our own backend; no third-party push account; one new package in place of the ten of pywebpush (MEMORY D-377) |
 | Email | Mailjet | Reminder emails, reply PDFs ("Email me"), trial-end emails; also the custom SMTP server for Supabase Auth emails |
-| Error monitoring | Sentry SDK | Errors from API and Celery, personal data scrubbed |
+| Error monitoring | Sentry (`sentry-sdk`, without extras and integrations) | Errors from the API and the Celery worker; a report holds only allowed fields; off while `SENTRY_DSN` is empty (SECURITY §15, MEMORY D-380) |
 | Lint / format | Ruff (incl. pydocstyle rules, Google convention), `pre-commit` framework | One fast tool for linting, formatting and docstring checks; hooks before every commit (RULES §11.3) |
 | Type check | mypy | Catches type errors before runtime |
 | Dependency audit | pip-audit (dev dependency) | Checks the locked packages against known vulnerabilities in CI (SECURITY §12, MEMORY D-129) |
@@ -201,7 +201,10 @@ server_side/
 │   │   ├── upload_places.py          # Limits the letter uploads that run at the same time in one process (SECURITY §11)
 │   │   ├── pagination.py             # page / page_size query helper and PaginatedResponse envelope (API_DESIGN §1.6)
 │   │   ├── date_and_time.py          # Injectable clock ("now" in UTC), Europe/Berlin calendar day and month, UTC range of a Berlin month (RULES §4.5)
-│   │   └── sentry.py                 # Sentry init with data scrubbing
+│   │   ├── error_reports.py          # Which errors are reported, each only once; middleware, start and stop
+│   │   ├── error_report_event.py     # The allow list: builds the report that leaves the server
+│   │   ├── error_report_limit.py     # Reports per minute
+│   │   └── sentry.py                 # Options and client of the Sentry package; loaded only with a DSN
 │   ├── integrations/                 # Adapters to external systems (each with a fake)
 │   │   ├── authentication/
 │   │   │   ├── base.py               # AuthenticationAdapter protocol (create unconfirmed user, signup code check and resend, reset email, set password, disable and enable user, revoke sessions), session scopes, errors
@@ -281,6 +284,7 @@ server_side/
 │   │   ├── celery_app.py             # Celery app, Beat schedule, TASK_MODULES: the tasks.py files that the worker loads
 │   │   ├── maintenance_tasks.py      # Cross-feature maintenance: restart_stuck_background_work (§7.9), reencrypt_with_current_key, retention jobs (SECURITY §16.4)
 │   │   ├── task_base.py              # Per-process event loop thread, run_async helper, DB engine per worker, error handling
+│   │   ├── worker_error_reports.py   # Error reports of each child process, and of tasks after their last try
 │   │   └── worker_logging.py         # Log setup of the API for the worker, task id on each line
 │   └── templates/
 │       └── reply_letter.html         # DIN 5008 template for WeasyPrint (fixed parts: RAG §7.6)
@@ -1276,7 +1280,8 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `MAILJET_API_KEY` | Mailjet API key |
 | `MAILJET_API_SECRET` | Mailjet API secret |
 | `EMAIL_SENDER_ADDRESS` | Sender address for emails |
-| `SENTRY_DSN` | Sentry project for backend and worker |
+| `SENTRY_DSN` | Sentry project for the API and the worker, a project of its own. Optional: empty or only spaces means off, and production then writes one warning at the start. Only `https://<key>@o<number>.ingest.de.sentry.io/<number>` (EU region); anything else stops the start (MEMORY D-380) |
+| `RENDER_GIT_COMMIT` | Set by Render itself, never by us. Its first 7 characters name the release in an error report; a value that is no commit id counts as missing |
 
 Supabase Auth's custom SMTP (Mailjet) is configured in the Supabase dashboard, not through these variables.
 
@@ -1536,7 +1541,7 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 
 - `GET /health` returns 200 when the API is running (used by Render and Docker healthchecks). It exposes no data.
 - Database backups: Supabase built-in backups of the production project (§13.5).
-- Errors from frontend, API and worker go to Sentry with personal data scrubbed.
+- Errors from frontend, API and worker go to Sentry, without personal data except the account id (SECURITY §15). The API starts its reports when the server starts (not in `create_app`), the worker in each child process. Commands and the local MCP server send none. Beat, the main process of the worker, and a child that is killed send none either (MEMORY D-380).
 
 ### 13.5 Notes and open checks
 
@@ -1726,3 +1731,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-30 | 1.59 | §6: when the permission is asked, `lib/device-leave.ts`, the optional public key; §7.5: push flow on the device, one browser for one user; §11.2: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` is optional (T-323, MEMORY D-379) |
 | 2026-12-30 | 1.60 | §3, §4.1, §7.12: the MCP server on the low-level class of the SDK, no FastMCP; sessions, protocol versions and stdio; §11.1: `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` exists; §12.2: command `run_mcp_server_local`; §13.5: two checks done (T-284, T-285, T-288, T-289, T-294, MEMORY D-275, D-276) |
 | 2026-12-30 | 1.61 | §3, §4.1, §7.12: the MCP server over HTTP: own route, lifespan, order of the checks, time limit, rows of the calls; §9.2: its tests; §11.1: the two MCP limits are optional; §13.5: what to check before an update of `mcp` (T-290 – T-293, T-296, T-297, MEMORY D-277, D-278) |
+| 2026-12-30 | 1.62 | §3, §4.1, §13.4: Sentry for the API and the worker with an allow list; §11.1: form of `SENTRY_DSN`, new `RENDER_GIT_COMMIT` (T-368, MEMORY D-380) |
