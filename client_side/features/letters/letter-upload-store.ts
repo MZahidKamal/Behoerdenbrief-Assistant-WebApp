@@ -27,6 +27,7 @@ import {
   type PictureEdit,
 } from "@/features/letters/letter-picture-edit";
 import { ApiError, UploadResultUnknownError } from "@/lib/api";
+import { trackUpload } from "@/lib/running-changes";
 import { registerSessionDataCleanup } from "@/lib/session-data-cleanup";
 
 /** The most files of one letter (SECURITY §8). */
@@ -298,6 +299,8 @@ export function createLetterUploadStore() {
   let runningChoices = 0;
   // Stops the running upload; undefined without one.
   let uploadStopper: AbortController | undefined;
+  // Tells lib/running-changes.ts how the running upload ended.
+  let endTrackedUpload: ((hasArrived: boolean) => void) | undefined;
   // Looks for the letter once more; set while the result is not known.
   let checkArrivalOnceMore: (() => Promise<void>) | undefined;
   // The files that are ready to send, so a second try draws nothing again.
@@ -318,8 +321,15 @@ export function createLetterUploadStore() {
     // page is open. Adding the same function twice has no effect.
     if (runningPhases.includes(state.phase)) {
       window.addEventListener("beforeunload", warnBeforeClosing);
+      if (endTrackedUpload === undefined) {
+        const uploadEnd = Promise.withResolvers<boolean>();
+        endTrackedUpload = uploadEnd.resolve;
+        void trackUpload(uploadEnd.promise);
+      }
     } else {
       window.removeEventListener("beforeunload", warnBeforeClosing);
+      endTrackedUpload?.(state.phase === "arrived");
+      endTrackedUpload = undefined;
     }
     for (const listener of listeners) {
       listener();

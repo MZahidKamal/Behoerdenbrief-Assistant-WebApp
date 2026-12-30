@@ -70,6 +70,20 @@ export function isLoginPath(pathname: string): boolean {
   return pathname === loginPath;
 }
 
+// The page that sets a new password with a reset link.
+const resetPasswordPath = "/reset-password";
+
+/**
+ * Check whether a page logs in and out by itself, as a part of its own steps:
+ * the login page and the password reset (SCREENS S-03, S-06).
+ *
+ * @param pathname - The path of the current page.
+ * @returns True for these two pages.
+ */
+export function hasOwnSessionFlow(pathname: string): boolean {
+  return isLoginPath(pathname) || pathname === resetPasswordPath;
+}
+
 /**
  * Build the login path for an ended session. The current page goes into
  * `next`, so the user comes back after the login; `reason` lets the login
@@ -188,6 +202,50 @@ export function isSecondFactorMissingError(error: unknown): boolean {
 export function buildLoginPathAfterAccountDeleted(): string {
   const loginSearchParameters = new URLSearchParams({
     reason: accountDeletedReason,
+  });
+  return `${loginPath}?${loginSearchParameters.toString()}`;
+}
+
+/**
+ * The `reason` query value that tells the login page that a change may not be
+ * saved (SCREENS §2.3). It is a fixed word, never data of the user.
+ */
+export const changeUnconfirmedReason = "change_unconfirmed";
+
+// Set when a change was refused or still running at the end of a session, and
+// read once by ExpiredSessionHandler. JavaScript memory only.
+let isUnconfirmedChangeRemembered = false;
+
+/** Remember that a change of the user may not be saved. */
+export function rememberUnconfirmedChange(): void {
+  isUnconfirmedChangeRemembered = true;
+}
+
+/**
+ * Read the unconfirmed-change mark and clear it.
+ *
+ * @returns True once after `rememberUnconfirmedChange`, then false.
+ */
+export function takeUnconfirmedChange(): boolean {
+  const wasChangeUnconfirmed = isUnconfirmedChangeRemembered;
+  isUnconfirmedChangeRemembered = false;
+  return wasChangeUnconfirmed;
+}
+
+/**
+ * Build the login path for a user whose last change may not be saved. The
+ * current page goes into `next`, so the user can check it there.
+ *
+ * @param currentLocation - The path, query and hash of the current page.
+ * @returns The login path with the encoded `next` and `reason` values.
+ */
+export function buildLoginPathAfterUnconfirmedChange(
+  currentLocation: Pick<Location, "pathname" | "search" | "hash">,
+): string {
+  const nextPath = `${currentLocation.pathname}${currentLocation.search}${currentLocation.hash}`;
+  const loginSearchParameters = new URLSearchParams({
+    next: nextPath,
+    reason: changeUnconfirmedReason,
   });
   return `${loginPath}?${loginSearchParameters.toString()}`;
 }

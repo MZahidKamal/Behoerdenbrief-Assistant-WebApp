@@ -6,7 +6,7 @@
  * the App Router are fakes, so no network call is made.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +16,7 @@ import { LoginForm } from "@/features/users/components/LoginForm";
 import type { SupportedLocale } from "@/i18n/locale-settings";
 import { ApiError } from "@/lib/api/client";
 import type { AuthSessionStatus } from "@/lib/AuthSessionProvider";
+import { createSessionStorage } from "@/lib/session-storage";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
 import { buildOwnAccount } from "@/tests/support/own-account";
@@ -27,6 +28,7 @@ const {
   fakeLoginState,
   fakeRouter,
   getAuthenticatorAssuranceLevelMock,
+  replaceLocationMock,
   signInWithPasswordMock,
   signOutMock,
 } = vi.hoisted(() => ({
@@ -34,8 +36,14 @@ const {
   fakeLoginState: { status: "unauthenticated" as AuthSessionStatus },
   fakeRouter: { replace: vi.fn(), push: vi.fn() },
   getAuthenticatorAssuranceLevelMock: vi.fn(),
+  replaceLocationMock: vi.fn(),
   signInWithPasswordMock: vi.fn(),
   signOutMock: vi.fn(),
+}));
+
+// jsdom cannot load a new page.
+vi.mock("@/lib/browser-navigation", () => ({
+  replaceLocation: replaceLocationMock,
 }));
 
 vi.mock("@/lib/api/client", async (importOriginal) => ({
@@ -618,6 +626,30 @@ describe("LoginForm", () => {
     ).toBeNull();
   });
 
+  it("test_cancel_loads_the_page_again_while_the_old_logout_still_runs", async () => {
+    // Arrange: Supabase waits for a token refresh without an answer. Its
+    // logout could later end the next login of this page.
+    vi.useFakeTimers();
+    const oldLogout = Promise.withResolvers<{ error: null }>();
+    signOutMock.mockReturnValue(oldLogout.promise);
+    createSessionStorage("invented-session-key");
+    window.localStorage.setItem("invented-session-key", "invented");
+    fakeLoginState.status = "second_factor_required";
+    renderLoginForm();
+
+    // Act
+    fireEvent.click(getButton(loginTexts.secondFactorCancel));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+
+    // Assert
+    const { calls } = replaceLocationMock.mock;
+    oldLogout.resolve({ error: null });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    vi.useRealTimers();
+    expect(calls).toEqual([["/login"]]);
+    expect(window.localStorage.getItem("invented-session-key")).toBeNull();
+  });
+
   it("test_login_level_check_error_signs_out_and_shows_error_text", async () => {
     // Arrange
     getAuthenticatorAssuranceLevelMock.mockResolvedValue({
@@ -844,6 +876,46 @@ describe("LoginForm", () => {
     const sessionEndedAlert = getAlert(loginTexts.sessionEndedTitle);
     expect(sessionEndedAlert.textContent).toContain(loginTexts.sessionEndedText);
     expect(document.activeElement).toBe(sessionEndedAlert);
+  });
+
+  it("test_login_form_shows_unconfirmed_change_info_with_focus", () => {
+    window.history.replaceState(null, "", "/login?reason=change_unconfirmed");
+
+    renderLoginForm();
+
+    const infoAlert = getAlert(loginTexts.changeUnconfirmedText);
+    expect(infoAlert.textContent).toContain(loginTexts.sessionEndedTitle);
+    expect(infoAlert.textContent).not.toContain(loginTexts.sessionEndedText);
+    expect(document.activeElement).toBe(infoAlert);
+  });
+
+  it("test_unconfirmed_change_info_stays_with_focus_above_the_code_step", () => {
+    // The session is there and only its 2FA code is missing. The page knows
+    // this a moment after the first render.
+    window.history.replaceState(null, "", "/login?reason=change_unconfirmed");
+    const { changeLoginStatus } = renderLoginForm();
+
+    changeLoginStatus("second_factor_required");
+
+    getField(loginTexts.secondFactorCodeLabel);
+    const infoAlert = getAlert(loginTexts.changeUnconfirmedText);
+    expect(document.activeElement).toBe(infoAlert);
+  });
+
+  it("test_unconfirmed_change_info_is_gone_in_the_code_step_after_a_login", async () => {
+    // The user has read it on the way to the password.
+    window.history.replaceState(null, "", "/login?reason=change_unconfirmed");
+    const { changeLoginStatus } = renderLoginForm();
+    signInWithPasswordMock.mockReturnValue(new Promise(() => undefined));
+    fillForm();
+    submitForm();
+    await waitFor(() => expect(signInWithPasswordMock).toHaveBeenCalledOnce());
+
+    changeLoginStatus("second_factor_required");
+
+    const codeField = getField(loginTexts.secondFactorCodeLabel);
+    expect(screen.queryByText(loginTexts.changeUnconfirmedText)).toBeNull();
+    expect(document.activeElement).toBe(codeField);
   });
 
   it("test_login_form_hides_session_ended_info_when_reason_is_missing", () => {

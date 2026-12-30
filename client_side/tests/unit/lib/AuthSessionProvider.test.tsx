@@ -9,14 +9,16 @@
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   AuthSessionProvider,
   useAuthSession,
 } from "@/lib/AuthSessionProvider";
+import { endBrowserSession } from "@/lib/browser-logout";
 import { createQueryClient } from "@/lib/query-client";
 import { registerSessionDataCleanup } from "@/lib/session-data-cleanup";
+import { takeUnconfirmedChange } from "@/lib/session-end";
 import type { AuthChangeEvent, Session, User } from "@/lib/supabase";
 import {
   buildAccessTokenWithAssuranceLevel,
@@ -153,6 +155,144 @@ function fireAuthEvent(
   });
 }
 
+describe("the end of a session (T-464)", () => {
+  const authenticated = createFakeSession("user-a", "access-token-a");
+  const waitingForCode = createSecondFactorSession(
+    buildAccessTokenWithAssuranceLevel("aal1"),
+  );
+
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  // The login page and the password reset end a waiting login by themselves.
+  it.each([
+    ["/profile", "logged_in", [authenticated], 1],
+    ["/profile", "password_change_with_2fa", [authenticated, waitingForCode], 1],
+    ["/profile", "code_never_given", [waitingForCode], 0],
+    ["/login", "cancel", [waitingForCode], 0],
+    ["/reset-password", "cancel", [authenticated, waitingForCode], 0],
+    ["/reset-password", "new_password", [authenticated], 1],
+    ["/profile", "nobody", [], 0],
+  ])(
+    "test_end_on_%s_after_%s_counts_for_the_handler",
+    (pathname, _name, sessions, expectedCount) => {
+      window.history.replaceState(null, "", pathname);
+      const { result, queryClient } = renderAuthSessionHook();
+      sessions.forEach((session) => fireAuthEvent("SIGNED_IN", session));
+
+      fireAuthEvent("SIGNED_OUT", null);
+
+      expect(result.current.sessionEndCount).toBe(expectedCount);
+      expect(result.current.status).toBe("unauthenticated");
+      expect(queryClient.getQueryData(sampleQueryKey)).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ["/profile", authenticated, "logging_out"],
+    ["/profile", waitingForCode, "logging_out"],
+    ["/reset-password", authenticated, "authenticated"],
+    ["/login", waitingForCode, "second_factor_required"],
+  ] as const)(
+    "test_running_and_failed_logout_on_%s",
+    async (pathname, session, statusDuringLogout) => {
+      // Arrange
+      const logoutAnswer = Promise.withResolvers<never>();
+      getSupabaseAuthClientMock.mockReturnValue({
+        onAuthStateChange: onAuthStateChangeMock,
+        getSession: getSessionMock,
+        signOut: () => logoutAnswer.promise,
+      });
+      window.history.replaceState(null, "", pathname);
+      const { result, queryClient } = renderAuthSessionHook();
+      fireAuthEvent("SIGNED_IN", session);
+      const statusBefore = result.current.status;
+      queryClient.setQueryData(sampleQueryKey, sampleLetterText);
+      const isUserPage = statusDuringLogout === "logging_out";
+
+      // Act: the logout starts, and Supabase refreshes the token first.
+      let logout = Promise.resolve();
+      act(() => {
+        logout = endBrowserSession().catch(() => undefined);
+      });
+      fireAuthEvent("TOKEN_REFRESHED", session);
+
+      // Assert
+      expect(result.current.status).toBe(statusDuringLogout);
+      expect(result.current.user === null).toBe(isUserPage);
+      expect(queryClient.getQueryData(sampleQueryKey)).toBe(
+        isUserPage ? undefined : sampleLetterText,
+      );
+
+      // Act: the browser refuses to remove the session.
+      await act(async () => {
+        logoutAnswer.reject(new Error("Storage failed"));
+        await logout;
+      });
+
+      // Assert: the pages with their own steps show their own error.
+      expect(result.current.status).toBe(statusBefore);
+      expect(result.current.user?.id).toBe("user-a");
+      expect(result.current.hasLogoutFailed).toBe(isUserPage);
+      expect(result.current.sessionEndCount).toBe(0);
+    },
+  );
+
+  it("test_change_that_runs_at_the_start_of_a_logout_is_remembered", async () => {
+    // For example a 401 while a save runs: the cleanup forgets the save.
+    window.history.replaceState(null, "", "/profile");
+    takeUnconfirmedChange();
+    const logoutAnswer = Promise.withResolvers<{ error: null }>();
+    getSupabaseAuthClientMock.mockReturnValue({
+      onAuthStateChange: onAuthStateChangeMock,
+      signOut: () => logoutAnswer.promise,
+    });
+    const { queryClient } = renderAuthSessionHook();
+    fireAuthEvent("SIGNED_IN", authenticated);
+    void queryClient
+      .getMutationCache()
+      .build(queryClient, { mutationFn: () => new Promise(() => undefined) })
+      .execute(undefined);
+
+    let logout = Promise.resolve();
+    act(() => {
+      logout = endBrowserSession();
+    });
+    fireAuthEvent("SIGNED_OUT", null);
+    logoutAnswer.resolve({ error: null });
+    await logout;
+
+    expect(takeUnconfirmedChange()).toBe(true);
+  });
+
+  it.each([
+    ["running", true],
+    ["finished", false],
+  ])(
+    "test_change_that_is_%s_at_the_end_is_remembered",
+    async (state, isRemembered) => {
+      window.history.replaceState(null, "", "/profile");
+      takeUnconfirmedChange();
+      const { queryClient } = renderAuthSessionHook();
+      fireAuthEvent("SIGNED_IN", authenticated);
+      const change = Promise.withResolvers<void>();
+      const execution = queryClient
+        .getMutationCache()
+        .build(queryClient, { mutationFn: () => change.promise })
+        .execute(undefined);
+      if (state === "finished") {
+        change.resolve();
+        await execution;
+      }
+
+      fireAuthEvent("SIGNED_OUT", null);
+
+      expect(takeUnconfirmedChange()).toBe(isRemembered);
+    },
+  );
+});
+
 describe("AuthSessionProvider and useAuthSession", () => {
   it("test_use_auth_session_returns_loading_and_no_user_when_no_auth_event_has_come", () => {
     // Act
@@ -215,9 +355,11 @@ describe("AuthSessionProvider and useAuthSession", () => {
     // Act
     fireAuthEvent("INITIAL_SESSION", createFakeSession("user-a", "access-token-a"));
 
-    // Assert: only status, user and the token function reach components.
+    // Assert: only these values reach components, and none is a token.
     expect(Object.keys(result.current).sort()).toEqual([
       "getAccessToken",
+      "hasLogoutFailed",
+      "sessionEndCount",
       "status",
       "user",
     ]);

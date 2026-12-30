@@ -17,7 +17,9 @@ vi.mock("@/lib/supabase", () => ({
 
 // Each test gets a fresh module, because it remembers the running logouts.
 let browserLogout: typeof import("@/lib/browser-logout");
-let sessionDataCleanup: typeof import("@/lib/session-data-cleanup");
+let appSessionStorage: typeof import("@/lib/session-storage");
+
+const storageKey = "invented-session-key";
 
 /** Let the logout request wait until the test ends it. */
 function holdLogoutRequest() {
@@ -46,10 +48,11 @@ beforeEach(async () => {
   signOutMock.mockReset();
   signOutMock.mockResolvedValue({ error: null });
   browserLogout = await import("@/lib/browser-logout");
-  sessionDataCleanup = await import("@/lib/session-data-cleanup");
+  appSessionStorage = await import("@/lib/session-storage");
 });
 
 afterEach(() => {
+  window.localStorage.clear();
   vi.useRealTimers();
 });
 
@@ -80,8 +83,56 @@ describe("endBrowserSession", () => {
     await vi.advanceTimersByTimeAsync(1);
 
     expect(logout.state).toBe("resolved");
-    // The request itself goes on.
-    expect(browserLogout.isLogoutRunning()).toBe(true);
+    // The request itself goes on, but nothing waits for it any more.
+    expect(browserLogout.isLogoutRunning()).toBe(false);
+  });
+
+  it.each([true, false])(
+    "test_app_removes_the_session_only_when_it_is_there_after_the_limit_%s",
+    async (isSessionThere) => {
+      // Arrange: Supabase waits for the refresh of an old token.
+      const storage = appSessionStorage.createSessionStorage(storageKey);
+      window.localStorage.setItem(storageKey, "invented-session");
+      const watcher = {
+        onStart: vi.fn(),
+        onSessionRemoved: vi.fn(),
+        onFailure: vi.fn(),
+      };
+      browserLogout.watchBrowserLogout(watcher);
+      const request = holdLogoutRequest();
+
+      // Act
+      watchPromise(browserLogout.endBrowserSession());
+      expect(watcher.onStart).toHaveBeenCalledTimes(1);
+      if (!isSessionThere) {
+        storage?.removeItem(storageKey);
+        browserLogout.rememberSessionRemoval();
+      }
+      await vi.advanceTimersByTimeAsync(3000);
+
+      // Assert: the old logout of Supabase could end the next session.
+      expect(window.localStorage.getItem(storageKey)).toBeNull();
+      expect(watcher.onSessionRemoved).toHaveBeenCalledTimes(
+        isSessionThere ? 1 : 0,
+      );
+      expect(watcher.onFailure).not.toHaveBeenCalled();
+      expect(browserLogout.isOvertakenLogoutRunning()).toBe(isSessionThere);
+      request.resolve({ error: null });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(browserLogout.isOvertakenLogoutRunning()).toBe(false);
+    },
+  );
+
+  it("test_session_that_an_error_answer_left_behind_is_removed", async () => {
+    // For example: Supabase could not refresh the token, and kept the session.
+    appSessionStorage.createSessionStorage(storageKey);
+    window.localStorage.setItem(storageKey, "invented-session");
+    signOutMock.mockResolvedValueOnce({ error: { message: "Refused" } });
+
+    await browserLogout.endBrowserSession();
+
+    expect(window.localStorage.getItem(storageKey)).toBeNull();
+    expect(browserLogout.isOvertakenLogoutRunning()).toBe(false);
   });
 
   it("test_throwing_logout_throws_its_error_and_is_forgotten", async () => {
@@ -127,7 +178,7 @@ describe("endBrowserSession", () => {
     watchPromise(browserLogout.endBrowserSession());
 
     // The first session is gone, and a new login made a second one.
-    sessionDataCleanup.runSessionDataCleanups();
+    browserLogout.rememberSessionRemoval();
     watchPromise(browserLogout.endBrowserSession());
     await vi.advanceTimersByTimeAsync(0);
 
@@ -157,14 +208,14 @@ describe("waitForRunningLogouts", () => {
     },
   );
 
-  it("test_waiting_has_its_own_three_seconds", async () => {
-    // A token refresh before the request can take a part of the time.
+  it("test_later_waiting_ends_three_seconds_after_the_start_too", async () => {
+    // The user waits for the token refresh and the request together.
     holdLogoutRequest();
     watchPromise(browserLogout.endBrowserSession());
     await vi.advanceTimersByTimeAsync(2000);
     const waiting = watchPromise(browserLogout.waitForRunningLogouts());
 
-    await vi.advanceTimersByTimeAsync(2999);
+    await vi.advanceTimersByTimeAsync(999);
     expect(waiting.state).toBe("waiting");
     await vi.advanceTimersByTimeAsync(1);
 

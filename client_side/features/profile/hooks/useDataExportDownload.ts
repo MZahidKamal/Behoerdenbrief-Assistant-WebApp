@@ -14,6 +14,7 @@ import {
 import { dataExportsQueryKey } from "@/features/profile/hooks/useDataExports";
 import { downloadApiFile, requestApi } from "@/lib/api";
 import { useAuthSession } from "@/lib/AuthSessionProvider";
+import { noChangeMeta } from "@/lib/running-changes";
 import { registerSessionDataCleanup } from "@/lib/session-data-cleanup";
 
 /** One started download. */
@@ -87,6 +88,7 @@ export function useDataExportDownload(
   // The answer with the download path stays inside this function: a query or
   // a mutation would keep it in the cache.
   const download = useMutation({
+    meta: noChangeMeta,
     mutationFn: async ({
       dataExport,
       part,

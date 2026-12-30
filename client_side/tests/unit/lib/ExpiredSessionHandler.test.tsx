@@ -10,24 +10,31 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
 import type { AuthSessionStatus } from "@/lib/AuthSessionProvider";
-import { endBrowserSession } from "@/lib/browser-logout";
+import { endBrowserSession, rememberSessionRemoval } from "@/lib/browser-logout";
 import { ExpiredSessionHandler } from "@/lib/ExpiredSessionHandler";
 import { createQueryClient } from "@/lib/query-client";
-import { runSessionDataCleanups } from "@/lib/session-data-cleanup";
+import { noChangeMeta, trackUpload } from "@/lib/running-changes";
+import { registerSessionDataCleanup } from "@/lib/session-data-cleanup";
 import {
   rememberAccountDeletedLogout,
   rememberDeliberateLogout,
   rememberPasswordChangedLogout,
+  rememberUnconfirmedChange,
   takeAccountDeletedLogout,
   takeDeliberateLogout,
   takePasswordChangedLogout,
+  takeUnconfirmedChange,
 } from "@/lib/session-end";
 import { runSessionUpgrade } from "@/lib/session-upgrade";
 
 // The mocks are created before vi.mock runs, so the factories can use them.
 const { fakeLoginState, fakeBrowserNavigation, signOutMock, getSessionMock } =
   vi.hoisted(() => ({
-    fakeLoginState: { status: "loading" as AuthSessionStatus },
+    fakeLoginState: {
+      status: "loading" as AuthSessionStatus,
+      sessionEndCount: 0,
+      hasLogoutFailed: false,
+    },
     fakeBrowserNavigation: { replaceLocation: vi.fn() },
     signOutMock: vi.fn(),
     getSessionMock: vi.fn(),
@@ -47,7 +54,7 @@ vi.mock("@/lib/browser-navigation", () => ({
 
 vi.mock("@/lib/AuthSessionProvider", () => ({
   useAuthSession: () => ({
-    status: fakeLoginState.status,
+    ...fakeLoginState,
     user: null,
     getAccessToken: async () => undefined,
   }),
@@ -125,7 +132,11 @@ function renderExpiredSessionHandler(firstStatus: AuthSessionStatus) {
   }
   const { rerender, unmount } = render(buildHandlerElement());
 
+  // AuthSessionProvider counts the ends of the sessions in the same way.
   function changeStatus(nextStatus: AuthSessionStatus) {
+    if (fakeLoginState.status !== "loading" && nextStatus === "unauthenticated") {
+      fakeLoginState.sessionEndCount += 1;
+    }
     fakeLoginState.status = nextStatus;
     rerender(buildHandlerElement());
   }
@@ -156,21 +167,41 @@ async function failQuery(queryClient: QueryClient, error: Error) {
  * @param error - The error of the mutation.
  */
 async function failMutation(queryClient: QueryClient, error: Error) {
+  await startMutation(queryClient, Promise.reject(error));
+}
+
+/** Let one mutation fail that changes nothing on the server. */
+async function failDownload(queryClient: QueryClient, error: Error) {
+  await startMutation(queryClient, Promise.reject(error), noChangeMeta);
+}
+
+/** Start a mutation that ends together with the promise. */
+async function startMutation(
+  queryClient: QueryClient,
+  end: Promise<unknown>,
+  meta?: Record<string, unknown>,
+) {
   await queryClient
     .getMutationCache()
-    .build(queryClient, { mutationFn: () => Promise.reject(error) })
+    .build(queryClient, { mutationFn: () => end, meta })
     .execute(undefined)
     .catch(() => undefined);
 }
+
+// The login page for a 2FA code, without and with the info for the user.
+const plainLoginPath = "/login?next=%2Fletters%2Fabc%3Fpage%3D2%23top";
+const changeUnconfirmedPath = `${plainLoginPath}&reason=change_unconfirmed`;
 
 beforeEach(() => {
   signOutMock.mockReset();
   signOutMock.mockResolvedValue({ error: null });
   getSessionMock.mockReset();
   fakeBrowserNavigation.replaceLocation.mockReset();
+  fakeLoginState.hasLogoutFailed = false;
   takeDeliberateLogout();
   takePasswordChangedLogout();
   takeAccountDeletedLogout();
+  takeUnconfirmedChange();
   window.history.replaceState(null, "", "/letters/abc?page=2#top");
 });
 
@@ -278,22 +309,28 @@ describe("ExpiredSessionHandler: 403 mfa_required", () => {
     expect(signOutMock).toHaveBeenCalledWith({ scope: "local" });
   });
 
-  it("test_handler_opens_code_step_when_session_knows_the_factor", async () => {
-    // Arrange: a wrong code in the password form left an `aal1` session.
-    storeSession("aal1", "verified");
-    const { queryClient } = renderExpiredSessionHandler("authenticated");
+  it.each([
+    ["query", failQuery, plainLoginPath],
+    ["change", failMutation, changeUnconfirmedPath],
+    ["download", failDownload, plainLoginPath],
+  ])(
+    "test_handler_opens_code_step_when_session_knows_the_factor_after_%s",
+    async (_name, failRequest, expectedPath) => {
+      // Arrange: a wrong code in the password form left an `aal1` session.
+      storeSession("aal1", "verified");
+      const { queryClient } = renderExpiredSessionHandler("authenticated");
 
-    // Act
-    await failMutation(queryClient, buildApiError(403, "mfa_required"));
-    await finishHandlerWork();
+      // Act
+      await failRequest(queryClient, buildApiError(403, "mfa_required"));
+      await finishHandlerWork();
 
-    // Assert: no logout; the login page asks this session for the code.
-    expect(fakeBrowserNavigation.replaceLocation).toHaveBeenCalledTimes(1);
-    expect(fakeBrowserNavigation.replaceLocation).toHaveBeenCalledWith(
-      "/login?next=%2Fletters%2Fabc%3Fpage%3D2%23top",
-    );
-    expect(signOutMock).not.toHaveBeenCalled();
-  });
+      // Assert: no logout; the login page asks this session for the code.
+      expect(
+        fakeBrowserNavigation.replaceLocation,
+      ).toHaveBeenCalledExactlyOnceWith(expectedPath);
+      expect(signOutMock).not.toHaveBeenCalled();
+    },
+  );
 
   it("test_handler_ignores_mfa_required_of_an_admin_endpoint", async () => {
     // Arrange: an admin without 2FA; the admin gate offers the setup.
@@ -360,20 +397,47 @@ describe("ExpiredSessionHandler: 403 mfa_required", () => {
     expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
   });
 
-  it("test_handler_does_nothing_when_session_has_ended_already", async () => {
-    // Arrange
-    getSessionMock.mockResolvedValue({ data: { session: null }, error: null });
-    const { queryClient } = renderExpiredSessionHandler("authenticated");
+  it.each([
+    ["mfa_required", 403, "unauthenticated"],
+    ["mfa_required", 403, "logging_out"],
+    ["session_expired", 401, "unauthenticated"],
+    ["account_deleted", 403, "unauthenticated"],
+  ] as const)(
+    "test_handler_ignores_%s_%i_when_status_is_%s",
+    async (code, httpStatus, status) => {
+      // Arrange: the answer belongs to a session that has ended already.
+      storeSession("aal1", "verified");
+      const { queryClient } = renderExpiredSessionHandler(status);
 
-    // Act
-    await failQuery(queryClient, buildApiError(403, "mfa_required"));
-    await finishHandlerWork();
+      // Act
+      await failQuery(queryClient, buildApiError(httpStatus, code));
+      await finishHandlerWork();
 
-    // Assert
-    expect(getSessionMock).toHaveBeenCalledTimes(1);
-    expect(signOutMock).not.toHaveBeenCalled();
-    expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
-  });
+      // Assert
+      expect(getSessionMock).not.toHaveBeenCalled();
+      expect(signOutMock).not.toHaveBeenCalled();
+      expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["null", () => Promise.resolve({ data: { session: null }, error: null })],
+    ["an_error", () => Promise.reject(new Error("Storage failed"))],
+  ])(
+    "test_handler_ends_the_session_when_reading_it_gives_%s",
+    async (_name, readSession) => {
+      // Arrange: without this, the page would wait for ever.
+      getSessionMock.mockImplementation(readSession);
+      const { queryClient } = renderExpiredSessionHandler("authenticated");
+
+      // Act
+      await failQuery(queryClient, buildApiError(403, "mfa_required"));
+      await finishHandlerWork();
+
+      // Assert
+      expect(signOutMock).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("test_handler_ignores_mfa_required_on_login_page", async () => {
     // Arrange: the login form shows its own errors.
@@ -388,6 +452,160 @@ describe("ExpiredSessionHandler: 403 mfa_required", () => {
     // Assert
     expect(signOutMock).not.toHaveBeenCalled();
     expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
+  });
+});
+
+describe("ExpiredSessionHandler: running changes", () => {
+  const removeUserData = vi.fn();
+  let forgetCleanup: () => void;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    removeUserData.mockReset();
+    forgetCleanup = registerSessionDataCleanup(removeUserData);
+    storeSession("aal1", "verified");
+  });
+
+  afterEach(() => {
+    forgetCleanup();
+    vi.useRealTimers();
+  });
+
+  /** Let a page with this change get `403 mfa_required`. */
+  async function getMfaRequired(queryClient: QueryClient) {
+    await failQuery(queryClient, buildApiError(403, "mfa_required"));
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  it("test_running_change_ends_before_the_login_page_loads", async () => {
+    const { queryClient } = renderExpiredSessionHandler("authenticated");
+    const change = Promise.withResolvers<void>();
+    void startMutation(queryClient, change.promise);
+
+    await getMfaRequired(queryClient);
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
+    change.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+
+    // The change is saved, so there is nothing to tell.
+    expect(
+      fakeBrowserNavigation.replaceLocation,
+    ).toHaveBeenCalledExactlyOnceWith(plainLoginPath);
+  });
+
+  it("test_change_without_an_end_is_left_after_ten_seconds", async () => {
+    const { queryClient } = renderExpiredSessionHandler("authenticated");
+    void startMutation(queryClient, new Promise(() => undefined));
+
+    await getMfaRequired(queryClient);
+    await vi.advanceTimersByTimeAsync(9999);
+    expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(
+      fakeBrowserNavigation.replaceLocation,
+    ).toHaveBeenCalledExactlyOnceWith(changeUnconfirmedPath);
+  });
+
+  it.each([
+    [true, plainLoginPath],
+    [false, changeUnconfirmedPath],
+  ])(
+    "test_upload_may_take_longer_and_ends_with_arrived_%s",
+    async (hasArrived, expectedPath) => {
+      const { queryClient } = renderExpiredSessionHandler("authenticated");
+      const upload = Promise.withResolvers<boolean>();
+      void trackUpload(upload.promise);
+
+      await getMfaRequired(queryClient);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
+      expect(removeUserData).not.toHaveBeenCalled();
+      upload.resolve(hasArrived);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(
+        fakeBrowserNavigation.replaceLocation,
+      ).toHaveBeenCalledExactlyOnceWith(expectedPath);
+      // The files go first, or the browser would ask the user.
+      expect(removeUserData).toHaveBeenCalledTimes(1);
+      expect(removeUserData.mock.invocationCallOrder[0]).toBeLessThan(
+        fakeBrowserNavigation.replaceLocation.mock.invocationCallOrder[0],
+      );
+    },
+  );
+
+  it("test_several_mfa_required_load_one_page", async () => {
+    const { queryClient } = renderExpiredSessionHandler("authenticated");
+
+    await getMfaRequired(queryClient);
+    await failMutation(queryClient, buildApiError(403, "mfa_required"));
+    await getMfaRequired(queryClient);
+
+    expect(fakeBrowserNavigation.replaceLocation).toHaveBeenCalledTimes(1);
+  });
+
+  it("test_session_that_cannot_be_read_ends_after_three_seconds", async () => {
+    getSessionMock.mockReturnValue(new Promise(() => undefined));
+    const { queryClient } = renderExpiredSessionHandler("authenticated");
+
+    await getMfaRequired(queryClient);
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(signOutMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(signOutMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("test_logout_while_waiting_loads_only_its_own_page", async () => {
+    const { queryClient, changeStatus } =
+      renderExpiredSessionHandler("authenticated");
+    const change = Promise.withResolvers<void>();
+    void startMutation(queryClient, change.promise);
+    await getMfaRequired(queryClient);
+
+    rememberDeliberateLogout();
+    changeStatus("unauthenticated");
+    change.resolve();
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect(
+      fakeBrowserNavigation.replaceLocation,
+    ).toHaveBeenCalledExactlyOnceWith("/login");
+  });
+
+  it("test_real_end_of_the_session_waits_for_no_change", async () => {
+    const { queryClient } = renderExpiredSessionHandler("authenticated");
+    void startMutation(queryClient, new Promise(() => undefined));
+    const upload = Promise.withResolvers<boolean>();
+    void trackUpload(upload.promise);
+
+    await failQuery(queryClient, buildApiError(401, "session_expired"));
+
+    expect(signOutMock).toHaveBeenCalledTimes(1);
+    upload.resolve(false);
+  });
+
+  it("test_401_after_a_failed_logout_starts_no_new_logout", async () => {
+    fakeLoginState.hasLogoutFailed = true;
+    const { queryClient } = renderExpiredSessionHandler("authenticated");
+
+    await failQuery(queryClient, buildApiError(401, "session_expired"));
+
+    expect(signOutMock).not.toHaveBeenCalled();
+  });
+
+  it("test_unconfirmed_change_shows_only_for_an_unexpected_end", async () => {
+    const { changeStatus } = renderExpiredSessionHandler("authenticated");
+    rememberUnconfirmedChange();
+
+    changeStatus("unauthenticated");
+
+    expect(
+      fakeBrowserNavigation.replaceLocation,
+    ).toHaveBeenCalledExactlyOnceWith(changeUnconfirmedPath);
+    expect(takeUnconfirmedChange()).toBe(false);
   });
 });
 
@@ -471,6 +689,7 @@ describe("ExpiredSessionHandler: end of the session", () => {
 
     // Act: the SIGNED_OUT event ends the session.
     changeStatus("unauthenticated");
+    await finishHandlerWork();
 
     // Assert: the login page with the reason and no `next` path; the mark
     // is used up.
@@ -505,7 +724,7 @@ describe("ExpiredSessionHandler: waiting for the logout request", () => {
   /** Log out like the app: the session leaves the browser at once. */
   function logOut(changeStatus: (status: AuthSessionStatus) => void) {
     endBrowserSession().catch(() => undefined);
-    runSessionDataCleanups();
+    rememberSessionRemoval();
     changeStatus("unauthenticated");
   }
 
@@ -590,7 +809,7 @@ describe("ExpiredSessionHandler: waiting for the logout request", () => {
       failQuery(queryClient, buildApiError(401, "session_expired")),
       failMutation(queryClient, buildApiError(401, "session_expired")),
     ]);
-    runSessionDataCleanups();
+    rememberSessionRemoval();
     changeStatus("unauthenticated");
 
     openRequests.forEach((request) => request.resolve({ error: null }));

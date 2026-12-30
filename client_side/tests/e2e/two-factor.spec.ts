@@ -399,7 +399,16 @@ test("test_password_form_wrong_code_then_save_leads_to_code_step", async ({
   await page.locator(firstNameSelector).fill("Amira");
   await page.locator(firstNameSelector).press("Enter");
 
-  await expect(page).toHaveURL(/\/login\?next=%2Fprofile$/);
+  // The refused save is named above the code step (SCREENS §2.3).
+  await expect(page).toHaveURL(
+    /\/login\?next=%2Fprofile&reason=change_unconfirmed$/,
+  );
+  await expect(page.locator("#login-second-factor-code")).toBeVisible();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: englishMessages.login.changeUnconfirmedText }),
+  ).toBeFocused();
   expect(requestBodies).toHaveLength(1);
   await page.locator("#login-second-factor-code").fill(mockTotpCode);
   await page.locator("#login-second-factor-code").press("Enter");

@@ -72,6 +72,12 @@ describe("getSupabaseAuthClient in the browser", () => {
           persistSession: true,
           autoRefreshToken: true,
           detectSessionInUrl: false,
+          storageKey: "sb-127-auth-token",
+          storage: {
+            getItem: expect.any(Function),
+            setItem: expect.any(Function),
+            removeItem: expect.any(Function),
+          },
         },
       },
     );

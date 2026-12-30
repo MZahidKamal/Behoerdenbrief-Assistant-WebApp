@@ -23,9 +23,16 @@ import {
   isSecondFactorRequired,
 } from "@/lib/second-factor-session";
 import {
+  hasRunningChange,
+  isChangeMutation,
+  waitForRunningChanges,
+} from "@/lib/running-changes";
+import { runSessionDataCleanups } from "@/lib/session-data-cleanup";
+import {
   buildLoginPathAfterAccountDeleted,
   buildLoginPathAfterPasswordChange,
   buildLoginPathAfterSessionEnd,
+  buildLoginPathAfterUnconfirmedChange,
   buildLoginPathForProtectedPage,
   dashboardPath,
   isAccountDeletedError,
@@ -34,18 +41,38 @@ import {
   isSecondFactorMissingError,
   loginPath,
   rememberAccountDeletedLogout,
+  rememberUnconfirmedChange,
   takeAccountDeletedLogout,
   takeDeliberateLogout,
   takePasswordChangedLogout,
+  takeUnconfirmedChange,
 } from "@/lib/session-end";
-import { waitForSessionUpgrades } from "@/lib/session-upgrade";
-import { getSupabaseAuthClient } from "@/lib/supabase";
+import { getSupabaseAuthClient, type Session } from "@/lib/supabase";
+import { waitAtMost } from "@/lib/time-limit";
+
+// The longest time to read the session. Supabase may refresh its token first,
+// and has no limit of its own for a silent server.
+const sessionReadLimitInMilliseconds = 3000;
+
+/** Read the session of now; null also when it cannot be read in time. */
+async function readSession(): Promise<Session | null> {
+  try {
+    const answer = await waitAtMost(
+      getSupabaseAuthClient().getSession(),
+      sessionReadLimitInMilliseconds,
+    );
+    return answer?.data.session ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /** Give the login path for this end of the session, and clear its marks. */
 function takeLoginPathAfterSessionEnd(): string {
   const isDeliberateLogout = takeDeliberateLogout();
   const isPasswordChangedLogout = takePasswordChangedLogout();
   const isAccountDeletedLogout = takeAccountDeletedLogout();
+  const hasUnconfirmedChange = takeUnconfirmedChange();
   // After a new password from a reset link, the login page says that the
   // password was changed (SCREENS S-06).
   if (isPasswordChangedLogout) {
@@ -56,8 +83,11 @@ function takeLoginPathAfterSessionEnd(): string {
   if (isAccountDeletedLogout) {
     return buildLoginPathAfterAccountDeleted();
   }
-  return isDeliberateLogout
-    ? loginPath
+  if (isDeliberateLogout) {
+    return loginPath;
+  }
+  return hasUnconfirmedChange
+    ? buildLoginPathAfterUnconfirmedChange(window.location)
     : buildLoginPathAfterSessionEnd(window.location);
 }
 
@@ -69,21 +99,53 @@ function takeLoginPathAfterSessionEnd(): string {
  */
 export function ExpiredSessionHandler(): null {
   const queryClient = useQueryClient();
-  const { status } = useAuthSession();
-  const previousStatusRef = useRef<AuthSessionStatus>(status);
-  // How many times a session has ended on this page.
-  const sessionEndCountRef = useRef(0);
+  const { status, sessionEndCount, hasLogoutFailed } = useAuthSession();
+  const latestStatusRef = useRef<AuthSessionStatus>(status);
+  const hasLogoutFailedRef = useRef(hasLogoutFailed);
+  // The last end of a session that the effect below has seen.
+  const seenSessionEndCountRef = useRef(sessionEndCount);
+  // True when the next page is on its way, so only one page loads.
+  const isLeavingRef = useRef(false);
+
+  useEffect(() => {
+    latestStatusRef.current = status;
+    hasLogoutFailedRef.current = hasLogoutFailed;
+  }, [status, hasLogoutFailed]);
 
   // A 401 or a `403 account_deleted` from any query or mutation ends this
   // browser's session (SCREENS §1.1, §2.3). The login page handles its own
   // errors (useLogIn), so it is skipped there. The SIGNED_OUT event then
   // changes the status, and the effect below leads to the login page.
   useEffect(() => {
+    // True when a change got `403 mfa_required`; the user hears about it.
+    let hasRefusedChange = false;
+
+    // An answer that comes after the end of the session changes nothing: it
+    // could end the new session of another tab. After a logout that the
+    // browser refused, only the user starts the next one, or it would run
+    // again and again.
+    function canAnswerEndSession(): boolean {
+      return (
+        latestStatusRef.current !== "unauthenticated" &&
+        !hasLogoutFailedRef.current &&
+        !isLeavingRef.current &&
+        !isLoginPath(window.location.pathname)
+      );
+    }
+
+    // A missing 2FA step does not matter any more when a logout runs.
+    function canAnswerLeadToSecondFactor(): boolean {
+      return (
+        canAnswerEndSession() && latestStatusRef.current !== "logging_out"
+      );
+    }
+
+    // A real end of the session waits for no change of the user.
     function signOutWhenSessionEnded(error: unknown) {
       const isAccountDeleted = isAccountDeletedError(error);
       if (
         (!isEndedSessionError(error) && !isAccountDeleted) ||
-        isLoginPath(window.location.pathname)
+        !canAnswerEndSession()
       ) {
         return;
       }
@@ -92,40 +154,59 @@ export function ExpiredSessionHandler(): null {
       if (isAccountDeleted) {
         rememberAccountDeletedLogout();
       }
-      void endBrowserSession();
+      // After an error the user is still logged in, and LogoutArea says so.
+      void endBrowserSession().catch(takeAccountDeletedLogout);
     }
 
     // A user endpoint refused a session without the 2FA step (SECURITY
-    // §4.1, MEMORY D-211). The answer can be older than the session: while a
-    // code check or a password change runs, wait for its end, then look at
-    // the session of now.
-    async function leadToSecondFactor(error: unknown, loadAgain?: () => void) {
+    // §4.1, MEMORY D-211). The session is still good, so running changes may
+    // end first. The answer can also be older than the session: a code check
+    // or a password change can lift it meanwhile.
+    async function leadToSecondFactor(
+      error: unknown,
+      isChange: boolean,
+      loadAgain?: () => void,
+    ) {
       if (
         !isSecondFactorMissingError(error) ||
-        isLoginPath(window.location.pathname)
+        !canAnswerLeadToSecondFactor()
       ) {
         return;
       }
-      await waitForSessionUpgrades();
-      const {
-        data: { session },
-      } = await getSupabaseAuthClient().getSession();
-      if (session === null) {
+      hasRefusedChange ||= isChange;
+      const mutationCache = queryClient.getMutationCache();
+      const areUploadsSaved = await waitForRunningChanges(mutationCache);
+      const session = await readSession();
+      if (!canAnswerLeadToSecondFactor()) {
         return;
       }
-      if (hasTwoFactorAssuranceLevel(session)) {
+      if (session !== null && hasTwoFactorAssuranceLevel(session)) {
+        hasRefusedChange = false;
         loadAgain?.();
         return;
       }
+      const isChangeUnconfirmed =
+        hasRefusedChange || !areUploadsSaved || hasRunningChange(mutationCache);
       // The login page asks a session that knows its factor for the code.
-      if (isSecondFactorRequired(session)) {
-        replaceLocation(buildLoginPathForProtectedPage(window.location));
+      if (session !== null && isSecondFactorRequired(session)) {
+        isLeavingRef.current = true;
+        // Without this, the browser asks a question when files are left.
+        runSessionDataCleanups();
+        replaceLocation(
+          isChangeUnconfirmed
+            ? buildLoginPathAfterUnconfirmedChange(window.location)
+            : buildLoginPathForProtectedPage(window.location),
+        );
         return;
       }
       // 2FA was turned on elsewhere, and this older session does not know
       // it. Only a new login tells Supabase Auth to ask for the code; the
-      // effect below leads to the login page.
-      await endBrowserSession();
+      // effect below leads to the login page. A session that cannot be read
+      // ends in the same way, or this page would wait for ever.
+      if (isChangeUnconfirmed) {
+        rememberUnconfirmedChange();
+      }
+      await endBrowserSession().catch(() => undefined);
     }
 
     const unsubscribeFromQueries = queryClient
@@ -137,7 +218,7 @@ export function ExpiredSessionHandler(): null {
         ) {
           const { queryKey } = queryCacheEvent.query;
           signOutWhenSessionEnded(queryCacheEvent.action.error);
-          void leadToSecondFactor(queryCacheEvent.action.error, () => {
+          void leadToSecondFactor(queryCacheEvent.action.error, false, () => {
             void queryClient.refetchQueries({ queryKey, exact: true });
           });
         }
@@ -151,7 +232,10 @@ export function ExpiredSessionHandler(): null {
         ) {
           signOutWhenSessionEnded(mutationCacheEvent.action.error);
           // A change is never sent twice by itself; its form shows the error.
-          void leadToSecondFactor(mutationCacheEvent.action.error);
+          void leadToSecondFactor(
+            mutationCacheEvent.action.error,
+            isChangeMutation(mutationCacheEvent.mutation),
+          );
         }
       });
 
@@ -161,25 +245,23 @@ export function ExpiredSessionHandler(): null {
     };
   }, [queryClient]);
 
-  // When a logged-in user becomes logged out (Logout button, logout in
-  // another tab, a refresh refused by Supabase, or the 401 above), go to
-  // the login page. A deliberate logout keeps no `next` path, so the next
-  // person on this device does not land on the last user's page.
+  // When a session of a logged-in user has ended (Logout button, logout in
+  // another tab, a refresh refused by Supabase, or the 401 above), also
+  // while a password change waits for its 2FA code, go to the login page. A
+  // deliberate logout keeps no `next` path, so the next person on this
+  // device does not land on the last user's page.
   useEffect(() => {
-    const previousStatus = previousStatusRef.current;
-    previousStatusRef.current = status;
-    if (previousStatus !== "authenticated" || status !== "unauthenticated") {
+    if (sessionEndCount === seenSessionEndCountRef.current) {
       return;
     }
+    seenSessionEndCountRef.current = sessionEndCount;
 
     // The marks belong to this end of the session, so they are read now and
     // not after the waiting below.
     const loginPathAfterSessionEnd = takeLoginPathAfterSessionEnd();
-    if (isLoginPath(window.location.pathname)) {
+    if (isLoginPath(window.location.pathname) || isLeavingRef.current) {
       return;
     }
-    sessionEndCountRef.current += 1;
-    const sessionEndNumber = sessionEndCountRef.current;
 
     // Every way out is a full page load, not a client navigation: Next.js
     // keeps visited pages hidden with their state (Cache Components), and
@@ -188,6 +270,7 @@ export function ExpiredSessionHandler(): null {
     // A logout in another tab and a session that Supabase refused have no
     // request in this tab, so nothing has to wait.
     if (!isLogoutRunning()) {
+      isLeavingRef.current = true;
       replaceLocation(loginPathAfterSessionEnd);
       return;
     }
@@ -196,18 +279,24 @@ export function ExpiredSessionHandler(): null {
     // the server. The data of the user has left the page already (MEMORY
     // D-351).
     async function leaveAfterLogout() {
-      await waitForRunningLogouts();
+      while (isLogoutRunning()) {
+        await waitForRunningLogouts();
+      }
       // A later end of a session waits by itself, so one page loads.
-      if (sessionEndNumber !== sessionEndCountRef.current) {
+      if (
+        sessionEndCount !== seenSessionEndCountRef.current ||
+        isLeavingRef.current
+      ) {
         return;
       }
       // Another tab can have logged in while this one waited. This page can
       // belong to the user before, so the new user starts at the home page.
-      const hasNewSession = previousStatusRef.current !== "unauthenticated";
+      const hasNewSession = latestStatusRef.current !== "unauthenticated";
+      isLeavingRef.current = true;
       replaceLocation(hasNewSession ? dashboardPath : loginPathAfterSessionEnd);
     }
     void leaveAfterLogout();
-  }, [status]);
+  }, [sessionEndCount]);
 
   return null;
 }

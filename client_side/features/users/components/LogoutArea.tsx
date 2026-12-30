@@ -50,15 +50,16 @@ type LogoutAreaProps = {
  */
 export function LogoutArea({ children }: LogoutAreaProps) {
   const translateLogout = useTranslations("logout");
-  const { status } = useAuthSession();
+  const { status, hasLogoutFailed } = useAuthSession();
   const logOut = useLogOut();
   const { reset: resetLogOut } = logOut;
 
   // The error belongs to the Logout button, which shows only while a user
   // is logged in. When no user is logged in, the error is cleared, so it
-  // does not come back after the next login.
+  // does not come back after the next login. A running logout keeps its
+  // state, or its error would be lost.
   useEffect(() => {
-    if (status !== "authenticated") {
+    if (status !== "authenticated" && status !== "logging_out") {
       resetLogOut();
     }
   }, [status, resetLogOut]);
@@ -66,10 +67,11 @@ export function LogoutArea({ children }: LogoutAreaProps) {
   return (
     <LogOutMutationContext value={logOut}>
       {children}
-      {/* Only a thrown logout error shows (useLogOut). The error Alert has
-          role="alert", so screen readers read it out; the focus does not
-          move. It sits on the right, inside the 1180px content. */}
-      {logOut.isError && status === "authenticated" && (
+      {/* Only a thrown logout error shows (useLogOut), also of a logout that
+          the app started itself, for example after a 401. The error Alert
+          has role="alert", so screen readers read it out; the focus does
+          not move. It sits on the right, inside the 1180px content. */}
+      {(logOut.isError || hasLogoutFailed) && status === "authenticated" && (
         <div
           className={cn(
             "mx-auto flex w-full max-w-[1180px] justify-end px-4 pt-3",

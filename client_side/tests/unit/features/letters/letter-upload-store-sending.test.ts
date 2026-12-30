@@ -4,6 +4,7 @@
  * result, the marking of the wrong file and the end of the session. The
  * server and the drawing of the photos are fakes.
  */
+import { MutationCache } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { emptyPictureCut } from "@/features/letters/letter-picture-edit";
@@ -16,6 +17,7 @@ import {
   type UploadedLetter,
 } from "@/features/letters/letter-upload-store";
 import { ApiError, UploadResultUnknownError } from "@/lib/api";
+import { waitForRunningChanges } from "@/lib/running-changes";
 import { buildApiError } from "@/tests/support/api-error";
 import { buildFile, fileStarts } from "@/tests/support/letter-files";
 
@@ -112,6 +114,56 @@ function getProblemCode(): string | null {
     ? problem.error.code
     : null;
 }
+
+describe("the end of an upload for the page that waits for it", () => {
+  /** Wait like ExpiredSessionHandler; gives "waiting" until the end. */
+  function watchUploadEnd() {
+    const watched: { hasArrived: boolean | "waiting" } = {
+      hasArrived: "waiting",
+    };
+    void waitForRunningChanges(new MutationCache()).then((hasArrived) => {
+      watched.hasArrived = hasArrived;
+    });
+    return watched;
+  }
+
+  it("test_wait_covers_the_look_for_the_letter_until_it_has_arrived", async () => {
+    findUploadedLetterMock.mockResolvedValue(newLetter);
+    await startSending();
+    const uploadEnd = watchUploadEnd();
+    uploadEvents.onBodySent();
+
+    await letUploadFail(new UploadResultUnknownError());
+    expect(uploadEnd.hasArrived).toBe("waiting");
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(store.getState().phase).toBe("arrived");
+    expect(uploadEnd.hasArrived).toBe(true);
+  });
+
+  it("test_refused_upload_ends_the_waiting_as_not_arrived", async () => {
+    await startSending();
+    const uploadEnd = watchUploadEnd();
+
+    await letUploadFail(buildApiError(403, "mfa_required"));
+
+    expect(uploadEnd.hasArrived).toBe(false);
+  });
+
+  it("test_second_upload_is_waited_for_again", async () => {
+    await startSending();
+    await letUploadFail(buildApiError(422, "file_too_large"));
+    await startSending();
+    const uploadEnd = watchUploadEnd();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(uploadEnd.hasArrived).toBe("waiting");
+
+    finishUpload(newLetter);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(uploadEnd.hasArrived).toBe(true);
+  });
+});
 
 describe("a normal upload", () => {
   it("test_files_go_out_in_list_order_with_a_random_key", async () => {
