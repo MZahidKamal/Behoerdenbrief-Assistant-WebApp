@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.78
+**Document Version:** 2.79
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -2419,8 +2419,9 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: ARCHITECTURE §9.3; TASKS T-323
 
 #### D-166 · 2026-12-30 · T-357, T-358: Full-stack tests with their own stack, and one invented AI answer per step
-- Status: pending. The task is from the developer; "chosen in the work" marks own choices.
+- Status: confirmed by the developer (2026-12-30). The task is from the developer; "chosen in the work" marks own choices.
 - Decision, stack: `docker-compose.full-stack-tests.yml` has its own project, Redis, API (port 8100) and worker. It shares only the local Supabase, with the database `postgres`. The worker has no Beat, because the planned tasks work on all rows.
+- Decision, current code: the test command builds the web app each time, but not the backend image. So each run first compares the files of `app/`, `migrations/` and `seed/` in both containers with the working tree and stops when one is different. Changed packages are not seen.
 - Decision, clean-up: `scripts/full_stack_clean_up.py` runs in the server container, is not in the image, and deletes only reserved addresses. Three runs left all 70 tables and Mailpit exactly as before.
 - Decision, workflow: `deploy.yml` has only the `e2e` job; it is no required check.
 - Chosen in the work, address: `@full-stack-tests.example.com`. The registration refuses `example.test`, because the email check does not accept the top-level name `.test`.
@@ -3294,7 +3295,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-133 | The local MCP command can lose the token row of a cancelled search: a client ends the process 2 seconds after it has closed the input, and saving can take up to 10 seconds (D-276, D-278) | Accepted (reviewer, 2026-12-30). Production never runs this command, and over HTTP the tokens are saved |
 | K-134 | At the border of two minutes, one MCP access token can send up to 60 requests to `/mcp` in a short moment, because the limit of 30 per minute uses fixed windows (D-180, D-277) | Accepted (reviewer, 2026-12-30). The day limit of 1,000 requests counts them all |
 | K-135 | Some expected failures write an `ERROR` line, so each gives an error report that is only noise (D-380): a web page that is gone, a PDF that cannot be read and a letter that is not usable (`worker/background_tasks.py`), and a tool that ends by its time limit or a busy provider (`llm/tool_calling.py`, `mcp_server/tool_calls.py`) | Open, low priority. Decided (reviewer, 2026-12-30): these become `WARNING`, all other `ERROR` lines stay. Done in the next package that changes `background_tasks.py` or the crawler, at the latest before the launch (T-382) |
-| K-136 | After the registration, the hidden page before (`cacheComponents` keeps it in the document) still holds the typed password in its field, until the page is loaded again. Found by the full-stack tests on `/verify-code` | Open. Nobody sees the field, but a script on the page could read it. Decide whether the form clears its values after success |
+| K-136 | After the registration, the hidden page before (`cacheComponents` keeps it in the document) still holds the typed password in its field, until the page is loaded again. Found by the full-stack tests on `/verify-code` | Done: `useClearSecretsOnLeave` empties the secret in the form state and in the field in the same step in which React hides the page, unless the request failed. Used by the registration, the login, the 2FA code step, the email code and the change of password; the login also empties the password when the code step opens. The new password after a reset link and the logout end with a full page load, so nothing stays there. Unit tests and the full-stack tests check it. A new form with a secret uses the same hook. 2026-12-30 |
 
 ## 4. Models and Evaluation Results
 
@@ -3631,3 +3632,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-30 | 2.76 | D-380: Sentry for the API and the worker with an allow list (T-368, pending); new K-134 (`/mcp` at the border of two minutes) |
 | 2026-12-30 | 2.77 | D-380: when a log line and an error count as one, and no report of a crash at the start; new K-135 (`ERROR` lines that become `WARNING`) |
 | 2026-12-30 | 2.78 | D-166: full-stack tests with their own stack and one invented AI answer per step (T-357, T-358, pending); K-06 done; K-39: both Compose files; D-380 confirmed by the developer; new K-136 (typed password in the hidden registration page) |
+| 2026-12-30 | 2.79 | K-136 done: typed secrets are cleared when the page is left; D-166 confirmed by the developer, and a run stops when the containers have other code |

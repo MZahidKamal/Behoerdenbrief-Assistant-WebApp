@@ -225,7 +225,10 @@ users. From the repository root:
    ```
 
 3. Run the tests. They build the web app on port 3100, and the build reads the
-   publishable key from `client_side/.env.local`:
+   publishable key from `client_side/.env.local`. They do not build the backend:
+   after a change of backend code or packages, run step 2 again. The run stops
+   when the containers have other code than your computer, but it cannot see
+   changed packages (`uv.lock`):
 
    ```powershell
    npm --prefix client_side run test:full-stack
@@ -237,10 +240,9 @@ users. From the repository root:
    docker compose --env-file server_side/.env -f docker-compose.full-stack-tests.yml down
    ```
 
-Never run `docker compose config` with this file: it prints both keys. After a
-change of backend code, run step 2 again. A trace of a failed test in
-`client_side/test-results/` holds a session token of a test user, so never
-share it.
+Never run `docker compose config` with this file: it prints both keys. A trace
+of a failed test in `client_side/test-results/` holds a session token of a test
+user, so never share it.
 
 ## Documents
 
