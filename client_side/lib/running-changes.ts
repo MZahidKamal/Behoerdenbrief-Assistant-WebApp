@@ -64,17 +64,19 @@ function hasRunningMutation(mutationCache: MutationCache): boolean {
 
 /** Wait until no mutation changes anything any more, or until the limit. */
 async function waitForMutations(mutationCache: MutationCache): Promise<void> {
-  const end = Promise.withResolvers<void>();
-  const resolveAtTheEnd = () => {
-    if (!hasRunningMutation(mutationCache)) {
-      end.resolve();
-    }
-  };
-  const stopWatching = mutationCache.subscribe(resolveAtTheEnd);
-  resolveAtTheEnd();
+  let stopWatching = () => {};
+  const mutationsEnd = new Promise<void>((resolve) => {
+    const resolveAtTheEnd = () => {
+      if (!hasRunningMutation(mutationCache)) {
+        resolve();
+      }
+    };
+    stopWatching = mutationCache.subscribe(resolveAtTheEnd);
+    resolveAtTheEnd();
+  });
   try {
     await waitAtMost(
-      Promise.all([end.promise, waitForSessionUpgrades()]),
+      Promise.all([mutationsEnd, waitForSessionUpgrades()]),
       changeWaitLimitInMilliseconds,
     );
   } finally {

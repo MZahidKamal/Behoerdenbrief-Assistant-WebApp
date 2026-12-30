@@ -11,6 +11,7 @@ import { useEffect, useRef } from "react";
 import {
   useAuthSession,
   type AuthSessionStatus,
+  type SessionEndPage,
 } from "@/lib/AuthSessionProvider";
 import {
   endBrowserSession,
@@ -67,12 +68,20 @@ async function readSession(): Promise<Session | null> {
   }
 }
 
-/** Give the login path for this end of the session, and clear its marks. */
-function takeLoginPathAfterSessionEnd(): string {
+/**
+ * Give the login path for this end of the session, or null when no page load
+ * follows it. The marks are cleared in both cases.
+ */
+function takeLoginPathAfterSessionEnd(
+  sessionEndPage: SessionEndPage | null,
+): string | null {
   const isDeliberateLogout = takeDeliberateLogout();
   const isPasswordChangedLogout = takePasswordChangedLogout();
   const isAccountDeletedLogout = takeAccountDeletedLogout();
   const hasUnconfirmedChange = takeUnconfirmedChange();
+  if (sessionEndPage === null) {
+    return null;
+  }
   // After a new password from a reset link, the login page says that the
   // password was changed (SCREENS S-06).
   if (isPasswordChangedLogout) {
@@ -87,8 +96,8 @@ function takeLoginPathAfterSessionEnd(): string {
     return loginPath;
   }
   return hasUnconfirmedChange
-    ? buildLoginPathAfterUnconfirmedChange(window.location)
-    : buildLoginPathAfterSessionEnd(window.location);
+    ? buildLoginPathAfterUnconfirmedChange(sessionEndPage)
+    : buildLoginPathAfterSessionEnd(sessionEndPage);
 }
 
 /**
@@ -99,7 +108,8 @@ function takeLoginPathAfterSessionEnd(): string {
  */
 export function ExpiredSessionHandler(): null {
   const queryClient = useQueryClient();
-  const { status, sessionEndCount, hasLogoutFailed } = useAuthSession();
+  const { status, sessionEndCount, sessionEndPage, hasLogoutFailed } =
+    useAuthSession();
   const latestStatusRef = useRef<AuthSessionStatus>(status);
   const hasLogoutFailedRef = useRef(hasLogoutFailed);
   // The last end of a session that the effect below has seen.
@@ -258,8 +268,10 @@ export function ExpiredSessionHandler(): null {
 
     // The marks belong to this end of the session, so they are read now and
     // not after the waiting below.
-    const loginPathAfterSessionEnd = takeLoginPathAfterSessionEnd();
-    if (isLoginPath(window.location.pathname) || isLeavingRef.current) {
+    // The address of now does not matter: the provider has decided already.
+    const loginPathAfterSessionEnd =
+      takeLoginPathAfterSessionEnd(sessionEndPage);
+    if (loginPathAfterSessionEnd === null || isLeavingRef.current) {
       return;
     }
 
@@ -278,7 +290,7 @@ export function ExpiredSessionHandler(): null {
     // A new page would end the logout request, and the session would stay on
     // the server. The data of the user has left the page already (MEMORY
     // D-351).
-    async function leaveAfterLogout() {
+    async function leaveAfterLogout(nextLoginPath: string) {
       while (isLogoutRunning()) {
         await waitForRunningLogouts();
       }
@@ -293,10 +305,10 @@ export function ExpiredSessionHandler(): null {
       // belong to the user before, so the new user starts at the home page.
       const hasNewSession = latestStatusRef.current !== "unauthenticated";
       isLeavingRef.current = true;
-      replaceLocation(hasNewSession ? dashboardPath : loginPathAfterSessionEnd);
+      replaceLocation(hasNewSession ? dashboardPath : nextLoginPath);
     }
-    void leaveAfterLogout();
-  }, [sessionEndCount]);
+    void leaveAfterLogout(loginPathAfterSessionEnd);
+  }, [sessionEndCount, sessionEndPage]);
 
   return null;
 }

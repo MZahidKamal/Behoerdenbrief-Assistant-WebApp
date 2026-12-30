@@ -322,9 +322,10 @@ export function createLetterUploadStore() {
     if (runningPhases.includes(state.phase)) {
       window.addEventListener("beforeunload", warnBeforeClosing);
       if (endTrackedUpload === undefined) {
-        const uploadEnd = Promise.withResolvers<boolean>();
-        endTrackedUpload = uploadEnd.resolve;
-        void trackUpload(uploadEnd.promise);
+        const uploadEnd = new Promise<boolean>((resolve) => {
+          endTrackedUpload = resolve;
+        });
+        void trackUpload(uploadEnd);
       }
     } else {
       window.removeEventListener("beforeunload", warnBeforeClosing);

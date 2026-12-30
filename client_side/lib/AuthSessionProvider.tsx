@@ -53,6 +53,9 @@ export type AuthSessionStatus =
   | "logging_out"
   | "unauthenticated";
 
+/** The address of a page, for the way back after the login. */
+export type SessionEndPage = Pick<Location, "pathname" | "search" | "hash">;
+
 /** What `useAuthSession` gives to a component. */
 export type AuthSessionValue = {
   /**
@@ -67,6 +70,12 @@ export type AuthSessionValue = {
    * show two quick changes as one, so a status alone could hide an end.
    */
   sessionEndCount: number;
+  /**
+   * The page on which the session ended, when `/login` must load after it.
+   * Null when no page load follows. It is decided one time, at the end, and
+   * together with the ban on a new session: only a page load lifts this ban.
+   */
+  sessionEndPage: SessionEndPage | null;
   /** True after a logout that the browser storage refused. */
   hasLogoutFailed: boolean;
   /**
@@ -100,6 +109,7 @@ type AuthSessionState = {
   /** True when this session was fully logged in on this page. */
   hasBeenAuthenticated: boolean;
   sessionEndCount: number;
+  sessionEndPage: SessionEndPage | null;
   hasLogoutFailed: boolean;
 };
 
@@ -112,6 +122,7 @@ const initialAuthSessionState: AuthSessionState = {
   isLoggingOut: false,
   hasBeenAuthenticated: false,
   sessionEndCount: 0,
+  sessionEndPage: null,
   hasLogoutFailed: false,
 };
 
@@ -197,11 +208,13 @@ export function AuthSessionProvider({ children }: AuthSessionProviderProps) {
 
     // The session has left the browser. For a user who was logged in on this
     // page, ExpiredSessionHandler then loads the login page, so a login that
-    // is still on its way must not save a new session here.
+    // is still on its way must not save a new session here. The address can
+    // change before the handler runs, so both follow this one decision.
     function endSession() {
       const { sessionStatus, hasBeenAuthenticated, sessionEndCount } =
         latestStateReference.current;
-      const { pathname } = window.location;
+      let { sessionEndPage } = latestStateReference.current;
+      const { pathname, search, hash } = window.location;
       const isEndForThisPage =
         sessionStatus === "authenticated" ||
         (sessionStatus === "second_factor_required" &&
@@ -211,6 +224,7 @@ export function AuthSessionProvider({ children }: AuthSessionProviderProps) {
         rememberRunningChange();
         if (!isLoginPath(pathname)) {
           refuseNewSessions();
+          sessionEndPage = { pathname, search, hash };
         }
       }
       removeUserData();
@@ -221,6 +235,7 @@ export function AuthSessionProvider({ children }: AuthSessionProviderProps) {
         isLoggingOut: false,
         hasBeenAuthenticated: false,
         sessionEndCount: sessionEndCount + (isEndForThisPage ? 1 : 0),
+        sessionEndPage,
         hasLogoutFailed: false,
       });
     }
@@ -316,12 +331,14 @@ export function AuthSessionProvider({ children }: AuthSessionProviderProps) {
       user,
       isLoggingOut,
       sessionEndCount,
+      sessionEndPage,
       hasLogoutFailed,
     } = authSessionState;
     return {
       status: isLoggingOut ? "logging_out" : sessionStatus,
       user: isLoggingOut ? null : user,
       sessionEndCount,
+      sessionEndPage,
       hasLogoutFailed,
       getAccessToken: getCurrentAccessToken,
     };

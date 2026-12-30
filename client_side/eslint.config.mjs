@@ -2,6 +2,13 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+// The app also runs in Safari 16.4, Chrome 111 and Firefox 111, the oldest
+// browsers of Next.js 16. They do not have this function (MEMORY D-355).
+const withResolversBan = {
+  property: "withResolvers",
+  message: "Older browsers do not have it. Use a normal new Promise.",
+};
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -44,7 +51,8 @@ const eslintConfig = defineConfig([
   },
   // Only lib/browser-logout.ts may log out with Supabase: a page load must
   // wait for the logout request (SECURITY §4.2, MEMORY D-351). Tests are
-  // left out, because they set up a fake signOut.
+  // left out, because they set up a fake signOut. The block after this one
+  // replaces the options of the rule, so the second ban stands in both.
   {
     ignores: ["lib/browser-logout.ts", "tests/**"],
     rules: {
@@ -54,8 +62,13 @@ const eslintConfig = defineConfig([
           property: "signOut",
           message: "Call endBrowserSession from '@/lib/browser-logout'.",
         },
+        withResolversBan,
       ],
     },
+  },
+  {
+    files: ["lib/browser-logout.ts"],
+    rules: { "no-restricted-properties": ["error", withResolversBan] },
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([

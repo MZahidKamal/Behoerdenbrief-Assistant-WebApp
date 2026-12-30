@@ -9,7 +9,7 @@ import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
-import type { AuthSessionStatus } from "@/lib/AuthSessionProvider";
+import type { AuthSessionStatus, SessionEndPage } from "@/lib/AuthSessionProvider";
 import { endBrowserSession, rememberSessionRemoval } from "@/lib/browser-logout";
 import { ExpiredSessionHandler } from "@/lib/ExpiredSessionHandler";
 import { createQueryClient } from "@/lib/query-client";
@@ -33,6 +33,7 @@ const { fakeLoginState, fakeBrowserNavigation, signOutMock, getSessionMock } =
     fakeLoginState: {
       status: "loading" as AuthSessionStatus,
       sessionEndCount: 0,
+      sessionEndPage: null as SessionEndPage | null,
       hasLogoutFailed: false,
     },
     fakeBrowserNavigation: { replaceLocation: vi.fn() },
@@ -132,10 +133,15 @@ function renderExpiredSessionHandler(firstStatus: AuthSessionStatus) {
   }
   const { rerender, unmount } = render(buildHandlerElement());
 
-  // AuthSessionProvider counts the ends of the sessions in the same way.
+  // AuthSessionProvider counts the ends of the sessions in the same way, and
+  // decides at each end whether a page load follows.
   function changeStatus(nextStatus: AuthSessionStatus) {
     if (fakeLoginState.status !== "loading" && nextStatus === "unauthenticated") {
+      const { pathname, search, hash } = window.location;
       fakeLoginState.sessionEndCount += 1;
+      if (pathname !== "/login") {
+        fakeLoginState.sessionEndPage = { pathname, search, hash };
+      }
     }
     fakeLoginState.status = nextStatus;
     rerender(buildHandlerElement());
@@ -198,6 +204,7 @@ beforeEach(() => {
   getSessionMock.mockReset();
   fakeBrowserNavigation.replaceLocation.mockReset();
   fakeLoginState.hasLogoutFailed = false;
+  fakeLoginState.sessionEndPage = null;
   takeDeliberateLogout();
   takePasswordChangedLogout();
   takeAccountDeletedLogout();
@@ -838,23 +845,31 @@ describe("ExpiredSessionHandler: waiting for the logout request", () => {
     },
   );
 
-  it("test_second_logout_while_waiting_loads_one_page_after_its_request", async () => {
-    const { changeStatus } = renderExpiredSessionHandler("authenticated");
-    logOut(changeStatus);
-    changeStatus("authenticated");
-    rememberDeliberateLogout();
-    logOut(changeStatus);
+  // The order decides which waiting wakes up first. The page of the last end
+  // must load in both: here "/login" without the way back of the first one.
+  it.each([
+    ["first", 0, 1],
+    ["second", 1, 0],
+  ])(
+    "test_second_logout_while_waiting_loads_its_page_when_the_%s_request_ends_first",
+    async (_name, earlyRequest, lateRequest) => {
+      const { changeStatus } = renderExpiredSessionHandler("authenticated");
+      logOut(changeStatus);
+      changeStatus("authenticated");
+      rememberDeliberateLogout();
+      logOut(changeStatus);
 
-    openRequests[0].resolve({ error: null });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
-    openRequests[1].resolve({ error: null });
-    await vi.advanceTimersByTimeAsync(0);
+      openRequests[earlyRequest].resolve({ error: null });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
+      openRequests[lateRequest].resolve({ error: null });
+      await vi.advanceTimersByTimeAsync(0);
 
-    expect(
-      fakeBrowserNavigation.replaceLocation,
-    ).toHaveBeenCalledExactlyOnceWith("/login");
-  });
+      expect(
+        fakeBrowserNavigation.replaceLocation,
+      ).toHaveBeenCalledExactlyOnceWith("/login");
+    },
+  );
 
   it("test_failed_login_on_the_login_page_loads_no_page", async () => {
     window.history.replaceState(null, "", "/login");

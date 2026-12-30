@@ -496,3 +496,100 @@ describe("other ends of the session", () => {
     expect(replaceLocationMock).not.toHaveBeenCalled();
   });
 });
+
+// A page refuses a new session only when a page load follows; nothing else
+// lifts this ban. So on a page that stays open, a login must work again.
+describe("a new login on the same page", () => {
+  type AuthClient = Awaited<ReturnType<typeof openUserPage>>["authClient"];
+
+  /** Log in with the password; true when the browser keeps the session. */
+  async function logInAgain(authClient: AuthClient): Promise<boolean> {
+    authAnswers.password = async () => buildJsonResponse(buildSession("again"));
+    await act(async () => {
+      await authClient
+        .signInWithPassword({ email: "a@example.test", password: "invented" })
+        .catch(() => undefined);
+    });
+    await passTime(10);
+    return (getStoredSession() ?? "").includes("invented-refresh-again");
+  }
+
+  /** End the session with the function that every logout of the app uses. */
+  async function endSessionOfPage() {
+    const { endBrowserSession } = await import("@/lib/browser-logout");
+    await act(async () => {
+      await endBrowserSession();
+    });
+    await passTime(10);
+    expect(getStoredSession()).toBeNull();
+  }
+
+  it.each(["good", "expired"] as const)(
+    "test_login_works_after_a_refused_removal_with_%s_token",
+    async (tokenState) => {
+      const refreshAnswer = holdAnswer("refresh");
+      const { authClient } = await openUserPage();
+      const removal = refuseSessionRemoval();
+      if (tokenState === "expired") {
+        expireStoredToken();
+      }
+      clickLogOut();
+      await passTime(3000);
+      refreshAnswer.resolve(buildJsonResponse(buildSession("refreshed")));
+      await passTime(10);
+      removal.mockRestore();
+
+      expect(await logInAgain(authClient)).toBe(true);
+      expect(screen.queryByText(pageText)).not.toBeNull();
+      expect(replaceLocationMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["login_page", "/login", false],
+    ["login_page_code_step", "/login", true],
+    ["password_reset_code_step", "/reset-password", true],
+  ])(
+    "test_login_works_after_an_end_on_the_%s",
+    async (_name, pathname, isWaitingForCode) => {
+      const { authClient } = await openUserPage();
+      window.history.replaceState(null, "", pathname);
+      if (isWaitingForCode) {
+        await act(async () => {
+          await authClient.signInWithPassword({
+            email: "a@example.test",
+            password: "invented",
+          });
+        });
+      }
+      await endSessionOfPage();
+
+      expect(await logInAgain(authClient)).toBe(true);
+      expect(replaceLocationMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("test_end_after_a_new_password_refuses_a_login_and_loads_a_page", async () => {
+    const { authClient } = await openUserPage();
+    window.history.replaceState(null, "", "/reset-password");
+    await endSessionOfPage();
+
+    expect(replaceLocationMock).toHaveBeenCalledTimes(1);
+    expect(await logInAgain(authClient)).toBe(false);
+  });
+
+  it("test_page_still_loads_when_the_address_becomes_login_after_the_end", async () => {
+    const { authClient } = await openUserPage();
+
+    // The effect of the handler runs only after this block.
+    await act(async () => {
+      await authClient.signOut({ scope: "local" });
+      window.history.replaceState(null, "", "/login");
+    });
+    await passTime(10);
+
+    expect(replaceLocationMock).toHaveBeenCalledExactlyOnceWith(
+      sessionEndedPath,
+    );
+  });
+});

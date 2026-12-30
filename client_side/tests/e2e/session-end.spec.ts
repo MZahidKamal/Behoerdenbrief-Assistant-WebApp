@@ -482,3 +482,62 @@ test("test_mfa_required_waits_for_a_running_upload_and_then_logs_out", async ({
   expect(countLogouts(servers)).toBe(1);
   expect(countArrived(servers.api, "POST /api/v1/letters")).toBe(1);
 });
+
+// Safari 16.4, Chrome 111 and Firefox 111 are the oldest browsers of the app.
+// The test browser is new, so each page loses a function they do not have.
+test.describe("an older browser", () => {
+  test.beforeEach(async ({ page, servers }) => {
+    await page.addInitScript(() => {
+      delete (Promise as Partial<PromiseConstructor>).withResolvers;
+    });
+    answerForUser(servers);
+    await startLoggedIn(page);
+  });
+
+  test.afterEach(async ({ page }) => {
+    expect(await page.evaluate(() => "withResolvers" in Promise)).toBe(false);
+  });
+
+  test("test_older_browser_sends_a_letter", async ({ page, servers }) => {
+    servers.api.answers["POST /api/v1/letters"] = {
+      status: 201,
+      body: { transaction_number: "V-2026-000002" },
+    };
+    await openHydratedPage(page, "/upload");
+    await chooseFiles(page, [buildPdfFile("invented.pdf")]);
+
+    await getButton(page, englishMessages.letterUpload.sendButton).click();
+
+    await expect
+      .poll(() => countArrived(servers.api, "POST /api/v1/letters"))
+      .toBe(1);
+    await expect(
+      page.getByText(englishMessages.letterUpload.arrivedTitle).first(),
+    ).toBeVisible();
+  });
+
+  test("test_older_browser_logs_out", async ({ page, servers }) => {
+    await openProfile(page);
+    const loginPageLoads = collectLoginPageLoads(page);
+
+    await clickLogOut(page);
+
+    await expectLoginPage(page, "/login");
+    expect(loginPageLoads).toEqual(["/login"]);
+    expect(countLogouts(servers)).toBe(1);
+  });
+
+  test("test_older_browser_leaves_after_mfa_required", async ({
+    page,
+    servers,
+  }) => {
+    refuseDataExport(servers);
+    await openProfile(page);
+    const loginPageLoads = collectLoginPageLoads(page);
+
+    await getMfaRequired(page);
+
+    await expectLoginPage(page, changeUnconfirmedPath);
+    expect(loginPageLoads).toEqual([changeUnconfirmedPath]);
+  });
+});

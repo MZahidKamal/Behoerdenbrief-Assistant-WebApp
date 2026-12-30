@@ -171,6 +171,7 @@ describe("the end of a session (T-464)", () => {
     ["/profile", "password_change_with_2fa", [authenticated, waitingForCode], 1],
     ["/profile", "code_never_given", [waitingForCode], 0],
     ["/login", "cancel", [waitingForCode], 0],
+    ["/login", "deleted_account", [authenticated], 1],
     ["/reset-password", "cancel", [authenticated, waitingForCode], 0],
     ["/reset-password", "new_password", [authenticated], 1],
     ["/profile", "nobody", [], 0],
@@ -184,6 +185,12 @@ describe("the end of a session (T-464)", () => {
       fireAuthEvent("SIGNED_OUT", null);
 
       expect(result.current.sessionEndCount).toBe(expectedCount);
+      // The login page never loads itself again.
+      expect(result.current.sessionEndPage).toEqual(
+        expectedCount === 1 && pathname !== "/login"
+          ? { pathname, search: "", hash: "" }
+          : null,
+      );
       expect(result.current.status).toBe("unauthenticated");
       expect(queryClient.getQueryData(sampleQueryKey)).toBeUndefined();
     },
@@ -360,6 +367,7 @@ describe("AuthSessionProvider and useAuthSession", () => {
       "getAccessToken",
       "hasLogoutFailed",
       "sessionEndCount",
+      "sessionEndPage",
       "status",
       "user",
     ]);
