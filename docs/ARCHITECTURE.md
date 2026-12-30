@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.58
+**Document Version:** 1.59
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -403,7 +403,7 @@ client_side/
 │   ├── letters/                # components, hooks (TanStack Query), zod schemas
 │   ├── replies/                # Bengali preview, chat box, PDF preview, download / email actions
 │   ├── profile/                # profile completion form, profile page cards, their schemas and hook
-│   ├── notifications/          # push permission, subscription to Web Push
+│   ├── notifications/          # reminder settings, push on this device and the list of devices
 │   ├── billing/                # plan display, Stripe Checkout / Portal redirects, invoices
 │   └── admin/                  # admin paths, route guard and its decision, access check hook, admin navigation
 ├── components/ui/              # Shared Tailwind components (Button, Card, …)
@@ -422,7 +422,8 @@ client_side/
 │   ├── brand/
 │   │   └── app-mark.tsx        # Brand colours, temporary app mark, draws the mark as PNG for all icons
 │   ├── supabase.ts             # Auth client only
-│   ├── public-settings.ts      # Rules of the required NEXT_PUBLIC_* settings, check at the start of next dev
+│   ├── public-settings.ts      # Rules of the NEXT_PUBLIC_* settings, check at the start of next dev
+│   ├── device-leave.ts         # What a feature does when a user leaves this browser on purpose
 │   ├── query-client.ts         # TanStack Query setup
 │   ├── QueryProvider.tsx       # Gives the query client to the app (root layout)
 │   ├── usePollingQuery.ts      # Hook: polls a query while its background work runs
@@ -459,12 +460,12 @@ client_side/
 - Polling uses `usePollingQuery` (`lib/usePollingQuery.ts`, TanStack Query `refetchInterval`): it polls while any status of the data is `queued`, `pending` or `processing`, and not after a failed fetch or while the tab is hidden (MEMORY D-147).
 - Mutations use `networkMode: "always"` (default in `lib/query-client.ts`): offline, a mutation fails at once with `network_error` and the form shows its error alert; it never waits and runs later by itself. Queries keep the TanStack default (MEMORY D-238).
 - Images are compressed in the browser before upload.
-- Push permission is requested only after the user turns on push reminders, never on first visit.
+- Push permission is requested only in the click on "Turn on for this device", as the first call of this click, never on first visit (MEMORY D-379).
 - The service worker (`public/service-worker.js`) handles only `push` and `notificationclick`, plus `install` and `activate` for updates; it has no `fetch` handler and never caches API requests (API_DESIGN §1.3). `lib/ServiceWorkerRegistration.tsx` registers it on every page with scope `/` and `updateViaCache: "none"`; a new version takes over at once (MEMORY D-149).
 - App icons are drawn in code with `ImageResponse` from `next/og`, from the one mark in `lib/brand/app-mark.tsx`; there are no icon image files in `public/` (MEMORY D-148).
 - **Download with save dialog:** where the browser supports the File System Access API (`showSaveFilePicker`, mainly Chromium-based desktop browsers), the app opens a "save as" dialog; elsewhere the browser's normal download applies (on phones the file goes to Downloads / Files). Browser support must be verified during implementation. The data export does not use this dialog: it always takes the normal download of the browser (MEMORY D-372).
 - A file with a one-time download path (API_DESIGN §4.7) is loaded inside the page with `downloadApiFile` (`lib/api/download-client.ts`): no access token, no cookies, only a path below `/api/v1/downloads/`, a compare with the expected size, then saved through a `blob:` address. A storage error is an `ApiError` on the page, and the download can be stopped. The path with its token never goes into an error, a log, the URL or the browser storage (MEMORY D-372).
-- `next dev` checks all required `NEXT_PUBLIC_*` settings at its start (`next.config.ts`, `lib/public-settings.ts`) and stops with the names of all missing and wrong ones, never with a value. The build does not check them (§13.3, MEMORY D-151, D-372).
+- `next dev` checks all required `NEXT_PUBLIC_*` settings, and `NEXT_PUBLIC_VAPID_PUBLIC_KEY` when it is set, at its start (`next.config.ts`, `lib/public-settings.ts`) and stops with the names of all missing and wrong ones, never with a value. The build does not check them (§13.3, MEMORY D-151, D-372).
 - No secrets in `NEXT_PUBLIC_*` variables.
 - A session end loads the login page as a new page (`window.location.replace`), because Cache Components keeps hidden pages with their state (MEMORY D-237).
 
@@ -697,9 +698,11 @@ Celery Beat (daily) → send_due_reminders
 Push flow on the device:
 
 ```
-User enables push in settings → browser asks permission
-→ service worker registers a Web Push subscription
+User clicks "Turn on for this device" → browser asks permission (first call of the click)
+→ service worker registers a new Web Push subscription
 → subscription sent to backend (notifications feature) and stored per device
+→ the switch of the account is turned on when it was off
+→ each later start of the app: checks whose subscription it is; sends it again when it changed or after one day
 → backend sends push via VAPID → service worker shows notification
 ```
 
@@ -707,7 +710,7 @@ User enables push in settings → browser asks permission
 - **One message** (`integrations/web_push/`): a JSON text with `title`, `body` and `url`, filled with spaces to 2,048 bytes, encrypted for one browser (`aes128gcm`, RFC 8291). Every request has 2,151 bytes, so its length says nothing. All services take that size.
 - **Token:** signed with ES256 (RFC 8292), only for the origin of this one push service, valid for 1 hour.
 - **Result:** accepted; subscription is gone (`404`, `410`); temporary problem (`429`, `5xx`, timeout, network), with `Retry-After` of at most one day; refused (every other answer). Only "gone" deletes a subscription.
-- **One browser, one user:** on a shared device the subscription moves to the next user (API_DESIGN §4.3). Lock order: the user, the address (advisory lock), the rows by their id (MEMORY D-228, D-377).
+- **One browser, one user:** the app removes the subscription at a logout and when another user logs in (SECURITY §14a, MEMORY D-379). When a browser still sends the address of another user, the server moves the row (API_DESIGN §4.3). Lock order: the user, the address (advisory lock), the rows by their id (MEMORY D-228, D-377).
 - The address comes from a user; its rules are in SECURITY §12.
 
 ### 7.6 Subscription, limits and payment (Stripe)
@@ -1262,7 +1265,7 @@ Supabase Auth's custom SMTP (Mailjet) is configured in the Supabase dashboard, n
 | `NEXT_PUBLIC_API_BASE_URL` | FastAPI base URL |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase URL (auth only) |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key (`sb_publishable_…`, auth only, MEMORY D-052) |
-| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Web Push public key for subscribing |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Web Push public key for subscribing, the same as `VAPID_PUBLIC_KEY` of the server; optional: without it the page says that push is not available |
 | `NEXT_PUBLIC_SENTRY_DSN` | Sentry project for frontend |
 | `NEXT_PUBLIC_POLL_INTERVAL_MS` | Status polling interval in milliseconds; required, a whole number from 1000 to 60000 (MEMORY D-147) |
 | `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS` | File polling interval of the development server in milliseconds; set only by `docker-compose.yml` for the `client` service (`1000`), never in `.env.local`; a whole number from 100 to 60000; not set means no polling (MEMORY D-126) |
@@ -1697,3 +1700,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-29 | 1.56 | §4.1: package `key_rotation/` and `core/key_rotation.py`; §4.3: the task `reencrypt_with_current_key`, its parts and times; §7.4: files with a waiting time; §12.2: the command (T-348, T-349, MEMORY D-374) |
 | 2026-12-30 | 1.57 | §7.8, §7.10, §12.2: help path for a false identity match with the command `allow_shared_identity` (T-397, MEMORY D-375); §4.3: the change to a new encryption key reads each table in windows (MEMORY D-376) |
 | 2026-12-30 | 1.58 | Web Push with http-ece in place of pywebpush (tech stack, §7.4, §7.5, §11.1); §12.2, §12.4: command `create_vapid_keys` (T-319, T-320, MEMORY D-377) |
+| 2026-12-30 | 1.59 | §6: when the permission is asked, `lib/device-leave.ts`, the optional public key; §7.5: push flow on the device, one browser for one user; §11.2: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` is optional (T-323, MEMORY D-379) |
