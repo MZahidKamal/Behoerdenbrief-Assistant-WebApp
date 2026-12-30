@@ -55,6 +55,7 @@ import {
   joinDescriptionIds,
   keepFieldFocusOnMouseDown,
 } from "@/lib/form-fields";
+import { useClearSecretsOnLeave } from "@/lib/useClearSecretsOnLeave";
 
 /** One of the two consent checkboxes. */
 type ConsentFieldName = "disclaimerAccepted" | "privacyTermsAccepted";
@@ -248,6 +249,7 @@ export function RegistrationForm({
     control,
     handleSubmit,
     setError,
+    setValue,
     formState: { errors },
   } = useForm<RegistrationFormInput, unknown, RegistrationFormValues>({
     resolver: registrationResolver,
@@ -255,6 +257,10 @@ export function RegistrationForm({
     mode: "onBlur",
     shouldFocusError: false,
   });
+  useClearSecretsOnLeave(
+    () => setValue("password", ""),
+    createRegistration,
+  );
 
   // After each failed submit, the focus moves to the error summary once it
   // is on the page. react-hook-form sends the errors to React after

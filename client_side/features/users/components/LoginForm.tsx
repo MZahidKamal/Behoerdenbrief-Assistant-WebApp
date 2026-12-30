@@ -50,6 +50,7 @@ import {
   passwordChangedReason,
   sessionEndedReason,
 } from "@/lib/session-end";
+import { useClearSecretsOnLeave } from "@/lib/useClearSecretsOnLeave";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -150,6 +151,7 @@ export function LoginForm() {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<LoginFormInput, unknown, LoginFormValues>({
     resolver: zodResolver(loginFormSchema),
@@ -157,6 +159,15 @@ export function LoginForm() {
     mode: "onBlur",
     shouldFocusError: false,
   });
+  useClearSecretsOnLeave(() => setValue("password", ""), logIn);
+
+  // The code step takes the place of the password field, but the form state
+  // stays; after Cancel the password is typed again.
+  useEffect(() => {
+    if (isSecondFactorStepShown) {
+      setValue("password", "");
+    }
+  }, [isSecondFactorStepShown, setValue]);
 
   const isAccountDeleted =
     logIn.error instanceof ApiError &&

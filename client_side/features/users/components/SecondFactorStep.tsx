@@ -36,6 +36,7 @@ import {
   joinDescriptionIds,
   keepFieldFocusOnMouseDown,
 } from "@/lib/form-fields";
+import { useClearSecretsOnLeave } from "@/lib/useClearSecretsOnLeave";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -121,6 +122,7 @@ export function SecondFactorCodeStep<Result>({
     register,
     handleSubmit,
     setError,
+    setValue,
     formState: { errors },
   } = useForm<SecondFactorCodeFormInput, unknown, SecondFactorCodeFormValues>({
     resolver: zodResolver(secondFactorCodeFormSchema),
@@ -128,6 +130,7 @@ export function SecondFactorCodeStep<Result>({
     mode: "onBlur",
     shouldFocusError: false,
   });
+  useClearSecretsOnLeave(() => setValue("code", ""), verifySecondFactor);
 
   // When the step opens, the focus goes to the code field, once.
   useEffect(() => {

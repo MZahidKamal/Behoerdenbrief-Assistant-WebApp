@@ -38,6 +38,7 @@ import {
   joinDescriptionIds,
   keepFieldFocusOnMouseDown,
 } from "@/lib/form-fields";
+import { useClearSecretsOnLeave } from "@/lib/useClearSecretsOnLeave";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -118,6 +119,7 @@ export function VerificationCodeForm({
     setFocus,
     trigger,
     getValues,
+    setValue,
     formState: { errors },
   } = useForm<VerificationCodeFormInput, unknown, VerificationCodeFormValues>({
     resolver: zodResolver(createVerificationCodeFormSchema(isEmailNeeded)),
@@ -125,6 +127,7 @@ export function VerificationCodeForm({
     mode: "onBlur",
     shouldFocusError: false,
   });
+  useClearSecretsOnLeave(() => setValue("code", ""), verifyRegistration);
 
   // After each failed submit, the focus moves to the error summary once it
   // is on the page. react-hook-form sends the errors to React after

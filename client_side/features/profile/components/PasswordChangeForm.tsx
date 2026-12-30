@@ -38,6 +38,7 @@ import {
   keepFieldFocusOnMouseDown,
 } from "@/lib/form-fields";
 import { isAccountDeletedError, isEndedSessionError } from "@/lib/session-end";
+import { useClearSecretsOnLeave } from "@/lib/useClearSecretsOnLeave";
 
 /** How the form closed: saved or cancelled. */
 export type PasswordChangeFormCloseResult = "saved" | "cancelled";
@@ -225,6 +226,7 @@ export function PasswordChangeForm({
     register,
     handleSubmit,
     setError,
+    reset,
     formState: { errors },
   } = useForm<PasswordChangeFormInput, unknown, PasswordChangeFormValues>({
     resolver: zodResolver(passwordChangeFormSchema),
@@ -232,6 +234,9 @@ export function PasswordChangeForm({
     mode: "onBlur",
     shouldFocusError: false,
   });
+  // Every field of this form is a secret. After a success the parent removes
+  // the form; this is for a user who leaves the page while Save still runs.
+  useClearSecretsOnLeave(reset, changeOwnPassword);
 
   // When the form opens, the focus goes to the current password, once.
   useEffect(() => {

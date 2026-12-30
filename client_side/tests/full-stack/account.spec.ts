@@ -21,6 +21,29 @@ function getVisibleField(page: Page, label: string): Locator {
   return page.getByLabel(label, { exact: true }).filter({ visible: true });
 }
 
+/**
+ * Count the fields of the whole document, hidden ones too, that hold a secret
+ * (MEMORY K-136). It gives only a number, so no report shows the secret.
+ *
+ * @param page - The Playwright page.
+ * @param secret - The typed secret.
+ * @returns The number of fields.
+ */
+async function countFieldsWithSecret(
+  page: Page,
+  secret: string,
+): Promise<number> {
+  return page.evaluate(
+    (searchedText) =>
+      [...document.querySelectorAll("input, textarea")].filter((field) =>
+        (field as HTMLInputElement | HTMLTextAreaElement).value.includes(
+          searchedText,
+        ),
+      ).length,
+    secret,
+  );
+}
+
 test("test_new_user_can_register_verify_log_in_and_log_out", async ({
   page,
   request,
@@ -38,6 +61,16 @@ test("test_new_user_can_register_verify_log_in_and_log_out", async ({
     await page.getByRole("checkbox", { name: /privacy terms/ }).check();
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page).toHaveURL("/verify-code");
+    await expect(page.getByText(testUser.email)).toBeVisible();
+    expect(await countFieldsWithSecret(page, testUser.password)).toBe(0);
+  });
+
+  await test.step("the browser goes back to an empty password", async () => {
+    await page.goBack();
+    await expect(getVisibleField(page, "Email")).toHaveValue(testUser.email);
+    await expect(getVisibleField(page, "Password")).toHaveValue("");
+    await expect(page.locator("[aria-invalid=true]")).toHaveCount(0);
+    await page.goForward();
     await expect(page.getByText(testUser.email)).toBeVisible();
   });
 
@@ -70,6 +103,7 @@ test("test_new_user_can_register_verify_log_in_and_log_out", async ({
     await expect(
       page.getByText(`${testUser.firstName} ${testUser.lastName}`),
     ).toBeVisible();
+    expect(await countFieldsWithSecret(page, testUser.password)).toBe(0);
   });
 
   await test.step("log out and lose the access", async () => {
