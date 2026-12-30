@@ -826,8 +826,11 @@ class FoundChunk:
     similarity: float
 
 
-def _keep_searchable_chunks[*Columns](
-    statement: Select[*Columns], search_scope: SearchScope
+def _keep_chunks_of_searchable_sources[*Columns](
+    statement: Select[*Columns],
+    *,
+    embedding_model_name: str,
+    oldest_web_page_time: datetime,
 ) -> Select[*Columns]:
     # The only place that decides which chunks a search may use. The status of
     # the source is no rule. A NULL is never equal and never larger, so a source
@@ -837,13 +840,22 @@ def _keep_searchable_chunks[*Columns](
         KnowledgeSource,
         KnowledgeSource.id == KnowledgeChunk.knowledge_source_id,
     ).where(
-        KnowledgeChunk.authority_id == search_scope.authority_id,
-        KnowledgeSource.embedding_model == search_scope.embedding_model_name,
+        KnowledgeSource.embedding_model == embedding_model_name,
         or_(
             KnowledgeSource.source_type != KnowledgeSourceType.URL,
-            KnowledgeSource.last_indexed_at >= search_scope.oldest_web_page_time,
+            KnowledgeSource.last_indexed_at >= oldest_web_page_time,
         ),
     )
+
+
+def _keep_searchable_chunks[*Columns](
+    statement: Select[*Columns], search_scope: SearchScope
+) -> Select[*Columns]:
+    return _keep_chunks_of_searchable_sources(
+        statement,
+        embedding_model_name=search_scope.embedding_model_name,
+        oldest_web_page_time=search_scope.oldest_web_page_time,
+    ).where(KnowledgeChunk.authority_id == search_scope.authority_id)
 
 
 # The order of chunks with equal values: by the place where a reader finds them.
@@ -879,31 +891,72 @@ async def has_searchable_chunk(
     return result.scalar_one()
 
 
+@dataclass(frozen=True, kw_only=True)
+class SearchableSourceRow:
+    """One source that a search can use.
+
+    Attributes:
+        authority_id: The authority of its chunks.
+        title: The title of the source.
+        source_url: The address of a web page; `None` for a PDF and a text.
+        last_indexed_at: When the source was indexed last.
+    """
+
+    authority_id: UUID
+    title: str
+    source_url: str | None
+    last_indexed_at: datetime | None
+
+
 async def list_searchable_sources(
-    database_session: AsyncSession, search_scope: SearchScope
-) -> list[tuple[str, str | None]]:
+    database_session: AsyncSession,
+    *,
+    authority_ids: Collection[UUID],
+    embedding_model_name: str,
+    oldest_web_page_time: datetime,
+) -> list[SearchableSourceRow]:
     """List the sources with at least one searchable chunk (RAG §6.1).
+
+    It is one query for all authorities together.
 
     Args:
         database_session: The session of the caller.
-        search_scope: The authority and the rules.
+        authority_ids: The authorities.
+        embedding_model_name: The full name of the current embedding model.
+        oldest_web_page_time: Web pages from before this time are left out.
 
     Returns:
-        Title and address of each source, sorted by both.
+        The sources, sorted by title and address.
     """
     # The join gives one row for each chunk, and the group makes one of them.
     # The id is the group, because two sources can have the same title.
     result = await database_session.execute(
-        _keep_searchable_chunks(
-            select(KnowledgeSource.title, KnowledgeSource.source_url), search_scope
+        _keep_chunks_of_searchable_sources(
+            select(
+                KnowledgeChunk.authority_id,
+                KnowledgeSource.title,
+                KnowledgeSource.source_url,
+                KnowledgeSource.last_indexed_at,
+            ),
+            embedding_model_name=embedding_model_name,
+            oldest_web_page_time=oldest_web_page_time,
         )
-        .group_by(KnowledgeSource.id)
+        .where(KnowledgeChunk.authority_id.in_(authority_ids))
+        .group_by(KnowledgeSource.id, KnowledgeChunk.authority_id)
         .order_by(
             collate(KnowledgeSource.title, "C"),
             collate(func.coalesce(KnowledgeSource.source_url, ""), "C"),
         )
     )
-    return [(title, source_url) for title, source_url in result]
+    return [
+        SearchableSourceRow(
+            authority_id=authority_id,
+            title=title,
+            source_url=source_url,
+            last_indexed_at=last_indexed_at,
+        )
+        for authority_id, title, source_url, last_indexed_at in result
+    ]
 
 
 async def find_nearest_chunks(

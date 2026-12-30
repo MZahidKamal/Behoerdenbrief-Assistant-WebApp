@@ -5,6 +5,8 @@ name is `<step>_v<number>.md`. A changed prompt is a new file with the next
 number, so old and new versions can be compared.
 
 The folder is `prompts/`. A file there has no letter text and no placeholders.
+Only the prompt for MCP clients has two, and `app/mcp_server/topic_prompt.py`
+fills them.
 """
 
 from dataclasses import dataclass, field

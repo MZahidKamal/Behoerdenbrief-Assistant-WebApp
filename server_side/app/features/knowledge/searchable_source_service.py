@@ -7,6 +7,7 @@ the other knowledge services ask for authorities. This module never reaches
 checks it.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -125,42 +126,57 @@ class SearchableSource:
     Attributes:
         title: The title of the source.
         source_url: The address of a web page; `None` for a PDF and a text.
+        last_indexed_at: When the source was indexed last.
     """
 
     title: str
     source_url: str | None
+    last_indexed_at: datetime | None
 
 
 async def list_searchable_sources(
     database_session: AsyncSession,
     *,
-    authority_id: UUID,
+    authority_ids: Collection[UUID],
     embedding_model_name: str,
     now: datetime,
-) -> list[SearchableSource]:
-    """List the sources of one authority that the search can use (RAG §6.1).
+) -> dict[UUID, tuple[SearchableSource, ...]]:
+    """List the sources that the search can use, for each authority (RAG §6.1).
+
+    The number of queries does not grow with the number of authorities.
 
     Args:
         database_session: The session of the caller.
-        authority_id: The authority. The caller has checked that it may be seen.
+        authority_ids: The authorities. The caller has checked that they may be
+            seen.
         embedding_model_name: The full name of the current embedding model.
         now: The current time, for the age of web pages.
 
     Returns:
-        The sources, sorted by title.
+        The sources of each given authority, sorted by title. An authority
+        without a searchable source has an empty entry.
 
     Raises:
         BrokenApplicationSettingError: The saved re-crawl interval is broken.
     """
-    search_scope = await build_search_scope(
+    rows = await repository.list_searchable_sources(
         database_session,
-        authority_id=authority_id,
+        authority_ids=authority_ids,
         embedding_model_name=embedding_model_name,
-        now=now,
+        oldest_web_page_time=now - await get_web_page_age_limit(database_session),
     )
-    return [
-        SearchableSource(title=title, source_url=source_url)
-        for title, source_url in await repository.list_searchable_sources(
-            database_session, search_scope
+    sources: dict[UUID, list[SearchableSource]] = {
+        authority_id: [] for authority_id in authority_ids
+    }
+    for row in rows:
+        sources[row.authority_id].append(
+            SearchableSource(
+                title=row.title,
+                source_url=row.source_url,
+                last_indexed_at=row.last_indexed_at,
+            )
         )
-    ]
+    return {
+        authority_id: tuple(authority_sources)
+        for authority_id, authority_sources in sources.items()
+    }

@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.59
+**Document Version:** 1.60
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -149,7 +149,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | LLM | `gemini-3.8-flash` (primary) and `claude-sonnet-5-6` (planned fallback, not proven yet) on **Google Vertex AI**, multi-region `eu` | EU processing, one account and DPA, two different model makers (RAG §2, MEMORY D-339) |
 | Embeddings | `gemini-embedding-001` on Vertex AI, `europe-west4` (768 dimensions) | Multilingual (German sources, German queries), EU region |
 | LLM tool calling | Function calling of the Gemini and Claude models on Vertex AI, behind one provider-independent loop in `integrations/llm/` | The model decides when to call a tool; same tools for both providers (proven for Gemini, open for Claude, §13.5) |
-| MCP server | Official MCP Python SDK (`mcp`, its FastMCP API), mounted in the FastAPI app at `/mcp` (Streamable HTTP) and runnable over stdio | Standard protocol for external AI clients; real services and database (transport details to be verified, §13.5) |
+| MCP server | Official MCP Python SDK (`mcp` 2.4.1, its low-level `Server`, MEMORY D-275), runnable over stdio; mounted in the FastAPI app at `/mcp` (Streamable HTTP) from T-290 on | Standard protocol for external AI clients; real services and database |
 | Containers | Docker (multi-stage, slim) + Docker Compose | Same environment locally, in CI and in deployment |
 | Local Supabase | Supabase CLI (installed with Scoop; pinned version in CI) | Postgres + pgvector, Auth, Storage and Mailpit locally in Docker; the same database image in CI (MEMORY D-039, D-117) |
 | CI/CD | GitHub Actions | Tests, migrations and deploys in one controlled pipeline |
@@ -260,7 +260,11 @@ server_side/
 │   │   ├── admin/                    # Read-only views: transactions, users, billing, statistics; audit log
 │   │   └── mcp_access/               # MCP access tokens: admin create/revoke, token check, last use (PRD AD-14)
 │   ├── mcp_server/                   # MCP server (PRD §6.11), no business logic of its own
-│   │   ├── server.py                 # FastMCP instance: public tools from tool_registry, authority catalog resource, explanation prompt
+│   │   ├── server.py                 # build_mcp_server: public tools from tool_registry, authority catalog resource, explanation prompt
+│   │   ├── tool_calls.py             # One tool call: shown schema with authority_id, scope, own session, errors without text, cancel
+│   │   ├── authority_catalog.py      # The resource: active authorities with their searchable sources, as JSON
+│   │   ├── topic_prompt.py           # The prompt: checks authority_name and topic and fills the prompt file
+│   │   ├── local_command.py          # Serves one local client over stdio, for run_mcp_server_local
 │   │   └── access.py                 # Checks the MCP access token on HTTP requests through mcp_access.service; rate limit
 │   ├── key_rotation/                 # Change of all stored values and files to the current encryption key (§4.3, SECURITY §5.3)
 │   │   ├── columns.py                # Finds all encrypted columns in the table metadata; changes and counts their values in small batches
@@ -990,7 +994,7 @@ Tool definitions, input schemas and the prompt rules for tool use: RAG.md.
 External AI client (e.g. a desktop AI assistant or an AI coding tool)
   HTTP: POST/GET /mcp  with  Authorization: Bearer <MCP access token>
     → mcp_server/access.py: token hash looked up via mcp_access.service (not revoked, not expired) → last use updated
-    → requests with an Origin header refused (403); rate limit (SECURITY §10a.2, §11) → FastMCP handles the MCP request
+    → requests with an Origin header refused (403); rate limit (SECURITY §10a.2, §11) → the SDK handles the MCP request
   stdio: python -m app.command_line run_mcp_server_local  (a local process started by the client
     on the same machine, for development and tests only; no token, so it refuses to start when APP_ENV is production)
 → tools: list_authorities, get_authority_details, search_official_sources
@@ -1002,6 +1006,14 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 → every MCP tool call logged in llm_tool_calls (caller mcp_http with the token, or mcp_local)
 → the search tool itself records the query embedding in token_usages as mcp_query (with the token for HTTP)
 ```
+
+**Built so far** (T-288, T-289, T-294): everything except the HTTP part and the rows in `llm_tool_calls` (T-290 – T-293).
+
+- **One builder:** `build_mcp_server` makes the same server for both ways. The caller gives a function that tells the id of the access token of a call; for stdio it is always `None`.
+- **Sessions:** each tool call and each read of the catalog has a session of its own, read-only and closed at the end, also after an error or a cancel. No connection is in use while the embedding model works. A cancelled call has 10 seconds to save the tokens it has paid.
+- **Protocol versions:** the SDK serves the current version (2026-07-28, no handshake) and older clients that send `initialize`.
+- **stdio:** standard output has only protocol messages, and every log line goes to standard error (`configure_logging(settings, log_stream=sys.stderr)`). The process ends when the client closes standard input.
+- **Tracing and logs of the SDK** are off (SECURITY §10a.2, MEMORY D-275).
 
 ## 8. External Services
 
@@ -1218,7 +1230,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `REPLY_CHAT_HISTORY_MESSAGES` | Chat messages sent as history (optional, from 1 to 50, default 10; T-253), RAG §7.3. The largest length of a user message is a constant in the code, not a setting (RAG §8.3, MEMORY D-345) |
 | `LETTER_USAGE_LIMIT_UNITS` | How much AI work one letter may use before its chats close, in input tokens + 5 × output tokens (§7.11). Optional, default 1,500,000, larger than 0. An estimate until T-330 (T-466, MEMORY D-346) |
 | `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL` | What a model call without complete counts has used at least, in the same unit (§7.11). Optional, default 50,000, larger than 0. An estimate until T-330 (T-466, MEMORY D-346) |
-| `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` | Active prompt file per step (RAG §7.1). Each one is added by the task that writes the first prompt file of its step (MEMORY D-075). `PROMPT_VERSION_LETTER_READING` (T-221), `PROMPT_VERSION_TRANSLATION` (T-406), `PROMPT_VERSION_AUTHORITY_RECOGNITION` (T-224), `PROMPT_VERSION_EXPLANATION` (T-228), `PROMPT_VERSION_REPLY_PREVIEW` (T-248), `PROMPT_VERSION_REPLY_CHAT_ANSWER` (T-253) and `PROMPT_VERSION_GERMAN_LETTER` (T-262) exist now. Each is optional; the default is 2 for translation, explanation, reply preview and German letter (T-465, MEMORY D-341), also 2 for the reply chat, which must not go live before T-354 has passed (MEMORY D-348), and 1 for the others. The app does not start when the file of the version is missing (MEMORY D-334, D-335, D-337) |
+| `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` | Active prompt file per step (RAG §7.1). Each one is added by the task that writes the first prompt file of its step (MEMORY D-075). `PROMPT_VERSION_LETTER_READING` (T-221), `PROMPT_VERSION_TRANSLATION` (T-406), `PROMPT_VERSION_AUTHORITY_RECOGNITION` (T-224), `PROMPT_VERSION_EXPLANATION` (T-228), `PROMPT_VERSION_REPLY_PREVIEW` (T-248), `PROMPT_VERSION_REPLY_CHAT_ANSWER` (T-253), `PROMPT_VERSION_GERMAN_LETTER` (T-262) and `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` (T-289) exist now. Each is optional; the default is 2 for translation, explanation, reply preview and German letter (T-465, MEMORY D-341), also 2 for the reply chat, which must not go live before T-354 has passed (MEMORY D-348), and 1 for the others. The app does not start when the file of the version is missing (MEMORY D-334, D-335, D-337) |
 | `ENCRYPTION_KEYS` | Application-level encryption keys by version (letter content, chat, personal profile data); old versions stay for reading. Format `1:<base64 key>,2:<base64 key>`: version 1–255, each key 32 random bytes in standard base64. Required (MEMORY D-121) |
 | `ENCRYPTION_KEY_CURRENT_VERSION` | Key version used for new encryption; must be one of the versions in `ENCRYPTION_KEYS`. Required. After a change, `reencrypt_with_current_key` converts older values |
 | `IDENTITY_HASH_KEY` | Secret key for the HMAC identity hash used by the duplicate check (DATA_MODEL.md). One key of 32 random bytes in standard base64, no versions; must not be equal to any key in `ENCRYPTION_KEYS`. Required. Permanent: replaced only if it leaked (SECURITY §5.4, MEMORY D-124) |
@@ -1317,6 +1329,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Admin role | `python -m app.command_line promote_user_to_admin --email <email>` |
 | False identity match | `python -m app.command_line allow_shared_identity --email <email>` (§7.8, SECURITY §5.4). First check the case by hand. A second call renews the permission. Exit code 1 when the email is not valid or has an account; then nothing was changed. No output shows the email |
 | Keys for Web Push | `python -m app.command_line create_vapid_keys` prints a new pair once and saves nothing. The output holds a secret: run it only in your own terminal, never in CI or into a log. A new pair ends all subscriptions of the old one (§7.5) |
+| Local MCP server | `python -m app.command_line run_mcp_server_local` (§7.12). An MCP client starts it; by hand it only waits for messages. Exit code 1 in production and when a setting is wrong. A search with the real embedding model costs money |
 | OpenAPI export | `python -m app.command_line export_openapi_schema` (writes `client_side/lib/api/openapi.json` for type generation, RULES §5) |
 
 **`server_side/clamav/Dockerfile`** (the malware scanner; MEMORY D-214)
@@ -1535,8 +1548,8 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 - **Local Supabase (K-39):** done; only the E2E job in CI must confirm `host.docker.internal` on Linux (MEMORY K-39).
 - **Render deploy hooks and disabling auto-deploy:** confirm both options in the current Render and Netlify documentation.
 - **Tool calling on Vertex AI:** confirm that the chosen Gemini and Claude models on Vertex AI support function calling (authority recognition is text-only, RAG §7.9; the chat is text-only), and how tool definitions are passed in the current SDK (MEMORY K-23). Proven for Gemini with the authority recognition on 2026-12-27; still open for Claude.
-- **MCP SDK:** confirm how the current official MCP Python SDK mounts its Streamable HTTP app inside FastAPI at `/mcp` and runs over stdio, and how it reads the `Authorization` header.
-- **MCP clients and access tokens:** confirm which MCP clients can send a bearer token to a remote server (some clients expect OAuth for remote servers); document the supported clients in the README.
+- **MCP SDK:** done (MEMORY K-24); what the HTTP part must do is in the Notes of TASKS T-290 – T-292.
+- **MCP clients and access tokens:** done (MEMORY K-25): most clients can send a fixed bearer token, but not every one. The README names the supported clients (T-300).
 
 ## 14. Change Log
 
@@ -1701,3 +1714,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-30 | 1.57 | §7.8, §7.10, §12.2: help path for a false identity match with the command `allow_shared_identity` (T-397, MEMORY D-375); §4.3: the change to a new encryption key reads each table in windows (MEMORY D-376) |
 | 2026-12-30 | 1.58 | Web Push with http-ece in place of pywebpush (tech stack, §7.4, §7.5, §11.1); §12.2, §12.4: command `create_vapid_keys` (T-319, T-320, MEMORY D-377) |
 | 2026-12-30 | 1.59 | §6: when the permission is asked, `lib/device-leave.ts`, the optional public key; §7.5: push flow on the device, one browser for one user; §11.2: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` is optional (T-323, MEMORY D-379) |
+| 2026-12-30 | 1.60 | §3, §4.1, §7.12: the MCP server on the low-level class of the SDK, no FastMCP; sessions, protocol versions and stdio; §11.1: `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` exists; §12.2: command `run_mcp_server_local`; §13.5: two checks done (T-284, T-285, T-288, T-289, T-294, MEMORY D-275, D-276) |

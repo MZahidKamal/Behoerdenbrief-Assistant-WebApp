@@ -69,7 +69,11 @@ def asked_authority_ids(monkeypatch: pytest.MonkeyPatch) -> list[UUID]:
             display_name="Jobcenter",
             alternative_names=("Arbeitsagentur",),
             description=None,
-            searchable_sources=(SearchableSource(title="Merkblatt", source_url=None),),
+            searchable_sources=(
+                SearchableSource(
+                    title="Merkblatt", source_url=None, last_indexed_at=None
+                ),
+            ),
         )
 
     monkeypatch.setattr(service, "list_active_authorities", list_one_authority)

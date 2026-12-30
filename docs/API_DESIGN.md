@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.68
+**Document Version:** 0.69
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -1575,7 +1575,7 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | Item | Detail |
 |---|---|
 | Path | **`/mcp`** (outside `/api/v1`, §1.1) |
-| Transport | MCP Streamable HTTP; methods and headers as defined by the MCP specification and handled by the MCP Python SDK **(verify the current specification version)** |
+| Transport | MCP Streamable HTTP; methods and headers as defined by the MCP specification and handled by the MCP Python SDK. Version 2026-07-28 without a handshake, and older clients that send `initialize` (MEMORY K-24). Not built before T-290 |
 | Access | **MCP token**: `Authorization: Bearer <MCP access token>` on every request (§2.2) |
 | Rate limit | **mcp** (30 per minute and 1,000 per day per token); failed token checks: **authentication** (§1.9, SECURITY §11) |
 | Browser requests | A request with an `Origin` header is refused (`403`); `/mcp` has no CORS permission |
@@ -1588,16 +1588,18 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | Tool | `list_authorities` | none |
 | Tool | `get_authority_details` | `authority_id` |
 | Tool | `search_official_sources` | `authority_id`, `query` (at most 500 characters) |
-| Resource | Authority catalog | — |
-| Prompt | Explain an official topic of an authority in simple Bengali | `authority_name`, `topic` |
+| Resource | Authority catalog, `behoerdenbrief://authority-catalog` (JSON) | — |
+| Prompt | `explain_official_topic`: explain an official topic of an authority in simple Bengali | `authority_name` (at most 100 characters), `topic` (at most 300); each on one line, without hidden signs |
+
+The output of a tool is one text block with JSON. The catalog is `{"authorities": [{"id", "display_name", "description", "sources": [{"title", "source_url", "last_indexed_at"}]}]}`.
 
 **Errors**
 
 | Level | Format | Codes |
 |---|---|---|
 | HTTP (before the MCP request is handled) | Problem Details (§3), with `WWW-Authenticate: Bearer` on `401` | `401 invalid_mcp_access_token` (missing, wrong, revoked or expired token; the same answer for every case), `403 browser_origin_not_allowed`, `429 rate_limited` |
-| MCP protocol | JSON-RPC errors of the MCP SDK | Unknown method, invalid parameters |
-| Tool | A tool result with an `error_code` (RAG §7.8) | `invalid_tool_input`, `unknown_tool`, `not_found` |
+| MCP protocol | JSON-RPC errors | Unknown method; `-32602` for an unknown resource or prompt and for wrong values of the prompt; `-32603` when the catalog cannot be read. Each has a fixed text that repeats nothing from the client |
+| Tool | A tool result marked as an error, with only `{"error_code": …}` (RAG §7.8) | `invalid_tool_input`, `unknown_tool`, `not_found`, `internal_error` (the embedding model has failed, or an unexpected error) |
 
 ## 7. Change Log
 
@@ -1671,3 +1673,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-29 | 0.66 | §4.6: `POST …/reply/preview` with its rate limit, the order of its checks, a letter without a text and `403 letter_usage_limit_reached` for a new try; §3.4: retry of a preview (T-249, T-250, T-252, MEMORY D-349) |
 | 2026-12-30 | 0.67 | §4.2: a permission for a false identity match, and which `409` code comes with several matches; §4.3: a new spelling when two people share an identity (T-397, MEMORY D-375) |
 | 2026-12-30 | 0.68 | §4.3: rules and errors of the push subscriptions, and `DELETE /me` deletes them; §1.12: no control characters in `device_description`; §3.3: `503` also for a function that is off (T-320, MEMORY D-377) |
+| 2026-12-30 | 0.69 | §6: protocol versions, address and form of the catalog, name and limits of the prompt, `internal_error` and the JSON-RPC errors (T-288, T-289, MEMORY D-275, D-276) |

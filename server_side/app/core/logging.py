@@ -22,6 +22,7 @@ import re
 import sys
 from contextvars import ContextVar
 from datetime import UTC, datetime
+from typing import TextIO
 from urllib.parse import unquote_plus
 from uuid import uuid4
 
@@ -63,6 +64,11 @@ GOOGLE_LOGGER_NAMES = ("google", "google_genai")
 # The HTTP packages under them. At INFO and DEBUG they write the full address of
 # a request, and the project id is a part of it.
 GOOGLE_HTTP_LOGGER_NAMES = ("httpx2", "httpcore2", "urllib3")
+
+# The MCP SDK. Its lines can hold a broken message of a client as it came, and
+# a traceback with the values of a call, so a search query (SECURITY §15). Our
+# MCP server writes a line of its own for every unexpected error.
+MCP_LOGGER_NAME = "mcp"
 
 # Query parameters whose values no access line may show: the key of a letter
 # upload in `GET /letters` (SECURITY §12), and the search text of an admin in
@@ -378,8 +384,8 @@ def _mask_query_values(path_with_query: str) -> str:
     return path + question_mark + "&".join(parts)
 
 
-def configure_logging(settings: Settings) -> None:
-    """Send all log lines to standard output in the right format.
+def configure_logging(settings: Settings, *, log_stream: TextIO | None = None) -> None:
+    """Send all log lines to one stream in the right format.
 
     It is safe to call this function more than once: it replaces only its own
     handler and keeps the handlers of other tools (for example pytest).
@@ -387,6 +393,9 @@ def configure_logging(settings: Settings) -> None:
     Args:
         settings: `APP_ENV` chooses the format (JSON only in production);
             `LOG_LEVEL` chooses the lowest level that is written.
+        log_stream: Where the lines go; `None` for standard output. The local
+            MCP server needs standard error, because its standard output
+            belongs to the protocol (ARCHITECTURE §7.12).
     """
     # Choose the format. Render collects everything from standard output.
     # The level is also set on the handler, so lines that other loggers
@@ -396,7 +405,7 @@ def configure_logging(settings: Settings) -> None:
         formatter = JsonLogFormatter()
     else:
         formatter = TextLogFormatter()
-    app_handler = logging.StreamHandler(sys.stdout)
+    app_handler = logging.StreamHandler(log_stream or sys.stdout)
     app_handler.set_name(APP_LOG_HANDLER_NAME)
     app_handler.setFormatter(formatter)
     app_handler.setLevel(settings.log_level)
@@ -434,6 +443,9 @@ def configure_logging(settings: Settings) -> None:
     # libraries use no level above ERROR, so this turns their lines off.
     logging.getLogger(PYPDF_LOGGER_NAME).setLevel(logging.CRITICAL)
     logging.getLogger(FORM_PARSER_LOGGER_NAME).setLevel(logging.CRITICAL)
+
+    # The same for the MCP SDK. Its server answers the client in every case.
+    logging.getLogger(MCP_LOGGER_NAME).setLevel(logging.CRITICAL)
 
     # The same for Google. urllib3 also warns with the address of a request, so
     # its limit is as high as the one of the Google packages.

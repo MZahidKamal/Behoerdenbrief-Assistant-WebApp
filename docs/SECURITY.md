@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.82
+**Document Version:** 0.83
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -338,12 +338,15 @@ Prompt texts and evaluation are documented in RAG.md.
 | Last use | `mcp_access.service.record_access_token_use`: written at most once a minute, never set back, and never for a revoked token (DATA_MODEL §3.11) |
 | Token management | Only admins (role + 2FA) create and revoke tokens (PRD AD-14); every create and revoke is written to the admin audit log in the same transaction, without the token, its hash and its first 8 characters; a suspected leak is handled by revoking the token |
 | Rate limits | Per token: 30 requests per minute and 1,000 per day; failed token checks: 10 per 15 minutes per IP address (§11) |
-| No browser access | Requests to `/mcp` with an `Origin` header are refused with 403, and `/mcp` has no CORS permission. This also protects against DNS rebinding attacks on MCP endpoints **(verify against the current MCP specification)** |
+| No browser access | Requests to `/mcp` with an `Origin` header are refused with 403, and `/mcp` has no CORS permission. This also protects against DNS rebinding attacks on MCP endpoints. The specification demands `403` for an invalid `Origin`; we allow none, so every one is invalid (MEMORY K-26). Not built before T-292 |
 | HTTPS only | Like every other endpoint (§5.1) |
-| stdio | `run_mcp_server_local` has no token, so it refuses to start when `APP_ENV` is `production`; it is for development and tests only |
+| stdio | `run_mcp_server_local` has no token, so it refuses to start when `APP_ENV` is `production`, before any database connection; it is for development and tests only |
+| Errors | A client gets only our `error_code` or a fixed text, never the text of an error or of the validation. A failed embedding model is an error, never "nothing found". Our log line has only the tool name and the class of the error (MEMORY D-275) |
+| No writes, no keys | Each call has a session of its own that Postgres keeps read-only. A tool gets no user, no letter and no encryption key |
+| Library | The logs of the SDK are off, because it repeats broken messages. Its tracing is removed from the server, because a span can hold the text of an error (MEMORY D-275) |
 | Search queries | At most `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500); a query is embedded but **never stored or logged**, because a partner could type personal data into it. The authority id that a client sends does not stand in a log line, an error text or a `repr` either |
 | Authority | The client names it as a parameter of the MCP server, never as an input of the tool. An inactive and an unknown authority give the same `not_found`, and nothing is embedded (RAG §6.3) |
-| Logging | Every MCP tool call is logged in `llm_tool_calls` (caller `mcp_http` with the token id, or `mcp_local`), without input or result; the token is never logged (§15) |
+| Logging | From T-293 on, every MCP tool call is logged in `llm_tool_calls` (caller `mcp_http` with the token id, or `mcp_local`), without input or result; the token is never logged (§15) |
 | Prompt injection | MCP returns public official text. Clients must treat it as data; our side only guarantees that no personal data is returned |
 
 ## 11. Rate Limiting
@@ -634,3 +637,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-30 | 0.80 | §12: requests to push services; §2, §14a: the address and the keys of a push subscription, encrypted messages, shared devices (T-319, T-320, MEMORY D-377) |
 | 2026-12-30 | 0.81 | §12: no `xn--` in the host of a push address (MEMORY D-377) |
 | 2026-12-30 | 0.82 | §14a: push on a shared device is removed, not moved, and what the browser stores; §4.2: a logout ends push (T-323, MEMORY D-379) |
+| 2026-12-30 | 0.83 | §10a.2: errors without a text, read-only sessions, logs and tracing of the SDK off; the `Origin` rule is checked against the specification (T-285, T-288, T-294, MEMORY D-275, D-276, K-26) |
