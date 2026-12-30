@@ -8,8 +8,10 @@ builds the schema of a tool from a Python function and checks the input by
 itself, and its error text repeats what the client has sent (MEMORY D-275).
 """
 
+import asyncio
 import logging
 from collections.abc import Callable
+from contextlib import suppress
 from typing import Any, Final
 from uuid import UUID
 
@@ -38,17 +40,18 @@ from mcp_types import (
     Tool,
 )
 
-from app.integrations.llm.tools import StepTools, ToolErrorCode
+from app.core.exceptions import CommonErrorCode
+from app.integrations.llm.tools import StepTools
 from app.mcp_server.authority_catalog import (
     AUTHORITY_CATALOG_URI,
     read_authority_catalog,
 )
+from app.mcp_server.call_work import CallWork, CallWorkStoppedError
 from app.mcp_server.tool_calls import (
     McpServerParts,
     build_error_result,
     build_shown_input_schema,
     call_public_tool,
-    finish_when_cancelled,
 )
 from app.mcp_server.topic_prompt import (
     TOPIC_PROMPT_NAME,
@@ -67,10 +70,15 @@ _JSON_MIME_TYPE: Final = "application/json"
 type McpRequestContext = ServerRequestContext[Any, Any]
 
 
+def _start_own_call_work(_context: McpRequestContext) -> CallWork:
+    return CallWork()
+
+
 def build_mcp_server(
     parts: McpServerParts,
     *,
     read_access_token_id: Callable[[McpRequestContext], UUID | None],
+    get_call_work: Callable[[McpRequestContext], CallWork] = _start_own_call_work,
 ) -> Server[Any]:
     """Build the MCP server. The same one works over stdio and over HTTP.
 
@@ -79,6 +87,9 @@ def build_mcp_server(
         read_access_token_id: Tells for each call which access token pays for
             it. Only the caller knows this, so nothing here guesses it: `None`
             is the local command, which has no access token.
+        get_call_work: Gives the object that runs the work of a call. The HTTP
+            endpoint gives its own one, so it can stop the work at the time
+            limit. Without it, only the client can cancel a call.
 
     Returns:
         The server. It is connected to nothing yet.
@@ -103,18 +114,19 @@ def build_mcp_server(
     async def call_tool(
         context: McpRequestContext, params: CallToolRequestParams
     ) -> CallToolResult:
-        tool = public_tools.find_tool(params.name)
-        if tool is None:
-            # The name comes from the client, so nothing repeats it.
-            return build_error_result(ToolErrorCode.UNKNOWN_TOOL)
-        return await finish_when_cancelled(
-            call_public_tool(
-                tool,
-                params.arguments or {},
-                parts=parts,
-                read_access_token_id=lambda: read_access_token_id(context),
+        try:
+            return await get_call_work(context).run(
+                call_public_tool(
+                    # `None` for an unknown tool. Its name comes from the
+                    # client, so nothing repeats it.
+                    public_tools.find_tool(params.name),
+                    params.arguments or {},
+                    parts=parts,
+                    read_access_token_id=lambda: read_access_token_id(context),
+                )
             )
-        )
+        except CallWorkStoppedError:
+            return build_error_result(CommonErrorCode.INTERNAL_ERROR)
 
     async def list_resources(
         _context: McpRequestContext, _params: PaginatedRequestParams | None
@@ -136,11 +148,15 @@ def build_mcp_server(
         )
 
     async def read_resource(
-        _context: McpRequestContext, params: ReadResourceRequestParams
+        context: McpRequestContext, params: ReadResourceRequestParams
     ) -> ReadResourceResult:
         if str(params.uri) != AUTHORITY_CATALOG_URI:
             raise MCPError(code=INVALID_PARAMS, message="Unknown resource.")
-        catalog_text = await finish_when_cancelled(_read_catalog_or_nothing(parts))
+        catalog_text: str | None = None
+        with suppress(CallWorkStoppedError):
+            catalog_text = await get_call_work(context).run(
+                _read_catalog_or_nothing(parts)
+            )
         if catalog_text is None:
             raise MCPError(
                 code=INTERNAL_ERROR, message="The resource could not be read."
@@ -195,6 +211,15 @@ def build_mcp_server(
         except TopicPromptArgumentsInvalidError as error:
             # This text is fixed and has nothing from the client.
             raise MCPError(code=INVALID_PARAMS, message=str(error)) from None
+        except Exception as error:
+            # Here and not in the SDK: it would log the text of the error.
+            logger.error(
+                "The prompt of the MCP server could not be built",
+                extra={"error_type": type(error).__name__},
+            )
+            raise MCPError(
+                code=INTERNAL_ERROR, message="The prompt could not be built."
+            ) from None
         return GetPromptResult(
             messages=[
                 PromptMessage(
@@ -228,6 +253,9 @@ async def _read_catalog_or_nothing(parts: McpServerParts) -> str | None:
             embedding_model_name=parts.build_embedding_model().full_name,
             now=parts.clock.now(),
         )
+    except asyncio.CancelledError:
+        logger.warning("Reading the authority catalog of the MCP server was stopped")
+        raise
     except Exception as error:
         logger.error(
             "The authority catalog of the MCP server could not be read",

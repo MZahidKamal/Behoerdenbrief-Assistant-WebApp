@@ -75,6 +75,10 @@ MCP_LOGGER_NAME = "mcp"
 # `GET /admin/users`, which can be an email address (SECURITY §15).
 MASKED_QUERY_PARAMETERS = frozenset({"upload_key", "search"})
 
+# Paths whose whole query no access line may show. The MCP server reads no
+# query, but a partner could put its access token there by mistake.
+PATHS_WITH_HIDDEN_QUERY = frozenset({"/mcp", "/mcp/"})
+
 # The id of the request that is running now, or None outside a request.
 # A context variable is like a global variable, but each request has its own
 # value. So two requests at the same time never see each other's id.
@@ -374,6 +378,8 @@ class AccessLogMaskingFilter(logging.Filter):
 
 def _mask_query_values(path_with_query: str) -> str:
     path, question_mark, query = path_with_query.partition("?")
+    if question_mark and path in PATHS_WITH_HIDDEN_QUERY:
+        return f"{path}?***"
     parts = []
     for part in query.split("&"):
         name, equals_sign, _ = part.partition("=")

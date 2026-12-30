@@ -10,6 +10,7 @@ from typing import Literal
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from starlette.routing import Route
 
 # The server must know all tables before it saves its first row. The import is
 # only for this effect, so Ruff's unused-import rule is off for this line.
@@ -53,6 +54,9 @@ from app.integrations.leaked_passwords.have_i_been_pwned import (
     HaveIBeenPwnedLeakedPasswordChecker,
 )
 from app.integrations.storage.supabase import SupabaseStorageAdapter
+from app.mcp_server.browser_block import MCP_PATH, McpBrowserBlockMiddleware
+from app.mcp_server.http_endpoint import McpHttpEndpoint, McpTrailingSlashEndpoint
+from app.mcp_server.tool_calls import McpServerParts
 from app.worker.celery_app import celery_app
 from app.worker.task_sender import CeleryTaskSender
 
@@ -118,23 +122,32 @@ def create_app() -> FastAPI:
     redis_client = create_redis_client(settings.redis_url)
 
     @asynccontextmanager
-    async def close_connections_on_shutdown(
-        _application: FastAPI,
+    async def run_mcp_server_and_close_connections(
+        application: FastAPI,
     ) -> AsyncIterator[None]:
-        """Close all connections of the app when it stops.
+        """Run the MCP server, and close all connections when the app stops.
+
+        Args:
+            application: The app that starts.
 
         Yields:
             Nothing. The app runs between start and stop.
         """
-        yield
-        # Each step runs even when the one before fails.
+        # Each step runs even when the one before fails. The MCP server ends
+        # first, because its calls use the connections.
         try:
-            await database_engine.dispose()
+            async with application.state.mcp_http_endpoint.run(
+                application.state.mcp_server_parts
+            ):
+                yield
         finally:
             try:
-                await redis_client.aclose()
+                await database_engine.dispose()
             finally:
-                await close_google_cloud_clients()
+                try:
+                    await redis_client.aclose()
+                finally:
+                    await close_google_cloud_clients()
 
     # The API documentation is a full map of all endpoints. It helps us while
     # we build, but in production it would only help an attacker, so there
@@ -149,11 +162,19 @@ def create_app() -> FastAPI:
         docs_url=None if is_production else "/docs",
         openapi_url=None if is_production else "/openapi.json",
         redoc_url=None,
-        lifespan=close_connections_on_shutdown,
+        lifespan=run_mcp_server_and_close_connections,
     )
 
     # `get_database_session` takes each request's session from this factory.
-    application.state.database_session_factory = create_session_factory(database_engine)
+    session_factory = create_session_factory(database_engine)
+    application.state.database_session_factory = session_factory
+
+    # The MCP server at `/mcp`. It runs between start and stop of the app, and
+    # reads its parts at the start, so a test can replace them before.
+    application.state.mcp_http_endpoint = McpHttpEndpoint()
+    application.state.mcp_server_parts = McpServerParts.from_settings(
+        settings, session_factory
+    )
 
     # One clock for the whole app: `get_clock` and the token check use the same
     # one, so a test can replace both at once (MEMORY D-125, D-177).
@@ -262,6 +283,12 @@ def create_app() -> FastAPI:
         expose_headers=CORS_EXPOSED_HEADERS,
     )
 
+    # No browser may use the MCP server, also not our own frontend (SECURITY
+    # §10a.2). It is outside CORS, because CORS would answer a preflight itself.
+    application.add_middleware(
+        McpBrowserBlockMiddleware, frontend_base_url=settings.frontend_base_url
+    )
+
     # Add `Cache-Control: no-store` and the security headers to every answer
     # (SECURITY §12). Swagger UI keeps working outside production. Only our
     # frontend may put an inline download into a frame.
@@ -289,6 +316,14 @@ def create_app() -> FastAPI:
     application.include_router(letters_router, prefix="/api/v1")
     application.include_router(replies_router, prefix="/api/v1")
     application.include_router(billing_router, prefix="/api/v1")
+
+    # The MCP server speaks its own protocol, so these are no API routes and are
+    # not in `/openapi.json`. The router would redirect `/mcp/` to `/mcp`, but
+    # only the exact path answers (API_DESIGN §6).
+    application.router.routes.append(
+        Route(MCP_PATH, application.state.mcp_http_endpoint, methods=["POST"])
+    )
+    application.router.routes.append(Route(f"{MCP_PATH}/", McpTrailingSlashEndpoint()))
 
     return application
 

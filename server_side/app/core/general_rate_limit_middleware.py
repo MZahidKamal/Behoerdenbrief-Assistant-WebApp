@@ -19,12 +19,7 @@ from app.core.dependencies import (
     get_rate_limit_groups,
     get_rate_limiter,
 )
-from app.core.exceptions import (
-    AppException,
-    ProblemDetailsResponse,
-    build_problem_type_url,
-    create_problem_details_response,
-)
+from app.core.exceptions import AppException, create_middleware_error_response
 
 # The health check is never limited (MEMORY D-181).
 HEALTH_CHECK_PATH = "/health"
@@ -73,16 +68,10 @@ class GeneralRateLimitMiddleware:
             # `429 rate_limited` with `Retry-After`, or `503` when the limit
             # is closed. Build the answer here, because no error handler of
             # the app runs for a middleware.
-            problem_details = ProblemDetailsResponse(
-                type=build_problem_type_url(self.frontend_base_url, error.code),
-                title=error.title,
-                status=error.status,
-                detail=error.detail,
-                instance=request.url.path,
-                code=error.code,
-            )
-            response = create_problem_details_response(
-                problem_details, headers=error.get_response_headers()
+            response = create_middleware_error_response(
+                error,
+                request_path=request.url.path,
+                frontend_base_url=self.frontend_base_url,
             )
             await response(scope, receive, send)
             return

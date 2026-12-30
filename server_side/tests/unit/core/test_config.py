@@ -52,6 +52,8 @@ SETTING_NAMES = [
     "RATE_LIMIT_UPLOADS_PER_HOUR_USER",
     "RATE_LIMIT_CHAT_PER_MINUTE_USER",
     "RATE_LIMIT_EXPORTS_PER_DAY_USER",
+    "RATE_LIMIT_MCP_PER_MINUTE_TOKEN",
+    "RATE_LIMIT_MCP_PER_DAY_TOKEN",
     "TRUSTED_PROXY_COUNT",
     "LLM_PROVIDER",
     "LLM_MODEL_VISION",
@@ -162,6 +164,8 @@ RATE_LIMIT_COUNT_SETTING_NAMES = [
     "RATE_LIMIT_UPLOADS_PER_HOUR_USER",
     "RATE_LIMIT_CHAT_PER_MINUTE_USER",
     "RATE_LIMIT_EXPORTS_PER_DAY_USER",
+    "RATE_LIMIT_MCP_PER_MINUTE_TOKEN",
+    "RATE_LIMIT_MCP_PER_DAY_TOKEN",
 ]
 
 # An invented rate limit IP hash key. Its bytes differ from the example keys
@@ -1596,6 +1600,8 @@ def test_load_settings_uses_security_values_when_rate_limit_settings_are_not_set
     assert settings.rate_limit_uploads_per_hour_user == 20
     assert settings.rate_limit_chat_per_minute_user == 10
     assert settings.rate_limit_exports_per_day_user == 3
+    assert settings.rate_limit_mcp_per_minute_token == 30
+    assert settings.rate_limit_mcp_per_day_token == 1000
     assert settings.trusted_proxy_count == 0
 
 
@@ -1615,6 +1621,8 @@ def test_load_settings_reads_rate_limit_settings_when_values_are_set(
     monkeypatch.setenv("RATE_LIMIT_UPLOADS_PER_HOUR_USER", "14")
     monkeypatch.setenv("RATE_LIMIT_CHAT_PER_MINUTE_USER", "15")
     monkeypatch.setenv("RATE_LIMIT_EXPORTS_PER_DAY_USER", "16")
+    monkeypatch.setenv("RATE_LIMIT_MCP_PER_MINUTE_TOKEN", "17")
+    monkeypatch.setenv("RATE_LIMIT_MCP_PER_DAY_TOKEN", "18")
     monkeypatch.setenv("TRUSTED_PROXY_COUNT", "2")
 
     # Act
@@ -1630,6 +1638,8 @@ def test_load_settings_reads_rate_limit_settings_when_values_are_set(
     assert settings.rate_limit_uploads_per_hour_user == 14
     assert settings.rate_limit_chat_per_minute_user == 15
     assert settings.rate_limit_exports_per_day_user == 16
+    assert settings.rate_limit_mcp_per_minute_token == 17
+    assert settings.rate_limit_mcp_per_day_token == 18
     assert settings.trusted_proxy_count == 2
 
 

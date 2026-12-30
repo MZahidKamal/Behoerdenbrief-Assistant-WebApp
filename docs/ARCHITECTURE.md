@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.60
+**Document Version:** 1.61
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -149,7 +149,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | LLM | `gemini-3.8-flash` (primary) and `claude-sonnet-5-6` (planned fallback, not proven yet) on **Google Vertex AI**, multi-region `eu` | EU processing, one account and DPA, two different model makers (RAG §2, MEMORY D-339) |
 | Embeddings | `gemini-embedding-001` on Vertex AI, `europe-west4` (768 dimensions) | Multilingual (German sources, German queries), EU region |
 | LLM tool calling | Function calling of the Gemini and Claude models on Vertex AI, behind one provider-independent loop in `integrations/llm/` | The model decides when to call a tool; same tools for both providers (proven for Gemini, open for Claude, §13.5) |
-| MCP server | Official MCP Python SDK (`mcp` 2.4.1, its low-level `Server`, MEMORY D-275), runnable over stdio; mounted in the FastAPI app at `/mcp` (Streamable HTTP) from T-290 on | Standard protocol for external AI clients; real services and database |
+| MCP server | Official MCP Python SDK (`mcp` 2.4.1, its low-level `Server`, MEMORY D-275), over stdio and at `/mcp` of the FastAPI app (Streamable HTTP, without sessions, §7.12) | Standard protocol for external AI clients; real services and database |
 | Containers | Docker (multi-stage, slim) + Docker Compose | Same environment locally, in CI and in deployment |
 | Local Supabase | Supabase CLI (installed with Scoop; pinned version in CI) | Postgres + pgvector, Auth, Storage and Mailpit locally in Docker; the same database image in CI (MEMORY D-039, D-117) |
 | CI/CD | GitHub Actions | Tests, migrations and deploys in one controlled pipeline |
@@ -165,7 +165,7 @@ Reasons and rejected alternatives for each major choice: MEMORY.md.
 ```
 server_side/
 ├── app/
-│   ├── main.py                       # App factory, middleware, router registration, /health, MCP mounted at /mcp
+│   ├── main.py                       # App factory, middleware, router registration, /health, MCP route /mcp
 │   ├── command_line.py               # Developer commands, e.g. promote_user_to_admin, run_mcp_server_local
 │   ├── initial_data_seed.py          # Seed data: checks seed/initial_data.toml, inserts only missing rows (DATA_MODEL §12)
 │   ├── tool_registry.py              # Collects the AI tools from the features' tools.py, each marked public or user_scoped; gives each step its tool list and the MCP server only the public tools; no service imports it (§7.11)
@@ -254,18 +254,23 @@ server_side/
 │   │   ├── knowledge/                # Sources, crawling, ingestion, chunks, retrieval (RAG)
 │   │   ├── letters/                  # Upload and composed letters, pages, extracted text, header versions, translation, explanation, letter chat, deadline correction
 │   │   ├── replies/                  # Bengali preview, reply chat, draft, versions, download, email
-│   │   ├── transactions/             # Transactions, token usage, limit checks; tool_loop_recorder.py saves the calls of a tool-calling loop
+│   │   ├── transactions/             # Transactions, token usage, limit checks; tool_loop_recorder.py saves the calls of a tool-calling loop, mcp_tool_call_recorder.py those of the MCP server
 │   │   ├── billing/                  # Plans, trials, subscriptions, invoices, Stripe webhooks
 │   │   ├── notifications/            # Reminders, push subscriptions, email and push delivery
 │   │   ├── admin/                    # Read-only views: transactions, users, billing, statistics; audit log
 │   │   └── mcp_access/               # MCP access tokens: admin create/revoke, token check, last use (PRD AD-14)
 │   ├── mcp_server/                   # MCP server (PRD §6.11), no business logic of its own
 │   │   ├── server.py                 # build_mcp_server: public tools from tool_registry, authority catalog resource, explanation prompt
-│   │   ├── tool_calls.py             # One tool call: shown schema with authority_id, scope, own session, errors without text, cancel
+│   │   ├── tool_calls.py             # One tool call: shown schema with authority_id, scope, own session, its row, errors without text
+│   │   ├── call_work.py              # The work of one call in a task of its own: stopped once, then time to save the paid tokens
 │   │   ├── authority_catalog.py      # The resource: active authorities with their searchable sources, as JSON
 │   │   ├── topic_prompt.py           # The prompt: checks authority_name and topic and fills the prompt file
 │   │   ├── local_command.py          # Serves one local client over stdio, for run_mcp_server_local
-│   │   └── access.py                 # Checks the MCP access token on HTTP requests through mcp_access.service; rate limit
+│   │   ├── http_endpoint.py          # The route /mcp: order of the checks, body limit, time limit, hands the request to the SDK
+│   │   ├── browser_block.py          # Middleware: refuses every request to /mcp with an Origin header, outside CORS
+│   │   ├── access.py                 # Checks the MCP access token on HTTP requests through mcp_access.service; limits per token
+│   │   ├── call_places.py            # Places for parallel requests, per token and per server process
+│   │   └── exceptions.py             # Why /mcp refuses a request
 │   ├── key_rotation/                 # Change of all stored values and files to the current encryption key (§4.3, SECURITY §5.3)
 │   │   ├── columns.py                # Finds all encrypted columns in the table metadata; changes and counts their values in small batches
 │   │   ├── files.py                  # Changes and counts one file at a time: remember, store, compare, save, delete later
@@ -992,9 +997,12 @@ Tool definitions, input schemas and the prompt rules for tool use: RAG.md.
 
 ```
 External AI client (e.g. a desktop AI assistant or an AI coding tool)
-  HTTP: POST/GET /mcp  with  Authorization: Bearer <MCP access token>
-    → mcp_server/access.py: token hash looked up via mcp_access.service (not revoked, not expired) → last use updated
-    → requests with an Origin header refused (403); rate limit (SECURITY §10a.2, §11) → the SDK handles the MCP request
+  HTTP: POST /mcp  with  Authorization: Bearer <MCP access token>
+    → browser_block.py: every request with an Origin header refused (403), before CORS and every counter
+    → access.py: token hash looked up via mcp_access.service (not revoked, not expired) → last use updated
+      → limits per token, first the minute, then the day (SECURITY §10a.2, §11)
+    → http_endpoint.py: body of at most 64 KB → a place (call_places.py) → the SDK handles the MCP request
+      → the place is given back → the answer is sent
   stdio: python -m app.command_line run_mcp_server_local  (a local process started by the client
     on the same machine, for development and tests only; no token, so it refuses to start when APP_ENV is production)
 → tools: list_authorities, get_authority_details, search_official_sources
@@ -1007,9 +1015,10 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 → the search tool itself records the query embedding in token_usages as mcp_query (with the token for HTTP)
 ```
 
-**Built so far** (T-288, T-289, T-294): everything except the HTTP part and the rows in `llm_tool_calls` (T-290 – T-293).
-
-- **One builder:** `build_mcp_server` makes the same server for both ways. The caller gives a function that tells the id of the access token of a call; for stdio it is always `None`.
+- **One builder:** `build_mcp_server` makes the same server for both ways. The caller gives a function that tells the id of the access token of a call. For stdio it is always `None`; over HTTP a missing id is an error and never `None`.
+- **HTTP:** `/mcp` is an own route and no mount, because a mount answers with a redirect. The SDK runs without a session and gives plain JSON. Its session manager can run only once, so each start of the app builds a new one in the lifespan (`McpHttpEndpoint.run`). At the stop, Uvicorn first waits for the running requests, then the MCP server ends, then the connections close, also when one of these steps fails. Without a started lifespan only `/mcp` fails.
+- **Time limit and closed connections:** the endpoint does not cancel the SDK but the work of the tool (`CallWork`), once. So the SDK can still answer in order, the paid tokens are saved, and the place is given back only after the work has ended. The answer of the SDK is kept until then, so a slow reader holds no place.
+- **Rows:** each finished tool call has one row in `llm_tool_calls`, in a short transaction of its own after the session of the tool is closed. When it cannot be saved, the client still gets its result, and one log line keeps the values.
 - **Sessions:** each tool call and each read of the catalog has a session of its own, read-only and closed at the end, also after an error or a cancel. No connection is in use while the embedding model works. A cancelled call has 10 seconds to save the tokens it has paid.
 - **Protocol versions:** the SDK serves the current version (2026-07-28, no handshake) and older clients that send `initialize`.
 - **stdio:** standard output has only protocol messages, and every log line goes to standard error (`configure_logging(settings, log_stream=sys.stderr)`). The process ends when the client closes standard input.
@@ -1123,7 +1132,8 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 **MCP tests** (`tests/mcp/`)
 
 - An MCP client from the SDK connects over HTTP (against the test app) and over stdio (starting `run_mcp_server_local`).
-- Cover: the tools, the resource and the prompt are listed and work against the test database; missing, wrong and revoked tokens are refused; rate limit; no response contains personal data.
+- Cover: the tools, the resource and the prompt are listed and work against the test database; missing, wrong and revoked tokens are refused; rate limit; no response contains personal data; the order of all checks; parallel calls, the time limit and cut connections.
+- HTTP tests start the lifespan with `run_mcp_http_test` (`tests/support/mcp_http.py`). It is no fixture, because the SDK must be stopped by the task that has started it. One test starts a real Uvicorn process and stops it while a call runs.
 
 **Rules**
 
@@ -1247,7 +1257,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `MALWARE_SCANNER_PORT` | Port of the malware scanner (3310; optional) |
 | `RATE_LIMIT_PER_MINUTE_USER` | Requests per user per minute (60; optional, above 0; SECURITY §11) |
 | `RATE_LIMIT_PER_MINUTE_IP` | Requests per IP per minute (120; optional, above 0) |
-| `RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP` | Registration, code, reset, reactivation attempts per IP (10; optional, above 0) |
+| `RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP` | Registration, code, reset, reactivation attempts per IP (10; optional, above 0). Also the value for failed MCP token checks, which have a counter of their own |
 | `RATE_LIMIT_VERIFICATION_CODE_PER_15_MINUTES_EMAIL` | Signup code checks per email, counted over all IP addresses (5; optional, above 0; SECURITY §11, MEMORY D-191) |
 | `RATE_LIMIT_VERIFICATION_CODE_RESEND_PER_15_MINUTES_EMAIL` | Requests for a new signup code per email, counted over all IP addresses (3; optional, above 0; SECURITY §11, MEMORY D-192) |
 | `RATE_LIMIT_PASSWORD_RESET_PER_15_MINUTES_EMAIL` | Password reset requests per email, counted over all IP addresses (3; optional, above 0; SECURITY §11, MEMORY D-193) |
@@ -1255,7 +1265,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `RATE_LIMIT_CHAT_PER_MINUTE_USER` | Chat messages per user per minute (10; optional, above 0) |
 | `RATE_LIMIT_EXPORTS_PER_DAY_USER` | Data export requests per user per day (3; optional, above 0) |
 | `TRUSTED_PROXY_COUNT` | How many proxies in front of the API add an entry to `X-Forwarded-For`. Optional, 0 or more, default 0: the address of the direct connection is used and the header is ignored. With N above 0, the client IP address is the N-th entry from the right (SECURITY §11, MEMORY D-181; the production value is checked in K-54) |
-| `RATE_LIMIT_MCP_PER_MINUTE_TOKEN`, `RATE_LIMIT_MCP_PER_DAY_TOKEN` | MCP requests per access token (30 per minute, 1,000 per day), SECURITY §10a.2; failed token checks use `RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP` |
+| `RATE_LIMIT_MCP_PER_MINUTE_TOKEN`, `RATE_LIMIT_MCP_PER_DAY_TOKEN` | MCP requests per access token. Optional, default 30 per minute and 1,000 per day (from 00:00 UTC); larger than 0, SECURITY §10a.2, §11; failed token checks use the value of `RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP`, but have a counter of their own |
 | `CRAWLER_USER_AGENT` | User agent sent when crawling (`Behoerdenbrief-Assistant/1.0`; optional). It starts with the product name, which is compared with the groups in robots.txt |
 | `CRAWLER_TIMEOUT_SECONDS` | Time for one request of the crawler with name lookup and redirects, without the pauses (20; optional, above 0). The limit for a whole crawl is a constant, 10 minutes (MEMORY D-221) |
 | `STRIPE_SECRET_KEY` | Stripe API key |
@@ -1548,7 +1558,7 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 - **Local Supabase (K-39):** done; only the E2E job in CI must confirm `host.docker.internal` on Linux (MEMORY K-39).
 - **Render deploy hooks and disabling auto-deploy:** confirm both options in the current Render and Netlify documentation.
 - **Tool calling on Vertex AI:** confirm that the chosen Gemini and Claude models on Vertex AI support function calling (authority recognition is text-only, RAG §7.9; the chat is text-only), and how tool definitions are passed in the current SDK (MEMORY K-23). Proven for Gemini with the authority recognition on 2026-12-27; still open for Claude.
-- **MCP SDK:** done (MEMORY K-24); what the HTTP part must do is in the Notes of TASKS T-290 – T-292.
+- **MCP SDK:** done (MEMORY K-24, D-277). Before each update of `mcp`, read its changes and check three things: the default parts that `server.middleware.clear()` removes, the Streamable HTTP manager, and that no new method keeps a request open.
 - **MCP clients and access tokens:** done (MEMORY K-25): most clients can send a fixed bearer token, but not every one. The README names the supported clients (T-300).
 
 ## 14. Change Log
@@ -1715,3 +1725,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-30 | 1.58 | Web Push with http-ece in place of pywebpush (tech stack, §7.4, §7.5, §11.1); §12.2, §12.4: command `create_vapid_keys` (T-319, T-320, MEMORY D-377) |
 | 2026-12-30 | 1.59 | §6: when the permission is asked, `lib/device-leave.ts`, the optional public key; §7.5: push flow on the device, one browser for one user; §11.2: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` is optional (T-323, MEMORY D-379) |
 | 2026-12-30 | 1.60 | §3, §4.1, §7.12: the MCP server on the low-level class of the SDK, no FastMCP; sessions, protocol versions and stdio; §11.1: `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` exists; §12.2: command `run_mcp_server_local`; §13.5: two checks done (T-284, T-285, T-288, T-289, T-294, MEMORY D-275, D-276) |
+| 2026-12-30 | 1.61 | §3, §4.1, §7.12: the MCP server over HTTP: own route, lifespan, order of the checks, time limit, rows of the calls; §9.2: its tests; §11.1: the two MCP limits are optional; §13.5: what to check before an update of `mcp` (T-290 – T-293, T-296, T-297, MEMORY D-277, D-278) |

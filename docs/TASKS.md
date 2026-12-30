@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.50
+**Document Version:** 2.51
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -3201,16 +3201,15 @@ Total: 467 tasks.
   - Note: The catalog shows the searchable sources through `list_searchable_sources` in `features/knowledge/searchable_source_service.py`, with no second filter. It gives title and address; the catalog also needs the date of the last indexing (ARCHITECTURE §7.12), so this task adds it there (MEMORY D-333)
   - Note: Done on 2026-12-30. Address of the resource: `behoerdenbrief://authority-catalog` (MEMORY D-276)
 
-- [ ] **T-290** · MCP over HTTP at `/mcp`
+- [x] **T-290** · MCP over HTTP at `/mcp`
   - Part: backend
   - Done when: `app/main.py` mounts the MCP app at `/mcp` (Streamable HTTP); a test client from the SDK lists tools against the test app
   - Depends on: T-289
   - Read: ARCHITECTURE §4, §7.12; API_DESIGN §6; PRD MC-03
   - Learn: Mounting a second protocol inside a FastAPI app
-  - Note: Use `build_mcp_server` (`mcp_server/server.py`) with `McpServerParts.from_settings`; the import rule test then also allows `main.py`. Our lifespan must run `session_manager.run()`, or every request fails. `app.mount("/mcp", …)` answers `POST /mcp` with `307` to `/mcp/`; a mount at `""` with the inner path `/mcp`, or an own route, answers directly (both tried). Older clients get sessions in the memory of one process, so choose `stateless_http=True` when there can be several (MEMORY K-24)
-  - Note: A real host name gets `421` until `TransportSecuritySettings.allowed_hosts` names it, so this needs our public host per environment (MEMORY K-24)
+  - Note: Done on 2026-12-30: an own route and no mount, without sessions, plain JSON, only `POST`, body at most 64 KB. No setting for the host name is needed, because we refuse every `Origin` and demand a token (MEMORY D-277)
 
-- [ ] **T-291** · MCP token check
+- [x] **T-291** · MCP token check
   - Part: backend
   - Done when: `mcp_server/access.py` checks `Authorization: Bearer` via `mcp_access.service` on every request; missing, wrong, revoked or expired tokens all get `401 invalid_mcp_access_token` as Problem Details with `WWW-Authenticate: Bearer`; last use updated; API tests
   - Depends on: T-290, T-286
@@ -3218,8 +3217,9 @@ Total: 467 tasks.
   - Learn: Authenticating machines instead of people
   - Note: `mcp_access.service.check_access_token(session, text, clock=…)` returns the id of the token or raises `McpAccessTokenRefusedError`, without a reason. Then `record_access_token_use(session, id, clock=…)` saves the last use. Both need a session, and the caller commits (T-286, MEMORY D-229)
   - Note: The check runs before the SDK and hands the id of the token to `build_mcp_server` through `read_access_token_id`. This function gets the context of the call, whose `request` is the HTTP request. A request without an id must never count as the local command, so raise an error there (MEMORY D-275)
+  - Note: Done on 2026-12-30. Two `Authorization` headers get the same `401`; a last use that cannot be saved is one log line, and the request goes on (MEMORY D-277)
 
-- [ ] **T-292** · MCP: browser block and rate limits
+- [x] **T-292** · MCP: browser block and rate limits
   - Part: backend
   - Done when: Requests with an `Origin` header → `403 browser_origin_not_allowed`; no CORS for `/mcp`; rate-limit group `mcp` (30 per minute, 1,000 per day per token, `RATE_LIMIT_MCP_PER_MINUTE_TOKEN`, `RATE_LIMIT_MCP_PER_DAY_TOKEN`); failed token checks use the authentication limit per IP; API tests
   - Depends on: T-291, T-080, T-285
@@ -3227,14 +3227,16 @@ Total: 467 tasks.
   - Learn: Protecting an endpoint that costs money per call
   - Note: `McpAccessTokenRefusedError` of the check (T-291) counts for the limit of failed checks per IP; the returned token id is the key of the limits per token (MEMORY D-229)
   - Note: The specification demands `403` for an invalid `Origin` and says nothing about a missing one. The check of the SDK also answers `403`, but as plain text and not as our `403 browser_origin_not_allowed`, so our check must come first (MEMORY K-26)
+  - Note: Done on 2026-12-30, together with places for parallel requests (4 per token, 8 per server process) and a time limit of 60 seconds (MEMORY D-277, D-278). Failed token checks have a counter of their own, with the value of the authentication limit. Both settings are optional; they go into `.env.example` later, together with the other missing names
 
-- [ ] **T-293** · MCP tool-call log and query tokens
+- [x] **T-293** · MCP tool-call log and query tokens
   - Part: backend
-  - Done when: Every MCP tool call writes an `llm_tool_calls` row (`mcp_http` with the token id, `mcp_local` without); the query embedding of each search is recorded in `token_usages` as `mcp_query` with the token id (none for the local command); no input, result or query text; tests
+  - Done when: Every MCP tool call that ends with a result or one of our error codes writes one `llm_tool_calls` row (`mcp_http` with the token id, `mcp_local` without), an unknown tool one row without its name; an unexpected error, a call over the time limit and a cancelled call are only a log line (MEMORY D-343); the query embedding of each search is recorded in `token_usages` as `mcp_query` with the token id (none for the local command); no input, result or query text; tests
   - Depends on: T-291, T-158, T-146
   - Read: DATA_MODEL `llm_tool_calls`, `token_usages`, §5; SECURITY §10a.2, §15; MEMORY D-050
   - Learn: Usage statistics without content
   - Note: Already built in T-288 and T-294: the tokens of a search as `mcp_query`, with the token id or without one. Open: the `llm_tool_calls` rows, also for the local command. The place is `call_public_tool` (`mcp_server/tool_calls.py`), which sees every known tool, its error code and its end; an unknown name ends earlier in `server.py` (MEMORY D-275, D-276)
+  - Note: Done on 2026-12-30 with `transactions/mcp_tool_call_recorder.py`. An unknown tool goes through `call_public_tool` now too. A row that cannot be saved is one log line, and the client gets its result (MEMORY D-278)
 
 - [x] **T-294** · Command `run_mcp_server_local`
   - Part: backend
@@ -3251,19 +3253,21 @@ Total: 467 tasks.
   - Read: RULES §1.6; MEMORY D-036
   - Learn: Being the client of your own MCP server
 
-- [ ] **T-296** · MCP tests over HTTP
+- [x] **T-296** · MCP tests over HTTP
   - Part: backend
   - Done when: `tests/mcp/`: an SDK client over HTTP lists the tools, resource and prompt, calls every tool, and checks that no personal data is returned, that bad tokens get the same 401 and that `Origin` gets 403
   - Depends on: T-292, T-293
   - Read: ARCHITECTURE §9; SECURITY §17; RULES §6a, §10
   - Learn: Testing a server with a real protocol client
+  - Note: Done on 2026-12-30: `test_http_endpoint.py`, `test_http_access.py` and `test_http_calls.py` in `tests/mcp/`, with both generations of the protocol (ARCHITECTURE §9.2)
 
-- [ ] **T-297** · MCP tests: local command and rate limits
+- [x] **T-297** · MCP tests: local command and rate limits
   - Part: backend
   - Done when: `tests/mcp/`: an SDK client over the local command lists and calls the tools; per-token and failed-token limits return 429; tokens and queries do not appear in logs
   - Depends on: T-296, T-294
   - Read: ARCHITECTURE §9; SECURITY §17; RULES §10
   - Learn: Testing the same server through two transports
+  - Note: Done on 2026-12-30. The local command: `test_local_command.py`, now also with its `mcp_local` rows
 
 - [ ] **T-298** **[Check K-27]** · Manual check with the MCP Inspector
   - Part: backend
@@ -3271,6 +3275,7 @@ Total: 467 tasks.
   - Depends on: T-297
   - Read: RULES §1.5
   - Learn: Exploring an MCP server by hand
+  - Note: What the check needs: the local API with Redis and the database (without Redis every request gets `503`), an active authority with a ready source, and a token that an admin creates under "MCP access tokens". Address `http://localhost:8000/mcp` without a slash at the end, transport Streamable HTTP, own header `Authorization: Bearer <token>`. The request must not come straight from the page of the Inspector: a browser sends `Origin` and gets `403`. A search with the real embedding model costs money. To look at: 3 tools, 1 resource, 1 prompt, the new rows in `llm_tool_calls`, and `401` after the token is revoked (MEMORY D-277)
 
 - [x] **T-299** · Frontend: admin MCP access tokens
   - Part: frontend
@@ -4005,6 +4010,7 @@ Total: 467 tasks.
   - Note: The reply chat goes live only when T-354 has passed; until then MEMORY K-126 blocks the launch (MEMORY D-348). Hiding the page is not enough: with previews and ready letters the chat can be used through the API. So before the launch either T-354 has passed, or the routes of the reply chat (question and retry) are closed in the API too; check it with a real request (MEMORY D-349)
   - Note: T-464 is done: a logout ends after at most 3 seconds (MEMORY D-355). T-467 is done: each request to Supabase Auth ends after 10 seconds, and a refresh that was cut off logs nobody out (MEMORY D-356)
   - Note: Before the launch, test on a real Supabase server: the refresh token directly before the active one still works after more than 10 seconds, and two requests with the same token at the same moment do not end the session. Use only a test account, and never print a token (MEMORY D-356)
+  - Note: Before the launch, test `/mcp` behind the real proxy: `Host`, client address, body limit and time limit (MEMORY D-277)
 
 - [ ] **T-394** **[Developer]** · Switch the repository to private
   - Part: other
@@ -4267,3 +4273,4 @@ Total: 467 tasks.
 | 2026-12-30 | 2.48 | New Note in T-321: each reminder on its own, and a CI step that imports the real push sender in the built image |
 | 2026-12-30 | 2.49 | T-323 done, its Note about a shared device corrected (MEMORY D-379); T-324: hand test on real phones; T-321: which rows of push devices may be deleted; T-382: check of the refresh token on a real Supabase server |
 | 2026-12-30 | 2.50 | T-284, T-285, T-288, T-289, T-294 done; Notes for the HTTP part in T-290 – T-293 (MEMORY D-275, D-276, K-24 – K-26) |
+| 2026-12-30 | 2.51 | T-290 – T-293, T-296 and T-297 done (one package, MEMORY D-277, D-278); "Done when" of T-293 corrected: only a call with a result or one of our error codes has a row; T-298: what the check with the Inspector needs; T-382: test `/mcp` behind the real proxy |

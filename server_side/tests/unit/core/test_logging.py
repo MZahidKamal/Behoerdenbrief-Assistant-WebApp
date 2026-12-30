@@ -630,6 +630,28 @@ def test_access_log_masking_filter_hides_the_upload_key(
 
 
 @pytest.mark.parametrize(
+    ("path", "expected_path"),
+    [
+        ("/mcp?token=example-key&page=1", "/mcp?***"),
+        ("/mcp?example-key", "/mcp?***"),
+        ("/mcp/?token=example-key", "/mcp/?***"),
+        ("/mcp", "/mcp"),
+        ("/api/v1/admin/mcp-access-tokens?page=2", "/mcp-access-tokens?page=2"),
+    ],
+)
+def test_access_log_masking_filter_hides_every_query_of_the_mcp_server(
+    path: str, expected_path: str
+) -> None:
+    allure.dynamic.story("SECURITY §15")
+    record = _make_access_log_record(path)
+
+    AccessLogMaskingFilter().filter(record)
+
+    assert "example-key" not in record.getMessage()
+    assert expected_path in record.getMessage()
+
+
+@pytest.mark.parametrize(
     ("query", "expected_query"),
     [
         ("search=anna@example.test", "search=***"),

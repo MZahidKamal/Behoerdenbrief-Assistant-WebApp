@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.74
+**Document Version:** 2.75
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -446,6 +446,39 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: a local client can use the server without a token, but never in production.
 - Alternatives (all not chosen): catalog: leave out authorities without a source; prompt: `str.format` or two replacements one after the other; command: write log lines into a file.
 - Details: RAG §7.10; ARCHITECTURE §7.12, §11.1, §12.2; `authority_catalog.py`, `topic_prompt.py`, `local_command.py`; `tests/mcp/test_local_command.py`; MEMORY D-333
+
+#### D-277 · 2026-12-30 · T-290, T-291, T-292: the MCP server over HTTP, its checks and limits
+- Status: pending; source of the decisions: the reviewer. "Chosen in the work" marks the rest.
+- Decision (reviewer), address: exactly `/mcp`, without a redirect, only `POST`, `405` with `Allow: POST` for the rest. The SDK runs without sessions, with plain JSON and a body of at most 64 KB.
+- Proven: no request can stay open. `subscriptions/listen` and `resources/subscribe` get `-32601` at once. A JSON list gets `400` from the SDK in both generations and nothing runs, so we need no refusal of our own.
+- Decision (reviewer), order: `Origin`, token, limits per token, place, SDK. A request that ends at the `Origin` reaches no database, no counter and no SDK.
+- Decision (reviewer), `Origin`: every value gets `403`, also a preflight and our own frontend. The check is outside the CORS middleware and inside the security headers.
+- Decision (reviewer), host: no setting. Only the host check of the SDK is off, its `Origin` check stays as a second barrier. We refuse every `Origin` and demand a token, so DNS rebinding cannot reach anything.
+- Decision (reviewer), token: exactly one `Authorization` header, one `401` for every case. A last use that cannot be saved is one log line, and the request goes on.
+- Decision (reviewer), failed checks: only they count for the limit of the address, 10 per 15 minutes, so a valid token behind a shared address still works.
+- Decision (reviewer), corrected before the merge: this counter is its own (`mcp_failed_check`) and uses the value of `RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP`; no new setting. With the shared counter, a partner office with a revoked token in its client would lock out registration, codes and password reset for all people behind the same address.
+- Decision (reviewer), limits per token: 30 per minute, then 1,000 per day; both fail closed. The key in Redis is the id of the token.
+- Decision (reviewer), at the same time: 4 per token and 8 per server process, because the pool has 15 connections. 60 seconds per request in total.
+- Chosen in the work: the body has 10 seconds to arrive and is read before a place is taken; the answer goes out after the place is free. So neither a slow sender nor a slow reader holds a place.
+- Chosen in the work: at the time limit and at a closed connection the work of the tool is stopped, not the SDK (`CallWork`). The SDK can then still answer in order.
+- Reason: a search costs money and shares its connections with the letters of the users.
+- Alternatives (all not chosen): address: `app.mount`, which answers with `307`; host: a setting with the public host names; failed checks: the counter of the authentication limit; time limit: cancel the SDK from outside.
+- Details: API_DESIGN §1.9, §6; ARCHITECTURE §7.12; SECURITY §10a.2, §11; `http_endpoint.py`, `access.py`, `browser_block.py`, `call_places.py`, `call_work.py`; MEMORY D-181, D-226, D-229, K-24, K-26
+
+#### D-278 · 2026-12-30 · T-293, T-296, T-297: the rows of the MCP tool calls
+- Status: pending; source of the decisions: the reviewer. "Chosen in the work" marks the rest.
+- Decision (reviewer), rows: one row in `llm_tool_calls` for each call of a known tool that ends with a result or one of our error codes, and one for an unknown tool without the name that the client sent.
+- Decision (reviewer), caller: `mcp_http` with the id of the token, or `mcp_local` without one. A request over HTTP without an id raises an error and never counts as the local command.
+- Decision (reviewer): an unexpected error, a call over the time limit and a cancelled call are only a log line, as in D-343. So no migration is needed.
+- Decision (reviewer), saving: a short transaction of its own. When it fails, the client still gets its result, with one log line.
+- Chosen in the work: the row is written after the session of the tool is closed, so one call never needs two connections. An unknown tool goes through `call_public_tool` too.
+- Decision (reviewer), prompt: an unexpected error of `get_prompt` gets a fixed text and one log line with the class of the error. The SDK would log its text.
+- Corrected: API_DESIGN §6 said that no protocol error repeats something from the client. The SDK puts the name of an unknown method into `data`. It goes only back to the sender and into no log.
+- Decision (reviewer), privacy: no token, prefix, query, authority id or text of the client in a log line, an error or a name in Redis.
+- Proven: `/mcp` is not in the OpenAPI file, and the API types of the frontend do not change.
+- Reason: the admin sees the use of each partner, and nobody sees what a partner asked.
+- Alternatives (all not chosen): rows: a new error code in the table for unexpected errors and time limits, with a migration; saving: in the session of the tool.
+- Details: DATA_MODEL `llm_tool_calls`; `transactions/mcp_tool_call_recorder.py`, `mcp_server/tool_calls.py`; `tests/mcp/`; MEMORY D-050, D-275, D-276, D-343, K-133
 
 ### 2.3 Data and Security (D-040 – D-059, D-170 – D-229, D-370 – D-389)
 
@@ -3219,6 +3252,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-130 | The files of a data export are saved through a `blob:` address (D-372). This is tested with Chromium only, not on a real iPhone, also not in the installed app | Open, to check before the launch on a real iPhone, in Safari and in the installed app, together with K-100: a file of 40 MB, its name, two parts one after the other, and the way back to the page |
 | K-131 | The page with the error of the route guard and "Try again" (status `session_unavailable`, D-356) has no Logout button. On a shared computer a user cannot log out there while Supabase Auth is silent | Open. It does not block T-467 (reviewer, 2026-12-30) |
 | K-132 | Push devices page: "Remove" does nothing and shows nothing while another action runs (`removeDevice` in `usePushDevice.ts` ignores the click). No data risk | Open, low priority. Planned: show the button as disabled, in the next package that changes this card, at the latest in the design round (reviewer, 2026-12-30) |
+| K-133 | The local MCP command can lose the token row of a cancelled search: a client ends the process 2 seconds after it has closed the input, and saving can take up to 10 seconds (D-276, D-278) | Accepted (reviewer, 2026-12-30). Production never runs this command, and over HTTP the tokens are saved |
 
 ## 4. Models and Evaluation Results
 
@@ -3551,3 +3585,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-30 | 2.72 | D-377: no `xn--` in the host of a push address, and an address that httpx cannot read is only a result |
 | 2026-12-30 | 2.73 | D-379: push on the devices; the app removes a subscription when another user logs in and never moves it by itself (T-323) |
 | 2026-12-30 | 2.74 | D-275, D-276: the MCP server, its catalog, prompt and local command (T-284, T-285, T-288, T-289, T-294); K-24, K-25, K-26 done; D-034: no FastMCP; D-165: E2E tests wait for the saved state; new K-132 ("Remove" of a push device) |
+| 2026-12-30 | 2.75 | D-277: the MCP server over HTTP, its checks and limits; D-278: the rows of the MCP tool calls (T-290 – T-293, T-296, T-297); new K-133 (lost token row of the local command) |

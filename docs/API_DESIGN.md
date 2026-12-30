@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.69
+**Document Version:** 0.70
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -133,7 +133,9 @@ The token remembers whether the file is shown in the browser (`inline`, PDF prev
 
 ### 1.9 Rate limits
 
-Limits and values: SECURITY §11. Every endpoint below names its group: **general** (every request except `GET /health` and CORS preflights: counted per IP address, and also per user on every endpoint that needs a login), **authentication** (registration, codes, reset, reactivation, failed MCP token checks), **upload**, **chat**, **export**, **mcp** (per MCP access token). An exceeded limit returns `429 rate_limited` with a `Retry-After` header (the seconds until the window ends, rounded up; a browser can read it, SECURITY §12). If Redis is down, the general limits let the request pass; the authentication, upload, chat and export limits answer `503 service_unavailable` (SECURITY §11, MEMORY D-181).
+Limits and values: SECURITY §11. Every endpoint below names its group: **general** (every request except `GET /health` and CORS preflights: counted per IP address, and also per user on every endpoint that needs a login), **authentication** (registration, codes, reset, reactivation), **upload**, **chat**, **export**, **mcp** (per MCP access token). An exceeded limit returns `429 rate_limited` with a `Retry-After` header (the seconds until the window ends, rounded up; a browser can read it, SECURITY §12). If Redis is down, the general limits let the request pass; the authentication, upload, chat, export and mcp limits answer `503 service_unavailable` (SECURITY §11, MEMORY D-181). The group mcp has two limits, per minute and per day; a request that the minute refuses does not count for the day. Failed MCP token checks count per IP address with the value of authentication, but with a counter of their own, so a client with a revoked token locks nobody out of the registration; they also answer `503` when Redis is down. A request to `/mcp` with an `Origin` header is counted nowhere.
+
+**MCP requests at the same time** have their own limit too (§6, SECURITY §11, MEMORY D-277): the fifth one of one access token gets `429 rate_limited` at once, and the ninth one in a server process waits up to 10 seconds and then gets `503 service_unavailable`. Both answers have a `Retry-After` header with 10 seconds.
 
 **Letter uploads at the same time** have their own limit, because their files are in the memory of the server (SECURITY §11, MEMORY D-226). One user has one upload at a time: a second one gets `429 rate_limited` at once. This counts in one server process; for the same `Idempotency-Key` it counts in all of them (§4.5). One server process runs 4 uploads: the next one waits up to 10 seconds and then gets `503 service_unavailable`. Both answers have a `Retry-After` header with 10 seconds, and no byte of the body was read.
 
@@ -1574,11 +1576,15 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 
 | Item | Detail |
 |---|---|
-| Path | **`/mcp`** (outside `/api/v1`, §1.1) |
-| Transport | MCP Streamable HTTP; methods and headers as defined by the MCP specification and handled by the MCP Python SDK. Version 2026-07-28 without a handshake, and older clients that send `initialize` (MEMORY K-24). Not built before T-290 |
-| Access | **MCP token**: `Authorization: Bearer <MCP access token>` on every request (§2.2) |
-| Rate limit | **mcp** (30 per minute and 1,000 per day per token); failed token checks: **authentication** (§1.9, SECURITY §11) |
-| Browser requests | A request with an `Origin` header is refused (`403`); `/mcp` has no CORS permission |
+| Path | Exactly **`/mcp`** (outside `/api/v1`, §1.1), without a redirect: `/mcp/` gives `404`. It is not in the OpenAPI file |
+| Transport | MCP Streamable HTTP; headers as defined by the MCP specification and handled by the MCP Python SDK. Version 2026-07-28 without a handshake, and older clients that send `initialize` (MEMORY K-24) |
+| Method | Only `POST`; every other one gets `405` with `Allow: POST`. No session and no stream: each answer is plain JSON. A client sends `Accept: application/json, text/event-stream` and `Content-Type: application/json` |
+| Body | One JSON-RPC message, at most 64 KB. A list of messages gets `400`, so one request never carries more than one call. The body must arrive within 10 seconds |
+| Access | **MCP token**: exactly one `Authorization: Bearer <MCP access token>` on every request (§2.2) |
+| Rate limit | **mcp** (30 per minute and 1,000 per day per token); failed token checks: 10 per 15 minutes per IP address, with a counter of their own (§1.9, SECURITY §11) |
+| At the same time | At most 4 requests per token (`429` at once) and 8 per server process (`503` after 10 seconds) |
+| Time limit | 60 seconds per request in total. A tool call then gives `internal_error` |
+| Browser requests | A request with an `Origin` header is refused (`403`), also a preflight and our own frontend; `/mcp` has no CORS permission |
 | stdio | `python -m app.command_line run_mcp_server_local` offers the same tools, resource and prompt without HTTP and without a token; development and tests only (refuses to start in production) |
 
 **What it offers** (definitions: RAG §7.8, §7.10)
@@ -1597,8 +1603,9 @@ The output of a tool is one text block with JSON. The catalog is `{"authorities"
 
 | Level | Format | Codes |
 |---|---|---|
-| HTTP (before the MCP request is handled) | Problem Details (§3), with `WWW-Authenticate: Bearer` on `401` | `401 invalid_mcp_access_token` (missing, wrong, revoked or expired token; the same answer for every case), `403 browser_origin_not_allowed`, `429 rate_limited` |
-| MCP protocol | JSON-RPC errors | Unknown method; `-32602` for an unknown resource or prompt and for wrong values of the prompt; `-32603` when the catalog cannot be read. Each has a fixed text that repeats nothing from the client |
+| HTTP (before the MCP request is handled) | Problem Details (§3), with `WWW-Authenticate: Bearer` on `401` | In the order of the checks: `403 browser_origin_not_allowed`; `404 not_found` (`/mcp/`); `405 method_not_allowed`; `401 invalid_mcp_access_token` (missing, wrong, revoked or expired token, or two headers; the same answer for every case); `429 rate_limited` (too many failed checks of this address, the limits of the token, or too many requests at the same time); `503 service_unavailable` (Redis is down, or no free place); `413 request_too_large`; `400 request_timeout` (the body came too slowly) |
+| HTTP (from the SDK) | JSON-RPC error, or an empty body | `400` for a body that is no single message; `406` for a wrong `Accept` |
+| MCP protocol | JSON-RPC errors | `-32601` for an unknown method; `-32602` for an unknown resource or prompt and for wrong values of the prompt; `-32603` when the catalog cannot be read or the prompt cannot be built. Our own errors have a fixed text that repeats nothing from the client. For an unknown method the SDK puts the name of the method into `data`; it goes only back to the client that sent it, and into no log |
 | Tool | A tool result marked as an error, with only `{"error_code": …}` (RAG §7.8) | `invalid_tool_input`, `unknown_tool`, `not_found`, `internal_error` (the embedding model has failed, or an unexpected error) |
 
 ## 7. Change Log
@@ -1674,3 +1681,4 @@ The output of a tool is one text block with JSON. The catalog is `{"authorities"
 | 2026-12-30 | 0.67 | §4.2: a permission for a false identity match, and which `409` code comes with several matches; §4.3: a new spelling when two people share an identity (T-397, MEMORY D-375) |
 | 2026-12-30 | 0.68 | §4.3: rules and errors of the push subscriptions, and `DELETE /me` deletes them; §1.12: no control characters in `device_description`; §3.3: `503` also for a function that is off (T-320, MEMORY D-377) |
 | 2026-12-30 | 0.69 | §6: protocol versions, address and form of the catalog, name and limits of the prompt, `internal_error` and the JSON-RPC errors (T-288, T-289, MEMORY D-275, D-276) |
+| 2026-12-30 | 0.70 | §6: the MCP server over HTTP: only `POST`, body limit, calls at the same time, time limit, all refusals in their order; corrected: for an unknown method the SDK repeats its name to the client; §1.9: the two limits of the group mcp (T-290 – T-292, MEMORY D-277) |

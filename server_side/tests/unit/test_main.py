@@ -1,6 +1,7 @@
 """Unit tests for the app factory in `app/main.py`."""
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 
 import allure
 import pytest
@@ -18,6 +19,7 @@ from app.core.logging import RequestIdMiddleware
 from app.core.rate_limit import RateLimiter, RedisRateLimitCounterStore
 from app.core.rate_limit_groups import build_rate_limit_groups
 from app.core.security import SupabaseAccessTokenVerifier
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.integrations import google_cloud
 from app.integrations.authentication.supabase import SupabaseAuthenticationAdapter
 from app.integrations.leaked_passwords.have_i_been_pwned import (
@@ -25,6 +27,7 @@ from app.integrations.leaked_passwords.have_i_been_pwned import (
 )
 from app.integrations.storage.supabase import SupabaseStorageAdapter
 from app.main import create_app
+from app.mcp_server.browser_block import McpBrowserBlockMiddleware
 from tests.support.fake_google_cloud import (
     FakeTransport,
     build_access,
@@ -358,6 +361,60 @@ async def test_create_app_closes_redis_client_when_closing_database_fails(
             pass
 
     # Assert: Redis is closed anyway.
+    assert fake_redis_client.close_count == 1
+
+
+def test_create_app_puts_browser_block_between_headers_and_cors() -> None:
+    allure.dynamic.story("SECURITY §10a.2")
+
+    middleware_classes: list[object] = [
+        entry.cls for entry in create_app().user_middleware
+    ]
+
+    # The first one is the outermost one.
+    assert middleware_classes[:3] == [
+        SecurityHeadersMiddleware,
+        McpBrowserBlockMiddleware,
+        CORSMiddleware,
+    ]
+
+
+class FailingMcpEndpoint:
+    """An MCP server that fails when it starts, or when it stops."""
+
+    def __init__(self, *, fails_at_start: bool) -> None:
+        self.fails_at_start = fails_at_start
+
+    @asynccontextmanager
+    async def run(self, _parts: object) -> AsyncIterator[None]:
+        """Fail at the chosen moment."""
+        if self.fails_at_start:
+            raise RuntimeError("The MCP server failed.")
+        yield
+        raise RuntimeError("The MCP server failed.")
+
+
+@pytest.mark.parametrize("fails_at_start", [True, False])
+async def test_create_app_closes_connections_when_the_mcp_server_fails(
+    monkeypatch: pytest.MonkeyPatch, *, fails_at_start: bool
+) -> None:
+    allure.dynamic.story("ARCHITECTURE §7.12")
+    fake_redis_client = FakeRedisClient()
+    fake_engine = FakeEngine()
+    monkeypatch.setattr(
+        main_module, "create_redis_client", lambda _url: fake_redis_client
+    )
+    monkeypatch.setattr(main_module, "create_database_engine", lambda _url: fake_engine)
+    application = create_app()
+    application.state.mcp_http_endpoint = FailingMcpEndpoint(
+        fails_at_start=fails_at_start
+    )
+
+    with pytest.raises(RuntimeError, match="The MCP server failed"):
+        async with application.router.lifespan_context(application):
+            pass
+
+    assert fake_engine.dispose_count == 1
     assert fake_redis_client.close_count == 1
 
 

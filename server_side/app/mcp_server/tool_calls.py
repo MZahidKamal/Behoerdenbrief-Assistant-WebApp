@@ -8,18 +8,20 @@ every one of them. This module only adds what is special for MCP:
 2. Each call has a database session of its own.
 3. An unexpected error becomes a general error. Its text never reaches the
    client or a log line, because it can repeat what the client has sent.
+4. A call that ends with a result or one of our error codes writes one row in
+   `llm_tool_calls`. An unexpected error and a stopped call have no code there,
+   so they are only a log line (MEMORY D-343).
 """
 
 import asyncio
 import json
 import logging
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, Final
+from typing import Any, Final, Protocol
 from uuid import UUID
 
-import anyio
 from mcp_types import CallToolResult, TextContent
 from pydantic import Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -30,6 +32,9 @@ from app.core.date_and_time import Clock, SystemClock
 from app.core.exceptions import CommonErrorCode
 from app.core.hidden_values_model import HiddenValuesModel
 from app.core.search_rules import SearchRules
+from app.features.transactions.mcp_tool_call_recorder import (
+    TransactionMcpToolCallRecorder,
+)
 from app.integrations.embeddings.model import EmbeddingModel, build_embedding_model
 from app.integrations.llm.answers import build_simple_json_schema
 from app.integrations.llm.prompt_files import PromptStep, load_prompt_file
@@ -45,11 +50,29 @@ from app.integrations.llm.tools import (
 
 logger = logging.getLogger(__name__)
 
-# How long a cancelled call may still work: a search saves the tokens that it
-# has paid, and that waits up to 5 seconds for a lock.
-CANCELLED_WORK_SECONDS: Final = 10
-
 _AUTHORITY_PARAMETER_NAME: Final = "authority_id"
+
+
+class McpToolCallRecorder(Protocol):
+    """Saves one row for each finished tool call."""
+
+    async def record_tool_call(
+        self,
+        *,
+        mcp_access_token_id: UUID | None,
+        tool_name: str | None,
+        error_code: ToolErrorCode | None,
+        duration_milliseconds: int,
+    ) -> None:
+        """Save one tool call. A failed save raises nothing.
+
+        Args:
+            mcp_access_token_id: The access token; `None` for the local command.
+            tool_name: Our own name of the tool; `None` for an unknown tool.
+            error_code: Why the tool gave no result, or `None`.
+            duration_milliseconds: How long the tool worked.
+        """
+        ...
 
 
 @dataclass(frozen=True, kw_only=True, repr=False)
@@ -58,6 +81,7 @@ class McpServerParts:
 
     Attributes:
         session_factory: Opens the sessions. Each call gets its own ones.
+        tool_call_recorder: Saves a row for each finished tool call.
         clock: Tells the current time.
         build_embedding_model: Builds the current embedding model.
         search_rules: The numbers of the search in the official sources.
@@ -66,6 +90,7 @@ class McpServerParts:
     """
 
     session_factory: async_sessionmaker[AsyncSession]
+    tool_call_recorder: McpToolCallRecorder
     clock: Clock
     build_embedding_model: Callable[[], EmbeddingModel]
     search_rules: SearchRules
@@ -87,6 +112,9 @@ class McpServerParts:
         """
         return cls(
             session_factory=session_factory,
+            tool_call_recorder=TransactionMcpToolCallRecorder(
+                session_factory=session_factory
+            ),
             clock=SystemClock(),
             build_embedding_model=partial(build_embedding_model, settings),
             search_rules=SearchRules.from_settings(settings),
@@ -126,16 +154,17 @@ def build_shown_input_schema(tool: AnyToolDefinition) -> dict[str, Any]:
 
 
 async def call_public_tool(
-    tool: AnyToolDefinition,
+    tool: AnyToolDefinition | None,
     arguments: Mapping[str, object],
     *,
     parts: McpServerParts,
     read_access_token_id: Callable[[], UUID | None],
 ) -> CallToolResult:
-    """Run one tool and build the answer for the client.
+    """Run one tool, save the call and build the answer for the client.
 
     Args:
-        tool: A public tool.
+        tool: A public tool; `None` when the client asks for an unknown one.
+            Its name comes from the client, so nothing here gets it.
         arguments: The input from the client, not checked.
         parts: With what the tool works.
         read_access_token_id: Gives the access token that pays; `None` for the
@@ -145,18 +174,25 @@ async def call_public_tool(
         The output as JSON text, or a result that is marked as an error and has
         only an `error_code`.
     """
+    tool_name = tool.name if tool else None
     try:
-        run_result = await _run_tool_in_own_session(
+        run_result = await _run_and_record_tool(
             tool,
             arguments,
             parts=parts,
-            token_payer=McpTokenPayer(mcp_access_token_id=read_access_token_id()),
+            mcp_access_token_id=read_access_token_id(),
         )
+    except asyncio.CancelledError:
+        # The time limit, a client that is gone, or a cancelled call.
+        logger.warning(
+            "A tool call of the MCP server was stopped", extra={"tool_name": tool_name}
+        )
+        raise
     except Exception as error:
         # Here and not in the SDK: it would log the text of the error.
         logger.error(
             "A tool of the MCP server failed",
-            extra={"tool_name": tool.name, "error_type": type(error).__name__},
+            extra={"tool_name": tool_name, "error_type": type(error).__name__},
         )
         return build_error_result(CommonErrorCode.INTERNAL_ERROR)
 
@@ -179,31 +215,32 @@ def build_error_result(error_code: ToolErrorCode | CommonErrorCode) -> CallToolR
     return _build_result({"error_code": error_code.value}, is_error=True)
 
 
-async def finish_when_cancelled[ResultType](
-    work: Coroutine[Any, Any, ResultType],
-) -> ResultType:
-    """Do the work of a call, and let it end in order when it is cancelled.
-
-    The SDK cancels every `await` of a cancelled call again and again. Then a
-    search could not save the tokens that it has already paid, and a session
-    could stay open for a moment. So the work runs in a task of its own, which
-    is cancelled only once.
-
-    Args:
-        work: The work of one call.
-
-    Returns:
-        The result of the work.
-    """
-    task = asyncio.create_task(work)
-    try:
-        await asyncio.wait({task})
-    except asyncio.CancelledError:
-        task.cancel()
-        with anyio.move_on_after(CANCELLED_WORK_SECONDS, shield=True):
-            await asyncio.wait({task})
-        raise
-    return task.result()
+async def _run_and_record_tool(
+    tool: AnyToolDefinition | None,
+    arguments: Mapping[str, object],
+    *,
+    parts: McpServerParts,
+    mcp_access_token_id: UUID | None,
+) -> ToolRunResult:
+    loop = asyncio.get_running_loop()
+    started_at = loop.time()
+    if tool is None:
+        run_result = ToolRunResult(output=None, error_code=ToolErrorCode.UNKNOWN_TOOL)
+    else:
+        run_result = await _run_tool_in_own_session(
+            tool,
+            arguments,
+            parts=parts,
+            token_payer=McpTokenPayer(mcp_access_token_id=mcp_access_token_id),
+        )
+    # The session of the tool is closed here, so a call never holds two.
+    await parts.tool_call_recorder.record_tool_call(
+        mcp_access_token_id=mcp_access_token_id,
+        tool_name=tool.name if tool else None,
+        error_code=run_result.error_code,
+        duration_milliseconds=round((loop.time() - started_at) * 1000),
+    )
+    return run_result
 
 
 async def _run_tool_in_own_session(

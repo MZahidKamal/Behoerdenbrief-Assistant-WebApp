@@ -3,6 +3,7 @@
 import allure
 
 from app.core.config import Settings, load_settings
+from app.core.rate_limit import RateLimit
 from app.core.rate_limit_groups import RateLimitGroups, build_rate_limit_groups
 
 pytestmark = [allure.feature("server")]
@@ -93,6 +94,44 @@ def test_build_rate_limit_groups_sets_fail_rules_when_groups_are_built() -> None
     assert groups.export.allow_requests_when_store_unavailable is False
 
 
+def test_mcp_groups_have_a_minute_and_a_day_and_fail_closed() -> None:
+    allure.dynamic.story("SECURITY §10a.2")
+    settings = _build_settings().model_copy(
+        update={
+            "rate_limit_mcp_per_minute_token": 21,
+            "rate_limit_mcp_per_day_token": 22,
+        }
+    )
+
+    groups = build_rate_limit_groups(settings)
+
+    assert groups.mcp_per_minute == RateLimit(
+        name="mcp_per_minute",
+        limit=21,
+        window_seconds=60,
+        allow_requests_when_store_unavailable=False,
+    )
+    assert groups.mcp_per_day == RateLimit(
+        name="mcp_per_day",
+        limit=22,
+        window_seconds=86400,
+        allow_requests_when_store_unavailable=False,
+    )
+
+
+def test_failed_mcp_checks_have_the_value_of_authentication_and_an_own_name() -> None:
+    allure.dynamic.story("SECURITY §10a.2")
+
+    groups = _build_groups()
+
+    assert groups.mcp_failed_check == RateLimit(
+        name="mcp_failed_check",
+        limit=13,
+        window_seconds=900,
+        allow_requests_when_store_unavailable=False,
+    )
+
+
 def test_build_rate_limit_groups_gives_each_group_its_own_name_when_built() -> None:
     allure.dynamic.story(RATE_LIMIT_GROUPS_STORY)
 
@@ -111,8 +150,11 @@ def test_build_rate_limit_groups_gives_each_group_its_own_name_when_built() -> N
         groups.upload.name,
         groups.chat.name,
         groups.export.name,
+        groups.mcp_failed_check.name,
+        groups.mcp_per_minute.name,
+        groups.mcp_per_day.name,
     ]
-    assert len(set(names)) == 9
+    assert len(set(names)) == 12
     assert groups.verification_code_email.name == "verification_code_email"
     assert (
         groups.verification_code_resend_email.name == "verification_code_resend_email"
