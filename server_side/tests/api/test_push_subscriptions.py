@@ -300,6 +300,11 @@ async def test_a_known_address_with_another_key_looks_like_a_wrong_one(
             {"endpoint_url": "https://fcm.googleapis.com.example.org/x"},
             WRONG_ADDRESS,
         ),
+        ({"endpoint_url": "https://xn--a.push.apple.com/x"}, WRONG_ADDRESS),
+        (
+            {"endpoint_url": "https://xn--99999999.notify.windows.com/x"},
+            WRONG_ADDRESS,
+        ),
         ({"endpoint_url": ""}, WRONG_ADDRESS),
         ({"endpoint_url": None}, WRONG_ADDRESS),
         ({"public_key": ""}, [("/public_key", "invalid_format")]),

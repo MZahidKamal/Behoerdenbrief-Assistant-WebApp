@@ -27,8 +27,10 @@ MAXIMUM_PUSH_ADDRESS_LENGTH: Final = 2_000
 # address, a dot at the end, an international name and an encoded character
 # cannot be in it. A browser always writes the address this way, so another
 # spelling is no mistake of an honest user. A longer part of a host name than 63
-# characters would be an error in the middle of the sending.
-_LABEL: Final = "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
+# characters would be an error in the middle of the sending. So would a broken
+# part with `xn--`, the coded form of an international name. No push service uses
+# such a name, so every part that starts with it is refused.
+_LABEL: Final = "(?!xn--)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
 _ADDRESS_PATTERN: Final = re.compile(
     rf"https://(?P<host>{_LABEL}(\.{_LABEL})+)"
     r"/([A-Za-z0-9._~!$&()*+,;=:@/?-]|%[0-9A-Fa-f]{2})+"

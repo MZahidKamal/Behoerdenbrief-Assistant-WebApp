@@ -4,6 +4,7 @@ Every address is invented. Nothing is opened.
 """
 
 import random
+from urllib.parse import urlsplit
 
 import allure
 import httpx
@@ -108,6 +109,12 @@ def test_address_of_a_known_push_service_is_allowed(
         "https://ｆｃｍ.googleapis.com/x",
         "https://fcm。googleapis。com/x",
         "https://münchen.push.apple.com/x",
+        # The coded form of international names. The HTTP client cannot read the
+        # first two and raises an error.
+        "https://xn--a.push.apple.com/x",
+        "https://xn--99999999.notify.windows.com/x",
+        "https://a.xn--a.push.apple.com/x",
+        "https://xn--mnchen-3ya.push.apple.com/x",
         # Encoded characters in the host.
         "https://fcm%2egoogleapis.com/x",
         "https://example.org%2f.push.apple.com/x",
@@ -175,10 +182,42 @@ def test_a_random_address_is_refused_or_read_the_same_by_the_client() -> None:
         except PushServiceAddressError:
             continue
         allowed_count += 1
-        url = httpx.URL(address)
-        assert (url.scheme, url.port, url.userinfo) == ("https", None, b""), address
-        assert url.host == "fcm.googleapis.com" or url.host.endswith(
-            (".push.apple.com", ".notify.windows.com")
-        ), address
-        assert origin == f"https://{url.host}", address
+        _assert_every_reader_sees_the_same_host(address, origin)
     assert allowed_count > 500
+
+
+def test_every_allowed_random_host_can_be_read_by_the_client() -> None:
+    generator = random.Random(320)  # noqa: S311  (test data, no secret)
+    allowed_count = coded_count = 0
+    for _ in range(20_000):
+        labels = [
+            generator.choice(["", "", "xn--"])
+            + "".join(generator.choices("abnx019-", k=generator.randint(1, 8)))
+            for _ in range(generator.randint(1, 3))
+        ]
+        ending = generator.choice([".push.apple.com", ".notify.windows.com"])
+        address = f"https://{'.'.join(labels)}{ending}/x"
+        coded_count += any(label.startswith("xn--") for label in labels)
+        try:
+            origin = get_push_service_origin(address)
+        except PushServiceAddressError:
+            continue
+        allowed_count += 1
+        _assert_every_reader_sees_the_same_host(address, origin)
+    # Both kinds must really be there, or the test would prove nothing.
+    assert min(allowed_count, coded_count) > 3_000
+
+
+def _assert_every_reader_sees_the_same_host(address: str, origin: str) -> None:
+    url, parts = httpx.URL(address), urlsplit(address)
+    try:
+        client_host = url.host
+    except UnicodeError:
+        client_host = "not readable"
+    assert client_host == parts.hostname, address
+    assert origin == f"https://{client_host}", address
+    assert client_host == "fcm.googleapis.com" or client_host.endswith(
+        (".push.apple.com", ".notify.windows.com")
+    ), address
+    assert (url.scheme, url.port, url.userinfo) == ("https", None, b""), address
+    assert (parts.port, parts.username, parts.password) == (None, None, None), address

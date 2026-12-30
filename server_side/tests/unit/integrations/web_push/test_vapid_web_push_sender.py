@@ -15,6 +15,7 @@ from email.utils import format_datetime
 from pathlib import Path
 
 import allure
+import httpx
 import jwt
 import pytest
 
@@ -29,6 +30,7 @@ from app.integrations.web_push.base import (
     WebPushSender,
 )
 from app.integrations.web_push.fake import FakeWebPushSender
+from app.integrations.web_push.push_service_address import get_push_service_origin
 from app.integrations.web_push.vapid import (
     VapidKeys,
     create_vapid_key_texts,
@@ -306,8 +308,13 @@ async def test_a_redirect_is_never_followed(status: int) -> None:
     assert other_server.requests == []
 
 
-async def test_a_broken_redirect_is_only_refused() -> None:
-    result, _ = await _send_to_server(answer_with(302, "Location: https://[broken"))
+# httpx itself would call the last two a network problem, and then the message
+# would be sent again and again.
+@pytest.mark.parametrize(
+    "location", ["https://[broken", "http://[", "http://[::1", "http://a:b/"]
+)
+async def test_a_broken_redirect_is_only_refused(location: str) -> None:
+    result, _ = await _send_to_server(answer_with(302, f"Location: {location}"))
 
     assert result == REFUSED
 
@@ -338,6 +345,66 @@ async def test_the_real_check_runs_before_each_message() -> None:
     # A row that got into the database in another way opens no connection.
     assert result == REFUSED
     assert server.requests == []
+
+
+# Addresses that httpx cannot read. The last one is only too long.
+UNREADABLE_ADDRESSES = [
+    "https://xn--a.push.apple.com/x",
+    "https://xn--99999999.notify.windows.com/x",
+    "https://web.push.apple.com/" + "a" * 70_000,
+]
+
+
+@pytest.mark.parametrize("is_check_broken", [False, True])
+@pytest.mark.parametrize("address", UNREADABLE_ADDRESSES, ids=["a", "b", "long"])
+async def test_an_unreadable_address_is_refused_without_a_request(
+    address: str, *, is_check_broken: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    requests: list[httpx.Request] = []
+
+    def keep_request(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(201)
+
+    # With a broken check, only the sender itself protects the other users.
+    sender = VapidWebPushSender(
+        _build_vapid_keys(),
+        ManualClock(NOW),
+        httpx.MockTransport(keep_request),
+        get_origin=(
+            (lambda _: "https://web.push.apple.com")
+            if is_check_broken
+            else get_push_service_origin
+        ),
+    )
+    with caplog.at_level(logging.DEBUG, logger="app"):
+        result: PushResult | str
+        try:
+            result = await _send(sender, BrowserSubscription().build_target(address))
+        except (ValueError, httpx.InvalidURL) as error:
+            # Such an error would stop the messages to all other users.
+            result = f"raised {type(error).__name__}"
+
+    assert result == REFUSED
+    assert requests == []
+    (record,) = [record for record in caplog.records if record.name.startswith("app.")]
+    logged_text = " ".join(str(value) for value in vars(record).values())
+    is_hidden = [text not in logged_text for text in ("xn--", ".com", "aaaa")]
+    assert is_hidden == [True] * 3
+    assert vars(record).get("error_type") is not None
+
+
+async def test_a_cancelled_task_stays_cancelled() -> None:
+    async with run_local_push_server(_stay_silent) as server:
+        target = BrowserSubscription().build_target(server.endpoint_url)
+        task = asyncio.create_task(_send(_build_sender(server.origin), target))
+        async with asyncio.timeout(5):
+            while not server.requests:
+                await asyncio.sleep(0.01)
+        task.cancel()
+        await asyncio.wait([task], timeout=5)
+
+    assert task.cancelled()
 
 
 async def test_a_wrong_certificate_gets_no_message(tmp_path: Path) -> None:

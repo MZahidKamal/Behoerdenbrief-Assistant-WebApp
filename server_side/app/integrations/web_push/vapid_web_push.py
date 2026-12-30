@@ -25,15 +25,11 @@ from app.integrations.web_push.base import (
     PushSubscriptionTarget,
     PushUrgency,
 )
-from app.integrations.web_push.key_encoding import WebPushKeyError
 from app.integrations.web_push.message_encryption import (
     build_padded_message,
     encrypt_for_browser,
 )
-from app.integrations.web_push.push_service_address import (
-    PushServiceAddressError,
-    get_push_service_origin,
-)
+from app.integrations.web_push.push_service_address import get_push_service_origin
 from app.integrations.web_push.vapid import VapidKeys
 
 if TYPE_CHECKING:
@@ -53,6 +49,11 @@ MAXIMUM_TIME_TO_LIVE: Final = timedelta(days=28)
 # A longer wait is not sensible: the reminder would be too late anyway.
 MAXIMUM_RETRY_AFTER: Final = timedelta(days=1)
 _MAXIMUM_RETRY_AFTER_TEXT_LENGTH: Final = 40
+
+# A broken address or key of one user. It is only a result, so it can never stop
+# the messages to other users. `ValueError` includes our two own errors and the
+# `UnicodeError` of a broken host name. `InvalidURL` is no `httpx.HTTPError`.
+_ERRORS_OF_ONE_SUBSCRIPTION: Final = (ValueError, httpx.InvalidURL)
 
 
 async def _drop_redirect_address(response: httpx.Response) -> None:
@@ -119,7 +120,7 @@ class VapidWebPushSender:
         try:
             origin = self._get_origin(target.endpoint_url)
             encrypted_body = encrypt_for_browser(padded_message, target)
-        except (PushServiceAddressError, WebPushKeyError) as error:
+        except _ERRORS_OF_ONE_SUBSCRIPTION as error:
             return _report(PushOutcome.REFUSED, {"error_type": type(error).__name__})
 
         now = self._clock.now()
@@ -142,6 +143,9 @@ class VapidWebPushSender:
             return _report(
                 PushOutcome.TEMPORARY_PROBLEM, {"error_type": type(error).__name__}
             )
+        except _ERRORS_OF_ONE_SUBSCRIPTION as error:
+            # The HTTP client cannot read an address that the check let through.
+            return _report(PushOutcome.REFUSED, {"error_type": type(error).__name__})
 
         outcome = _get_outcome(status_code)
         return _report(
