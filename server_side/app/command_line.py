@@ -565,6 +565,33 @@ def start_reencryption(parsed_arguments: argparse.Namespace) -> int:
     return 0
 
 
+def create_vapid_keys(parsed_arguments: argparse.Namespace) -> int:
+    """Print a new key pair for Web Push (ARCHITECTURE §12.4).
+
+    It saves the keys nowhere and needs no settings. A new pair ends every
+    subscription that was made with the old one.
+
+    Args:
+        parsed_arguments: The read options. This command has none.
+
+    Returns:
+        Always 0.
+    """
+    # Import here, not at the top: listing the commands stays fast.
+    from app.integrations.web_push.vapid import create_vapid_key_texts
+
+    public_key, private_key = create_vapid_key_texts()
+    print("Copy these lines now. They are shown only this one time.")
+    print("server_side/.env (the second line is secret):")
+    print(f"VAPID_PUBLIC_KEY={public_key}")
+    print(f"VAPID_PRIVATE_KEY={private_key.get_secret_value()}")
+    print("client_side/.env.local (the same public key):")
+    print(f"NEXT_PUBLIC_VAPID_PUBLIC_KEY={public_key}")
+    print("Set VAPID_SUBJECT in server_side/.env too, for example mailto: and a")
+    print("contact address. All three VAPID settings are set, or none.")
+    return 0
+
+
 # All real commands. Later tasks add one entry each.
 DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
     DeveloperCommand(
@@ -619,6 +646,12 @@ DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
         ),
         add_arguments=_add_no_arguments,
         run=start_reencryption,
+    ),
+    DeveloperCommand(
+        name="create_vapid_keys",
+        description="Print a new key pair for Web Push, one time. It saves nothing.",
+        add_arguments=_add_no_arguments,
+        run=create_vapid_keys,
     ),
 )
 

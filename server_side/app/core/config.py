@@ -37,6 +37,12 @@ from app.integrations.llm.prompt_files import (
     PromptStep,
     load_prompt_file,
 )
+from app.integrations.web_push.key_encoding import decode_public_key
+from app.integrations.web_push.vapid import (
+    is_vapid_key_pair,
+    is_vapid_subject,
+    load_vapid_private_key,
+)
 
 # The local `.env` file sits in `server_side/`, two folders above this file.
 # We use a full path, so the file is found from any working directory.
@@ -356,6 +362,14 @@ class Settings(BaseSettings):
         letter_usage_assumed_units_per_unclear_call: What a model call without
             complete counts has used at least, in the same unit. Optional, the
             default is 50,000. Larger than 0.
+        vapid_public_key: The public key of our server for Web Push, as
+            base64url (ARCHITECTURE §7.5). Optional, but only together with the
+            next two: all three are set or none. Without them push is off. The
+            frontend needs the same key as `NEXT_PUBLIC_VAPID_PUBLIC_KEY`. The
+            command `create_vapid_keys` makes a pair.
+        vapid_private_key: The private key of the pair. Kept as a secret.
+        vapid_subject: The contact for the push services: `mailto:` with an
+            email address, or an `https://` address.
     """
 
     model_config = SettingsConfigDict(
@@ -505,6 +519,12 @@ class Settings(BaseSettings):
     # every chat would be closed, or an unclear call would look free.
     letter_usage_limit_units: int = Field(default=1_500_000, gt=0)
     letter_usage_assumed_units_per_unclear_call: int = Field(default=50_000, gt=0)
+    # All three or none. The subject comes last, so its check can see the other
+    # two. `validate_default`: it can be missing beside a set value. It is a
+    # `SecretStr`, because it can hold an email address.
+    vapid_public_key: str | None = None
+    vapid_private_key: SecretStr | None = None
+    vapid_subject: SecretStr | None = Field(default=None, validate_default=True)
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -1364,6 +1384,90 @@ class Settings(BaseSettings):
         except PromptFileInvalidError as error:
             raise ValueError(str(error)) from error
         return version_number
+
+    @field_validator("vapid_public_key")
+    @classmethod
+    def check_vapid_public_key(cls, public_key: str | None) -> str | None:
+        """Check that the public key for Web Push is a real key.
+
+        Args:
+            public_key: The key as base64url, or `None` when it is not set.
+
+        Returns:
+            The same key.
+
+        Raises:
+            ValueError: The key is broken. The message never shows the key.
+        """
+        if public_key is not None:
+            decode_public_key(public_key)
+        return public_key
+
+    @field_validator("vapid_private_key")
+    @classmethod
+    def check_vapid_private_key(
+        cls, private_key: SecretStr | None, information: ValidationInfo
+    ) -> SecretStr | None:
+        """Check the private key for Web Push and that it fits the public key.
+
+        With a wrong pair, every push service would refuse every message.
+
+        Args:
+            private_key: The key as base64url, or `None` when it is not set.
+            information: The fields that Pydantic has already checked. The
+                public key comes before this field, so it is there when valid.
+
+        Returns:
+            The same key.
+
+        Raises:
+            ValueError: The key is broken, or it belongs to another public key.
+                The message never shows a key.
+        """
+        if private_key is None:
+            return None
+        load_vapid_private_key(private_key.get_secret_value())
+        public_key = information.data.get("vapid_public_key")
+        if public_key is not None and not is_vapid_key_pair(
+            public_key, private_key.get_secret_value()
+        ):
+            raise ValueError("must be the private key of VAPID_PUBLIC_KEY")
+        return private_key
+
+    @field_validator("vapid_subject")
+    @classmethod
+    def check_vapid_subject(
+        cls, subject: SecretStr | None, information: ValidationInfo
+    ) -> SecretStr | None:
+        """Check the contact for Web Push, and that all three settings are set or none.
+
+        With a half set, nobody would see that push never works.
+
+        Args:
+            subject: The contact, or `None` when it is not set.
+            information: The fields that Pydantic has already checked. The two
+                keys come before this field, so they are there when valid.
+
+        Returns:
+            The same contact.
+
+        Raises:
+            ValueError: The contact has a wrong form, or one or two of the
+                three settings are missing. The message shows no value.
+        """
+        if subject is not None and not is_vapid_subject(subject.get_secret_value()):
+            raise ValueError("must look like mailto:name@example.com or https://host")
+        other_names = ("vapid_public_key", "vapid_private_key")
+        # A wrong key is not there, and it has an error of its own.
+        if any(name not in information.data for name in other_names):
+            return subject
+        values = (subject, *(information.data[name] for name in other_names))
+        if 0 < values.count(None) < len(values):
+            raise ValueError(
+                "VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT must be set "
+                "together or not at all"
+            )
+        return subject
 
 
 def load_settings(environment_file: Path | None = DEFAULT_ENVIRONMENT_FILE) -> Settings:

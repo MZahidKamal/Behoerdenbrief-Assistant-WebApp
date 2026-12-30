@@ -224,6 +224,10 @@ def create_app() -> FastAPI:
     # How much AI work one letter may use before its chats close (MEMORY D-346).
     application.state.letter_usage_limit = LetterUsageLimit.from_settings(settings)
 
+    # Without the VAPID keys nobody can subscribe. The API never sends a push
+    # message, so it needs only this answer and not the keys (MEMORY D-377).
+    application.state.is_web_push_available = settings.vapid_public_key is not None
+
     # Count every request per IP address (SECURITY §11). The first middleware
     # added is the innermost one. So CORS answers a preflight before it and
     # a preflight is not counted; its `429` answer gets the CORS headers; and
