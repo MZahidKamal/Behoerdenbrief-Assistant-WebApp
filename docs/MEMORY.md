@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.69
+**Document Version:** 2.70
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -1213,10 +1213,42 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Chosen in the work, errors: a storage that is down is temporary. A file that is missing, refused or broken is not readable. A refused upload or a bad copy leaves the file as still old. The log names table, column and row id, never a path.
 - Chosen in the work, second run: no lock. Both runs skip locked rows and compare the old path; the second one finds little left. A run stops when another key has become current, because its numbers would be wrong.
 - `updated_at` changes through the triggers, and this is harmless: only the job for stuck work reads it in tables with encrypted columns (`reply_previews`, `letter_chat_messages`), and an open row there has no text yet, so the task never changes it. The app shows `text_changed_at`, which stays.
-- Known limits: after a letter is deleted, an old file of it can stay one to two hours longer. A missing file of an old broken upload blocks the "yes" until T-219. The last search of a step reads a whole table in one statement; with very large tables this can reach the statement time limit.
+- Known limits: after a letter is deleted, an old file of it can stay one to two hours longer. A missing file of an old broken upload blocks the "yes" until T-219. The last search of a step reads a whole table in one statement; with very large tables this can reach the statement time limit. **Solved in D-376 (2026-12-30).**
 - Reason: Rules in the task prompt. While server and worker start one after the other, the older process could not read values with a new key. The database cannot see the key of a page file.
 - Alternatives (all not chosen): columns: a list by hand; new files: accept one file too many after a crash; second run: a lock for the whole run; exports: re-encrypt them too.
 - Details: SECURITY §5.3; DATA_MODEL §3.5, §3.13; ARCHITECTURE §4.1, §4.3, §7.4, §12.2; `test_reencryption.py`, `test_key_rotation.py`, `test_key_version_migration.py`; TASKS T-134, T-135, T-219, T-264, T-348, T-349; MEMORY D-121, D-122, D-212, D-334, D-336, D-371, D-373, K-98, K-129
+
+#### D-375 · 2026-12-30 · T-397: a checked person may register with the identity of another account
+- Decision (reviewer), way: no page and no endpoint. The person writes to us, the developer checks the case outside the app and runs `allow_shared_identity --email <email>`.
+- Decision (reviewer), permission: only for this email, one time, 14 days. A second call renews it. An email with an account is refused. No name or date of birth is typed, stored or printed, and no output or log line shows the email.
+- Decision (reviewer), registration: the permission counts only when the identity matches an account that is not purged. Without a match it stays open. A purged match keeps its rule (D-186). A used email stays refused. The person gets the normal trial.
+- Decision (reviewer), one use: the permission is used up in the transaction of the new account. A registration that fails leaves it open.
+- Decision (reviewer), answers: the same `409` and text as before. Nothing shows that permissions exist.
+- Decision (developer), second account: it stores the same normal `identity_hash` and a random `users.identity_distinguisher`. The formula of the hash and all stored hashes stay (D-123, D-124). The hash is unique only for rows without a distinguisher. The check looks at all accounts with the hash, so a third person is still blocked.
+- Decision (reviewer), own profile: another spelling keeps the distinguisher. A really different identity runs the normal check and clears it. It also goes when the hash of a purged account goes.
+- Chosen in the work, table: `shared_identity_permissions`, one row per email.
+- Chosen in the work, several matches: the account with the typed email decides between the two `409` codes. Without such an account, reactivation is offered only when all matches are deleted.
+- Chosen in the work, same moment: the command saves first and then looks for an account. So it waits for a registration that uses the permission. The registration uses the permission after the outside calls, because the row stays locked until the commit.
+- Chosen in the work, deletion: the daily job `delete_expired_data_exports` first deletes used and ended permissions. They are not part of `DELETE /me` or the data export: they belong to an email before an account exists, hold only this email, and are gone after days.
+- Chosen in the work, migration: the downgrade stops when two accounts share a hash. It never chooses an account.
+- Known limits: when the first person changes the name and later wants the old one back, the second person's account blocks it. When a permitted person registers again after the purge while the other account is open, a new permission is needed, and the app then gives a new trial.
+- Reason: Two real people can have the same name and date of birth, and without this way the second one can never use the app. The developer sees more of the case than the app can.
+- Alternatives (all not chosen): second account: the distinguisher inside the HMAC input, as first proposed (when the first person changes the name, no row has the normal hash any more, so the second person or a third one could get a new account and a new trial); permission: a page for admins, or a flag on the other account.
+- Details: API_DESIGN §4.2, §4.3; DATA_MODEL §3.1, §5, §7, §11; SECURITY §5.4, §16.4; ARCHITECTURE §7.8, §7.10, §12.2; `test_shared_identity_permissions.py`, `test_shared_identity_registrations.py`, `test_allow_shared_identity_command.py`; TASKS T-089, T-090, T-103, T-379, T-397; MEMORY D-123, D-124, D-186, D-189, D-198, D-371, D-373
+
+#### D-376 · 2026-12-30 · The change to a new key reads each table in windows
+- Decision (reviewer), windows: one statement never looks at a whole large table, so a very large table cannot block the "yes" for ever.
+- Chosen in the work, form: a window is the next 500 rows in the order of the id, old and new ones. A first short query finds the last id of the window. The search then reads only the rows up to this id. A window without an old value goes on behind its last id.
+- Chosen in the work, no gaps: the next window starts directly behind the end of the last one. A full batch of 25 rows goes on behind its last row, because more old rows can be in the same window. A row that is added inside a window before the search is found; one behind it belongs to the next window.
+- Known limit, not new: a row added behind the place of the search is not seen in this run. It has the current key already, because the command runs only after the second deploy (D-374).
+- Measured on the TestDB with 100,000 rows per table and only the last one old, longest statement before and after: change `letters` 396 and 13 ms; count `letters` 361 and 4 ms; change `letter_pages` 30 and 2 ms; count `letter_pages` 24 and 1 ms; change `reply_documents` 368 and 4 ms; count `reply_documents` 355 and 4 ms.
+- The price: 602 statements in place of 4 for each step of 100,000 rows, at most 1.2 seconds in place of 0.4. A cold cache was not measured.
+- Not built: a smaller window after a time limit. The longest statement took 13 ms, and one try may take 7 seconds (`SAVE_TRY_SECONDS`).
+- Decision (reviewer), errors: the warning now says only "temporary problem" and the type of the error, because the storage or the database is not always the part that is down. A count that goes over a time limit, of the app or of the database, never leads to a "yes".
+- Decision (reviewer), way back: a value or file with a higher key version than the current one counts as old and is changed.
+- Reason: The known limit of D-374: the last search of a step read a whole table in one statement.
+- Alternatives (all not chosen): windows: a fixed range of id values (random ids make its size unknown), `OFFSET` (reads all rows before it), an index on the first byte of each encrypted column (one more index for each column, for a job that runs very rarely).
+- Details: SECURITY §5.3; ARCHITECTURE §4.3; `test_reencryption.py`, `test_reencryption_windows.py`; TASKS T-348, T-349; MEMORY D-374
 
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
@@ -3425,3 +3457,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-30 | 2.67 | D-355: a logout acts at once and never leaves a page waiting (T-464); corrections in D-234, D-237 and D-351 |
 | 2026-12-30 | 2.68 | D-355: one decision about the page load at the end of a session, and the oldest browsers of the app code with their ESLint rule |
 | 2026-12-30 | 2.69 | D-356: requests to Supabase Auth have a time limit, and a cut-off refresh logs nobody out (T-467); correction in D-355; K-131 (no Logout button beside "Try again") |
+| 2026-12-30 | 2.70 | D-375: a checked person may register with the identity of another account (T-397); D-376: the change to a new key reads each table in windows (known limit of D-374 solved) |

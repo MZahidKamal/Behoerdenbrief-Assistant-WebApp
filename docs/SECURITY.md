@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.78
+**Document Version:** 0.79
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -138,12 +138,17 @@ Provider disk encryption (Supabase, Render) is an additional layer **(verify)**,
    - `DATA_EXPORT_RETENTION_DAYS` plus one day have passed since the time of step 2. Files of data exports are not re-encrypted, because they are deleted after this time.
    - The command ran after the time of step 2. When in doubt, run it once more; a second run changes nothing.
 
+The way back to the key before is the same process: every value and file with another version than the current one counts as old, also a higher one (MEMORY D-376).
+
 Rotate immediately if a key may have leaked; otherwise review yearly.
 
 ### 5.4 Identity hash
 
 - `HMAC-SHA256(IDENTITY_HASH_KEY, normalised first name | last name | date of birth)`.
 - Separate key from the encryption keys, and never equal to one of them. The key is permanent and never rotated: after a purge only the hash is left, so it cannot be computed again with a new key (MEMORY D-124). The only exception is a leaked key: then a new key is set at once, the hashes of all accounts that still have identity data are computed again from the encrypted values (planned command, never automatic), and purged people could get a second trial. Each environment has its own key; the production key is backed up in a password manager.
+- **False match:** a second real person with the same name and date of birth can register only with a permission of the developer (`allow_shared_identity`, ARCHITECTURE §7.8, MEMORY D-375). It is for one email, one time and 14 days. The account gets the same hash and a random `identity_distinguisher`, so the formula and all stored hashes stay as they are. Every other person with this hash stays blocked.
+- The developer checks the case outside the app and never tells the person anything about the other account, also not that it exists. A wrong permission gives one more free trial, but no access to the other account.
+- The `409` answer is the same with and without a permission. The command and the log show no email, name or date of birth.
 
 ### 5.5 Reactivation code hash
 
@@ -493,6 +498,7 @@ A **data protection impact assessment (DPIA, Art. 35)** is required before launc
 | Invoices | Legal retention period **(verify)** |
 | Data exports | Files: 7 days, or until a newer export is ready, a letter or the account is deleted (MEMORY D-373). The row (status and times, no content) stays 90 days without its files; T-347 builds this deletion (MEMORY D-371) |
 | Places of files that must be deleted (`pending_file_deletions`) | At least 1 hour, and until the storage has deleted the file (§7) |
+| Permissions for a false identity match (`shared_identity_permissions`, only the email) | Until the next daily job after the use or after the end (14 days). An account deletion does not touch them, because they belong to an email before an account exists (MEMORY D-375) |
 | After account deletion: subscriptions, date of the deletion and of the disabled login | As long as the account row; it proves the deletion and the plan of the invoices. The end date of the identity data stays empty until the period is decided (T-344) |
 | Logs and Sentry | 30 days |
 | Admin audit log | 2 years |
@@ -619,3 +625,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-29 | 0.76 | §5.3: a new key needs two deploys, the order of the file steps, and when the old key can be removed (T-348, T-349, MEMORY D-374) |
 | 2026-12-30 | 0.77 | §4.2: a logout acts at once and ends after 3 seconds, also with an old token and without a network; no late answer brings a session back; one more case of the known limit (T-464, MEMORY D-355) |
 | 2026-12-30 | 0.78 | §4.2: requests to Supabase Auth end after 10 seconds, what does not end a session, and no request without a token (T-467, MEMORY D-356) |
+| 2026-12-30 | 0.79 | §5.4, §16.4: the permission for a false identity match and how long it is kept (T-397, MEMORY D-375); §5.3: the way back to an older key (MEMORY D-376) |
