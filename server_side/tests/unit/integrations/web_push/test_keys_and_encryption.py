@@ -35,7 +35,6 @@ from tests.support.web_push_browser import (
     BrowserSubscription,
     read_base64url,
     write_base64url,
-    write_point,
 )
 
 pytestmark = [allure.feature("notifications"), allure.story("MEMORY D-377")]
@@ -138,7 +137,8 @@ def test_two_equal_messages_share_no_salt_and_no_sender_key() -> None:
 
 def _build_hybrid_point() -> str:
     # The same length and the same x and y, but another first byte.
-    point = write_point(ec.generate_private_key(ec.SECP256R1()).public_key())
+    # A fixed point, because its text becomes a part of the test name.
+    point = read_base64url(RFC_BROWSER_PUBLIC_VALUE)
     return write_base64url(bytes([6 + point[-1] % 2]) + point[1:])
 
 

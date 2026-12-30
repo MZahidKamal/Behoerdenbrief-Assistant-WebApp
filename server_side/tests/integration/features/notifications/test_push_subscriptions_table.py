@@ -9,7 +9,7 @@ The migration tests are normal `def` functions, not `async def`, because our
 
 import asyncio
 from datetime import timedelta
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import allure
 import pytest
@@ -109,7 +109,7 @@ async def test_an_update_sets_updated_at(test_database_session: AsyncSession) ->
             "a" * 201,
             "ck_push_subscriptions_device_description_length",
         ),
-        ("user_id", uuid4(), "fk_push_subscriptions_user_id_users"),
+        ("user_id", UUID(int=1), "fk_push_subscriptions_user_id_users"),
     ],
 )
 async def test_the_table_refuses_a_wrong_value(
