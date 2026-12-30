@@ -44,6 +44,7 @@ from app.features.downloads.router import router as downloads_router
 from app.features.knowledge.admin_router import router as knowledge_admin_router
 from app.features.letters.router import router as letters_router
 from app.features.mcp_access.admin_router import router as mcp_access_admin_router
+from app.features.notifications.router import router as notifications_router
 from app.features.replies.router import router as replies_router
 from app.features.users.router import router as users_router
 from app.integrations.authentication.supabase import SupabaseAuthenticationAdapter
@@ -224,6 +225,10 @@ def create_app() -> FastAPI:
     # How much AI work one letter may use before its chats close (MEMORY D-346).
     application.state.letter_usage_limit = LetterUsageLimit.from_settings(settings)
 
+    # Without the VAPID keys nobody can subscribe. The API never sends a push
+    # message, so it needs only this answer and not the keys (MEMORY D-377).
+    application.state.is_web_push_available = settings.vapid_public_key is not None
+
     # Count every request per IP address (SECURITY §11). The first middleware
     # added is the innermost one. So CORS answers a preflight before it and
     # a preflight is not counted; its `429` answer gets the CORS headers; and
@@ -274,6 +279,7 @@ def create_app() -> FastAPI:
 
     # The feature routes live under `/api/v1` (API_DESIGN §1.1).
     application.include_router(users_router, prefix="/api/v1")
+    application.include_router(notifications_router, prefix="/api/v1")
     application.include_router(authorities_router, prefix="/api/v1")
     application.include_router(authorities_admin_router, prefix="/api/v1/admin")
     application.include_router(knowledge_admin_router, prefix="/api/v1/admin")

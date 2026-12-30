@@ -628,6 +628,130 @@
         }
       }
     },
+    "/api/v1/me/push-subscriptions": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "List Push Subscriptions",
+        "description": "List the browsers that get push messages (API_DESIGN §4.3).\n\nAccess: User, also with a read-only account. The answer never shows the\naddress or the keys of a browser.\n\nArgs:\n    current_user: The account and its checked token.\n    database_session: The session of this request.\n\nReturns:\n    At most 10 subscriptions, the newest first.",
+        "operationId": "list_push_subscriptions",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushSubscriptionListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Save Push Subscription",
+        "description": "Save the browser of the user for push messages (API_DESIGN §4.3).\n\nAccess: User, also with a read-only account. The same browser again gives\n`200` and saves its new values. An 11th browser replaces the one that was\nsaved or used longest ago. Without the keys for push on the server the\nanswer is `503`.\n\nArgs:\n    push_subscription_request: The checked body.\n    current_user: The account and its checked token.\n    database_session: The session of this request; it commits at the end.\n    response: Gets the status `200` when the browser was saved before.\n\nReturns:\n    The subscription without its address and keys.\n\nRaises:\n    RequestValidationError: The address cannot be used (`422`).",
+        "operationId": "save_push_subscription",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushSubscriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushSubscriptionResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The subscription existed and has the new values",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushSubscriptionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/push-subscriptions/{push_subscription_id}": {
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Delete Push Subscription",
+        "description": "Turn push messages off for one browser (API_DESIGN §4.3).\n\nAccess: User, also with a read-only account. The id of another user's\nbrowser gives `404`.\n\nArgs:\n    push_subscription_id: The subscription.\n    current_user: The account and its checked token.\n    database_session: The session of this request; it commits at the end.",
+        "operationId": "delete_push_subscription",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "push_subscription_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Push Subscription Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/authorities": {
       "get": {
         "tags": [
@@ -6335,6 +6459,93 @@
         ],
         "title": "PlanResponse",
         "description": "One plan that a user can subscribe to.\n\nAttributes:\n    id: The plan.\n    display_name: The name of the plan.\n    price_amount_cents: The current price per month in cents.\n    currency: The currency of the price.\n    transaction_limit: The letters per month.\n    limit_scope: Whether the limit counts in total or per authority.\n    chat_message_limit_per_letter: The messages a user can write per letter."
+      },
+      "PushSubscriptionListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PushSubscriptionResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "PushSubscriptionListResponse",
+        "description": "The browsers of the user that get push messages, the newest first.\n\nAttributes:\n    items: At most 10 subscriptions."
+      },
+      "PushSubscriptionRequest": {
+        "properties": {
+          "endpoint_url": {
+            "type": "string",
+            "title": "Endpoint Url"
+          },
+          "public_key": {
+            "type": "string",
+            "title": "Public Key"
+          },
+          "authentication_secret": {
+            "type": "string",
+            "title": "Authentication Secret"
+          },
+          "device_description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Description"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "endpoint_url",
+          "public_key",
+          "authentication_secret"
+        ],
+        "title": "PushSubscriptionRequest",
+        "description": "The body of `POST /api/v1/me/push-subscriptions`.\n\nAn unknown field is refused. The browser gives the first three values.\n\nAttributes:\n    endpoint_url: The address at the push service of the browser.\n    public_key: The key `p256dh` of the browser: base64url without `=`.\n    authentication_secret: The key `auth` of the browser, in the same form.\n    device_description: The browser and the device, at most 200 characters."
+      },
+      "PushSubscriptionResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "device_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Description"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "device_description",
+          "created_at"
+        ],
+        "title": "PushSubscriptionResponse",
+        "description": "One browser of the user. It never shows the address or a key.\n\nAttributes:\n    id: The subscription id.\n    device_description: The browser and the device, or `null`.\n    created_at: When the user turned push on in this browser."
       },
       "RegistrationRequest": {
         "properties": {

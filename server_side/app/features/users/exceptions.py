@@ -23,6 +23,15 @@ class PossibleExistingAccountError(AppException):
     title = "Possible existing account"
 
 
+class AccountTakenError(Exception):
+    """Another request has just saved this login, this email or this identity.
+
+    Only the repository raises it, when the database refuses the row after the
+    duplicate check found nothing. The service turns it into
+    `PossibleExistingAccountError` (MEMORY D-378).
+    """
+
+
 class ReactivationAvailableError(AppException):
     """The identity matches a deleted account, which can be reactivated.
 

@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.57
+**Document Version:** 1.58
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -109,7 +109,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | PDF page rendering | pypdfium2 | Renders pages of uploaded PDF letters to images before letter reading (RAG §7.7) |
 | Vertex AI client | `google-genai` 3.12.0, with our own httpx client | Gemini and embeddings through one Google Cloud account. Only three modules import it (§8). It adds about 40 MB to the image. The package for Claude comes with T-151 |
 | Payments | Stripe (Python SDK) | Card, PayPal, SEPA; subscriptions and invoices; no card data stored by us |
-| Web Push | Web Push protocol with VAPID keys, sent with pywebpush | Standard browser push from our own backend; no third-party push account |
+| Web Push | Web Push protocol with VAPID keys: http-ece encrypts, PyJWT signs, httpx sends | Standard browser push from our own backend; no third-party push account; one new package in place of the ten of pywebpush (MEMORY D-377) |
 | Email | Mailjet | Reminder emails, reply PDFs ("Email me"), trial-end emails; also the custom SMTP server for Supabase Auth emails |
 | Error monitoring | Sentry SDK | Errors from API and Celery, personal data scrubbed |
 | Lint / format | Ruff (incl. pydocstyle rules, Google convention), `pre-commit` framework | One fast tool for linting, formatting and docstring checks; hooks before every commit (RULES §11.3) |
@@ -230,7 +230,7 @@ server_side/
 │   │   │   ├── fake.py               # In-memory fake for tests
 │   │   │   └── supabase.py           # Supabase Storage adapter (T-130)
 │   │   ├── email.py                  # Mailjet: plain emails and emails with PDF attachment
-│   │   ├── web_push.py               # Web Push sending (VAPID)
+│   │   ├── web_push/                 # Web Push: address check, encryption, VAPID, real and fake sender
 │   │   ├── payment.py                # Stripe: checkout, portal, prices, invoices, webhook verification
 │   │   ├── crawler/                  # Fetch pages and linked PDFs (T-175, T-176)
 │   │   │   ├── base.py               # Interface, results, error codes and reasons
@@ -663,7 +663,7 @@ Account: user confirms account deletion
     account status = deleted (soft delete), address deleted, profile row kept
     (name and date of birth remain for the duplicate check and reactivation)
     all letters deleted as above, all data exports ended
-    push subscriptions deleted, Stripe subscription cancelled (planned, T-338)
+    push subscriptions deleted; Stripe subscription cancelled (planned, T-338)
 → transaction and invoice records stay (PRD H-05)
 → after the commit: end all sessions, disable the Supabase Auth user and save
   users.login_disabled_at, send delete_pending_files, delete the files of the exports
@@ -702,6 +702,13 @@ User enables push in settings → browser asks permission
 → subscription sent to backend (notifications feature) and stored per device
 → backend sends push via VAPID → service worker shows notification
 ```
+
+- **Push is optional.** Without the three VAPID settings (§11.1) the API and the worker start as normal: `POST /me/push-subscriptions` answers `503`, and `create_web_push_sender` gives `None`.
+- **One message** (`integrations/web_push/`): a JSON text with `title`, `body` and `url`, filled with spaces to 2,048 bytes, encrypted for one browser (`aes128gcm`, RFC 8291). Every request has 2,151 bytes, so its length says nothing. All services take that size.
+- **Token:** signed with ES256 (RFC 8292), only for the origin of this one push service, valid for 1 hour.
+- **Result:** accepted; subscription is gone (`404`, `410`); temporary problem (`429`, `5xx`, timeout, network), with `Retry-After` of at most one day; refused (every other answer). Only "gone" deletes a subscription.
+- **One browser, one user:** on a shared device the subscription moves to the next user (API_DESIGN §4.3). Lock order: the user, the address (advisory lock), the rows by their id (MEMORY D-228, D-377).
+- The address comes from a user; its rules are in SECURITY §12.
 
 ### 7.6 Subscription, limits and payment (Stripe)
 
@@ -1238,9 +1245,9 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `CRAWLER_TIMEOUT_SECONDS` | Time for one request of the crawler with name lookup and redirects, without the pauses (20; optional, above 0). The limit for a whole crawl is a constant, 10 minutes (MEMORY D-221) |
 | `STRIPE_SECRET_KEY` | Stripe API key |
 | `STRIPE_WEBHOOK_SECRET` | Webhook signature verification |
-| `VAPID_PUBLIC_KEY` | Web Push public key |
-| `VAPID_PRIVATE_KEY` | Web Push private key |
-| `VAPID_SUBJECT` | Contact (mailto) for Web Push |
+| `VAPID_PUBLIC_KEY` | Web Push public key. All three `VAPID_…` settings are set or none; without them push is off. A half set, a broken key or a pair that does not fit stops the start |
+| `VAPID_PRIVATE_KEY` | Web Push private key; both keys come from `create_vapid_keys` (§12.2) |
+| `VAPID_SUBJECT` | Contact for the push services: `mailto:…` or `https://…` |
 | `MAILJET_API_KEY` | Mailjet API key |
 | `MAILJET_API_SECRET` | Mailjet API secret |
 | `EMAIL_SENDER_ADDRESS` | Sender address for emails |
@@ -1306,6 +1313,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | RAG evaluation | `python -m app.command_line run_rag_evaluation --dataset <path>` (RAG §9) |
 | Admin role | `python -m app.command_line promote_user_to_admin --email <email>` |
 | False identity match | `python -m app.command_line allow_shared_identity --email <email>` (§7.8, SECURITY §5.4). First check the case by hand. A second call renews the permission. Exit code 1 when the email is not valid or has an account; then nothing was changed. No output shows the email |
+| Keys for Web Push | `python -m app.command_line create_vapid_keys` prints a new pair once and saves nothing. The output holds a secret: run it only in your own terminal, never in CI or into a log. A new pair ends all subscriptions of the old one (§7.5) |
 | OpenAPI export | `python -m app.command_line export_openapi_schema` (writes `client_side/lib/api/openapi.json` for type generation, RULES §5) |
 
 **`server_side/clamav/Dockerfile`** (the malware scanner; MEMORY D-214)
@@ -1356,7 +1364,9 @@ Database, Auth, Storage and Mailpit come from the local Supabase, started with `
 3. Create the TestDB once (command in the README, T-033)
 4. server_side/.env.example → server_side/.env      (fill in the local values)
 5. client_side/.env.example → client_side/.env.local (fill in the local values)
-6. Generate VAPID keys once and put them in both .env files
+6. Only for push messages, once: uv run --directory server_side python -m app.command_line create_vapid_keys
+   → VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and your own VAPID_SUBJECT (mailto:…) into server_side/.env,
+     NEXT_PUBLIC_VAPID_PUBLIC_KEY (the same public key) into client_side/.env.local
 7. From the root:  docker compose up --build
 8. Run migrations: docker compose exec server alembic upgrade head
 9. Seed data:     docker compose exec server python -m app.command_line seed_initial_data
@@ -1686,3 +1696,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-29 | 1.55 | §7.2: how a preview starts; §7.11: the work on a preview, its time limit of 576 seconds, and the usage limit for a new try of a failed preview (T-249, T-250, T-252, MEMORY D-349) |
 | 2026-12-29 | 1.56 | §4.1: package `key_rotation/` and `core/key_rotation.py`; §4.3: the task `reencrypt_with_current_key`, its parts and times; §7.4: files with a waiting time; §12.2: the command (T-348, T-349, MEMORY D-374) |
 | 2026-12-30 | 1.57 | §7.8, §7.10, §12.2: help path for a false identity match with the command `allow_shared_identity` (T-397, MEMORY D-375); §4.3: the change to a new encryption key reads each table in windows (MEMORY D-376) |
+| 2026-12-30 | 1.58 | Web Push with http-ece in place of pywebpush (tech stack, §7.4, §7.5, §11.1); §12.2, §12.4: command `create_vapid_keys` (T-319, T-320, MEMORY D-377) |

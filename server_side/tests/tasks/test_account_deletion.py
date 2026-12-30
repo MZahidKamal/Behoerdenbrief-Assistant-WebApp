@@ -25,7 +25,7 @@ from app.core.security import MfaLevel, VerifiedAccessToken
 from app.features.file_deletion import tasks as file_deletion_tasks
 from app.features.letters import service as letters_service
 from app.features.letters.models import Letter
-from app.features.users import account_deletion_service
+from app.features.users import account_deletion_service, data_export_service
 from app.features.users import repository as users_repository
 from app.features.users import tasks as users_tasks
 from app.features.users.constants import AccountStatus
@@ -45,6 +45,10 @@ from tests.support.data_exports import (
     save_empty_account,
     save_foreign_account,
     save_letter_with_pages,
+)
+from tests.support.push_subscription_rows import (
+    build_browser_target,
+    build_push_subscription,
 )
 from tests.support.recorded_task_sender import RecordedTaskSender
 from tests.support.worker_runtime import use_own_session
@@ -67,6 +71,9 @@ DELETED_TABLES: Final = {
     "reply_documents",
     "reminders",
 }
+
+# These rows go away only with the account.
+TABLES_DELETED_WITH_THE_ACCOUNT: Final = {"push_subscriptions"}
 
 # Every table here needs a reason. Only the owner of the project may add one.
 KEPT_TABLES: Final = {
@@ -234,10 +241,80 @@ def _collect_values_of_letters(rows: Rows, kept_rows: Rows) -> set[str]:
 @story(TABLES_STORY)
 def test_every_table_is_deleted_or_kept_for_a_reason() -> None:
     """A new table fails here until somebody has decided about it."""
-    groups = (DELETED_TABLES, set(KEPT_TABLES), set(TABLES_WITHOUT_A_USER))
+    groups = (
+        DELETED_TABLES,
+        TABLES_DELETED_WITH_THE_ACCOUNT,
+        set(KEPT_TABLES),
+        set(TABLES_WITHOUT_A_USER),
+    )
 
     assert set(Base.metadata.tables) == set().union(*groups)
     assert sum(len(group) for group in groups) == len(Base.metadata.tables)
+
+
+def _save_push_devices(world: DataExportWorld, user_id: UUID, *names: str) -> None:
+    async def save(session: AsyncSession) -> None:
+        session.add_all(
+            build_push_subscription(user_id, build_browser_target(name))
+            for name in names
+        )
+        await session.flush()
+
+    world.use_database(save)
+
+
+@story("MEMORY D-377")
+@pytest.mark.parametrize(
+    "is_account_deleted", [True, False], ids=["account", "every_letter"]
+)
+def test_the_browsers_go_only_with_the_account(
+    is_account_deleted: bool,
+    world: DataExportWorld,
+    login_service: FakeAuthenticationAdapter,
+) -> None:
+    """Push stays on after a deleted letter, and another user keeps the browser."""
+    foreign_user_id = save_foreign_account(world)
+    _save_push_devices(world, foreign_user_id, "foreign")
+    foreign_rows = _read_all_rows(world)["push_subscriptions"]
+    user_id = save_complete_account(world)
+    _save_push_devices(world, user_id, "phone", "laptop")
+    old_rows = _read_all_rows(world)["push_subscriptions"]
+
+    if is_account_deleted:
+        world.use_database(
+            lambda session: _delete_account(world, session, user_id, login_service)
+        )
+    else:
+        _delete_every_letter(world, user_id)
+
+    expected_rows = foreign_rows if is_account_deleted else old_rows
+    is_as_expected = _read_all_rows(world)["push_subscriptions"] == expected_rows
+    assert len(old_rows) == 3
+    assert is_as_expected
+
+
+@story("MEMORY D-377")
+def test_a_failed_deletion_of_the_account_keeps_the_browsers(
+    world: DataExportWorld,
+    login_service: FakeAuthenticationAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The browsers go in the same transaction as the account, or not at all."""
+    user_id = save_complete_account(world)
+    _save_push_devices(world, user_id, "phone")
+    old_rows = _read_all_rows(world)
+
+    async def fail(*_arguments: object, **_values: object) -> None:
+        raise RuntimeError("an invented error")
+
+    monkeypatch.setattr(data_export_service, "end_all_exports_of_user", fail)
+    with pytest.raises(RuntimeError, match="an invented error"):
+        world.use_database(
+            lambda session: _delete_account(world, session, user_id, login_service)
+        )
+
+    is_unchanged = _read_all_rows(world) == old_rows
+    assert is_unchanged
 
 
 @story(DELETION_STORY)

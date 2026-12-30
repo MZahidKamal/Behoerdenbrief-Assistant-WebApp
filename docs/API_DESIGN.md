@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.67
+**Document Version:** 0.68
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -167,7 +167,7 @@ Validated by the request schemas; a violation returns `422 validation_failed` wi
 | Header: `reference_numbers[]` | at most 10 items; `label` 1–50 characters, `value` 1–50 characters, `kind` one of `aktenzeichen`, `kundennummer`, `bg_nummer`, `versichertennummer`, `other` |
 | Header: `deadlines[]` | read-only: never sent by the client; copied unchanged from the version before (PRD E-07, E-11); `quote` 1–300 characters |
 | `message_text` (chat) | 1–1,000 characters (`REPLY_CHAT_MESSAGE_MAX_CHARACTERS`) |
-| `device_description` | 0–200 characters |
+| `device_description` | 0–200 characters; no control characters |
 | `email` | Checked with `email-validator` (`validate_email`, `check_deliverability=False`, `allow_smtputf8=False`), at most 254 characters, stored in lowercase by the service (MEMORY D-189) |
 | `password` | At least 12 characters (field error `password_too_short`; SECURITY §4.1); at most 72 bytes in UTF-8 (`too_long`; MEMORY D-189) |
 | Authority `display_name` (admin) | 1–100 characters; saved trimmed (MEMORY D-175); the same signs as in `partner_name` (MEMORY D-229) |
@@ -309,7 +309,7 @@ These can occur on many endpoints and are not repeated in the endpoint tables.
 | 422 | `validation_failed` | Field validation failed (`errors` lists the fields). In a form also an unknown field, a text instead of a file and a field sent more than once (`invalid_format`) |
 | 429 | `rate_limited` | Rate limit exceeded (§1.9) |
 | 500 | `internal_error` | Unexpected error |
-| 503 | `service_unavailable` | A required external service (database, storage, Stripe, Supabase Auth) is unreachable; also Redis, for a limit that fails closed (§1.9) |
+| 503 | `service_unavailable` | A required external service (database, storage, Stripe, Supabase Auth) is unreachable; also Redis, for a limit that fails closed (§1.9); also a function that is off on this server, such as push without its keys (§4.3) |
 
 All `401` answers (`authentication_required`, `invalid_token`, `session_expired`) send the header `WWW-Authenticate: Bearer` (RFC 6750), without extra parameters (MEMORY D-177, D-184).
 
@@ -556,7 +556,7 @@ Response `200`: same body as `GET /me`.
 
 Access: User, also read-only and with an incomplete profile, **recent login** (§2.4): only a `password` entry counts, not the `otp` entry of a reset link. Rate limit **authentication** (SECURITY §11). Request body exactly `{ "confirmation": "delete_my_account" }`; an unknown field is refused.
 
-Deletes the address, all letters and their files, ends all data exports, sets the account to `deleted`, ends all sessions and disables the login (ARCHITECTURE §7.4, PRD H-05). The Stripe subscription follows with T-338. Response `204`, also when the storage or Supabase Auth is down: background jobs do the rest (MEMORY D-373).
+Deletes the address, all letters and their files and all push subscriptions, ends all data exports, sets the account to `deleted`, ends all sessions and disables the login (ARCHITECTURE §7.4, PRD H-05). The Stripe subscription follows with T-338. Response `204`, also when the storage or Supabase Auth is down: background jobs do the rest (MEMORY D-373).
 
 | Status | `code` | When |
 |---|---|---|
@@ -615,7 +615,19 @@ Access: User. The browser creates the subscription with `NEXT_PUBLIC_VAPID_PUBLI
 }
 ```
 
-Response `201`: `{ "id": "…", "device_description": "Chrome on Android", "created_at": "…" }`. Posting an `endpoint_url` that already exists for this user updates it (`200`). `GET` returns `{ "items": [ … ] }` without keys. `DELETE …/{push_subscription_id}` returns `204`.
+Response `201`: `{ "id": "…", "device_description": "Chrome on Android", "created_at": "…" }`. Posting an `endpoint_url` that already exists for this user updates it (`200`, the same `id`). `GET` returns `{ "items": [ … ] }`, the newest first, never with the address or a key. `DELETE …/{push_subscription_id}` returns `204`.
+
+- **Address:** only `https`, without a port or a user name, and only the known push services (SECURITY §12). It must have exactly the spelling that a browser gives.
+- **Keys:** base64url without `=`: 65 bytes and a real point on P-256 for `public_key`, 16 bytes for `authentication_secret`.
+- **Description:** optional, trimmed, no control characters or invisible signs; an empty text is saved as `null`.
+- **Shared device:** the same browser gives the same address to the next user. With the same two keys it moves to this user with a new `id` (`201`), and the user before gets nothing on this device any more.
+- **Limit:** 10 browsers for each user. One more replaces the one that was saved or used longest ago.
+
+| Status | `code` | When |
+|---|---|---|
+| 404 | `not_found` | `DELETE`: the user has no such subscription, also when it belongs to another user |
+| 422 | `validation_failed` | Field errors: `invalid_format` (address, key, description, an unknown field), `too_long` (description), `required`. An address of another account with other keys gives exactly the answer of a wrong address |
+| 503 | `service_unavailable` | `POST`: this server has no VAPID keys, so push is off. `GET` and `DELETE` still work |
 
 #### Data export — `/api/v1/me/data-exports`
 
@@ -1658,3 +1670,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-29 | 0.65 | §4.3: access, rate limit, all answers and the exact body of `DELETE /me`; §4.5: `DELETE /letters/{letter_id}` ends the data exports, one `404`, how long an old page token works (T-234, T-337, MEMORY D-373) |
 | 2026-12-29 | 0.66 | §4.6: `POST …/reply/preview` with its rate limit, the order of its checks, a letter without a text and `403 letter_usage_limit_reached` for a new try; §3.4: retry of a preview (T-249, T-250, T-252, MEMORY D-349) |
 | 2026-12-30 | 0.67 | §4.2: a permission for a false identity match, and which `409` code comes with several matches; §4.3: a new spelling when two people share an identity (T-397, MEMORY D-375) |
+| 2026-12-30 | 0.68 | §4.3: rules and errors of the push subscriptions, and `DELETE /me` deletes them; §1.12: no control characters in `device_description`; §3.3: `503` also for a function that is off (T-320, MEMORY D-377) |

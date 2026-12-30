@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.46
+**Document Version:** 2.48
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -3417,19 +3417,21 @@ Total: 467 tasks.
   - Read: API_DESIGN §4.3
   - Learn: Settings with side effects
 
-- [ ] **T-319** · Web push adapter
+- [x] **T-319** · Web push adapter
   - Part: backend
-  - Done when: VAPID keys created; `integrations/web_push.py` with pywebpush and fake; tests
+  - Done when: A command creates the VAPID keys; package `integrations/web_push/` with the real adapter (http-ece, PyJWT, httpx) and a fake; only addresses of known push services; tests
   - Depends on: T-014
   - Read: ARCHITECTURE §7.5
   - Learn: The Web Push protocol
+  - Note: Done on 2026-12-30 together with T-320, with http-ece in place of pywebpush (MEMORY D-377). The developer creates the keys of the local setup once with `create_vapid_keys` (ARCHITECTURE §12.4)
 
-- [ ] **T-320** · Push subscription endpoints
+- [x] **T-320** · Push subscription endpoints
   - Part: backend
   - Done when: `GET`, `POST` (update when the endpoint exists) and `DELETE /me/push-subscriptions`; API tests
   - Depends on: T-319, T-076
   - Read: API_DESIGN §4.3
   - Learn: Storing device subscriptions
+  - Note: Done on 2026-12-30. The address moves with the browser to the next user of a shared device, a user has at most 10 browsers, and `DELETE /me` and the data export know the new table (MEMORY D-377)
 
 - [ ] **T-321** · Task `send_due_reminders`
   - Part: backend
@@ -3440,6 +3442,8 @@ Total: 467 tasks.
   - Note: Take the scheduled rows with `remind_on` up to today in Berlin, not only equal to today, because the worker can be down for a day. When the deadline is already over, cancel. When several days of one letter are due, send only once and cancel the others. Check the deadline and the two switches again at the moment of sending. Set `reminder_status` and `sent_at` in one `UPDATE`; a sent or canceled row cannot change any more. A row can disappear at any time, and the job follows the lock order user, letters, reminders, or locks only the reminder (MEMORY D-228)
   - Note: Decided by the reviewer: the status is set to `sent` after the provider has accepted the message, because a missed deadline is worse than a second message. To keep second messages rare: each reminder has its own short transaction; the row is claimed, so two workers never send it together; no lock is held while the provider is called; an idempotency key made from the reminder id is passed on where the provider supports one. Email and push are separate: when one of them was accepted, a retry never sends that one again. This task decides how this is stored; a new column is allowed (MEMORY D-228)
   - Note: The settings page `/notifications` (S-14) exists since T-322, so users already choose their days and the email switch. No reminder is sent before this task, also not by email (MEMORY D-354)
+  - Note: How to use the adapter: `create_web_push_sender(settings, clock)` gives the sender, or `None` when the server has no VAPID keys; then skip push and send only the email. Call `send_message` for each row of `push_subscriptions` of the user, with a generic text, a time to live and an urgency. Delete the row only after `SUBSCRIPTION_GONE`. After `TEMPORARY_PROBLEM` try again later, and wait for `retry_after` when it is there. After `REFUSED` keep the row and do not repeat. After `ACCEPTED` set `last_successful_push_at`; this also counts as a use for the limit of 10 browsers. Never hold a lock or a transaction during the call, and never log the address. With a new VAPID key pair the services answer `REFUSED` for every old row, not "gone" (MEMORY D-377)
+  - Note: The sender never raises an error for a broken address or key of one subscription; it gives `REFUSED`. The job must still handle each reminder on its own, so an unexpected error in one reminder never stops the others. A test proves this with a sender that raises. This task also adds a step to the job `docker` of the CI that imports the real sender in the built image: today nothing imports `http_ece` at the start, so a missing package would not be seen (MEMORY D-377)
 
 - [x] **T-322** · Frontend: reminder settings
   - Part: frontend
@@ -3458,6 +3462,7 @@ Total: 467 tasks.
   - Read: PRD N-02, P-03; ARCHITECTURE §6; SCREENS S-14
   - Learn: Browser permissions at the right time
   - Note: Build the push switch and the device list on `/notifications` here. T-322 left them out, because nothing could send a push message yet. The switch must work with the one "Save" button of the form; decide in the plan when the browser asks for the permission (MEMORY D-354)
+  - Note: Rules for the browser side. (1) A logout or a change of the user on a device must remove or move the subscription, or the next person at this device sees the messages of the person before: at the logout delete it with `DELETE /me/push-subscriptions/{id}` and call `unsubscribe()` in the browser; after a login on a device that still has one, send it again with `POST`, and the server moves it. The session can also end without a logout, so check it at every start of the app. (2) `NEXT_PUBLIC_VAPID_PUBLIC_KEY` must be the same as `VAPID_PUBLIC_KEY` of the server. A browser with a subscription for another key must unsubscribe and subscribe again. (3) `503 service_unavailable` on `POST` means that push is off on this server; hide the switch or say so. (4) The service worker reads `title`, `body` and `url` from a JSON text with spaces at its end, and it opens only a `url` of the own app (MEMORY D-377)
 
 - [ ] **T-324** **[Check K-18]** · Push on iPhone and iPad
   - Part: frontend
@@ -3604,7 +3609,7 @@ Total: 467 tasks.
   - Note: The reminders go with their letters by the cascade, also sent and canceled ones; no own step is needed. Change the row of the user first and the letters after it (lock order, MEMORY D-228)
   - Note: Call `end_all_exports_of_user` (`users/data_export_service.py`) in the same transaction, after the letters are deleted: it ends every export, also a running one, and deletes the files after the commit. The rows of the files must stay until the daily job has run, so do not delete the row of the user or its exports here (MEMORY D-371)
   - Note: This task must handle one rare case: the row of the account is deleted while the worker stores a file of an export, and the worker is killed before its clean-up. Then the rows go by the cascade, and nobody finds this file (MEMORY D-371)
-  - Note: **This task must be finished before payments go live.** T-337 already deletes the letters, their files, the reminders and the address, and ends the exports (MEMORY D-373). Still open here: cancel the Stripe subscription (T-308), or a deleted account would go on paying; delete the push subscriptions (T-320); delete the cases (T-410). Do the database part inside the transaction of `delete_account`, and call Stripe after the commit with a job that repeats it, like the login. The task `delete_account_files` is not needed: `delete_pending_files` does its work
+  - Note: **This task must be finished before payments go live.** T-337 already deletes the letters, their files, the reminders and the address, and ends the exports (MEMORY D-373). Still open here: cancel the Stripe subscription (T-308), or a deleted account would go on paying; delete the cases (T-410). The push subscriptions are done: T-320 deletes them in the same transaction (MEMORY D-377). Do the database part inside the transaction of `delete_account`, and call Stripe after the commit with a job that repeats it, like the login. The task `delete_account_files` is not needed: `delete_pending_files` does its work
   - Note: The Note about a second look at the end is answered: the upload locks the account and ends with `403 account_deleted`. Everything new that saves rows of a user calls `keep_account_open` first in its transaction. The row of the user is never deleted by T-337, so the rare case of the Note above cannot happen there (MEMORY D-373)
 
 - [x] **T-339** · Data export: table and endpoints
@@ -4243,3 +4248,5 @@ Total: 467 tasks.
 | 2026-12-30 | 2.44 | T-464 done (MEMORY D-355); new task T-467 (requests to Supabase Auth have a time limit, high risk, before the launch) in M05, linked in the launch checklist T-382; 467 tasks |
 | 2026-12-30 | 2.45 | T-467 done (MEMORY D-356); Note of T-382 corrected |
 | 2026-12-30 | 2.46 | T-397 done (MEMORY D-375); Notes in T-089, T-090 and T-103 (never offer the account of another person) and T-379 (contact address for a blocked person); the change to a new encryption key reads in windows (MEMORY D-376) |
+| 2026-12-30 | 2.47 | T-319 and T-320 done, with http-ece in place of pywebpush (MEMORY D-377); new Notes in T-321 (how to use the adapter) and T-323 (logout, the public key); T-338: the push subscriptions are done |
+| 2026-12-30 | 2.48 | New Note in T-321: each reminder on its own, and a CI step that imports the real push sender in the built image |

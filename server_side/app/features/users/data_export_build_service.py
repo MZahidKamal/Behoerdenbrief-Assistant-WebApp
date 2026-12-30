@@ -39,6 +39,7 @@ from app.core.file_storage import (
 from app.features.billing.export_service import read_billing_for_export
 from app.features.letters import export_service as letters_export_service
 from app.features.letters.export_service import LetterForExport
+from app.features.notifications.export_service import read_push_devices_for_export
 from app.features.replies.export_service import read_reply_for_export
 from app.features.transactions.export_service import read_transactions_for_export
 from app.features.users import data_export_repository as repository
@@ -326,10 +327,12 @@ class _ExportRun:
             )
             transactions = await read_transactions_for_export(session, self.user_id)
             billing = await read_billing_for_export(session, self.user_id)
+            push_devices = await read_push_devices_for_export(session, self.user_id)
         if account is None:
             raise BackgroundWorkStoppedError(WorkStopReason.ROW_DELETED)
         await archive.add_file(
-            "account.json", build_json_file(_build_account_values(account))
+            "account.json",
+            build_json_file(_build_account_values(account, push_devices)),
         )
         await archive.add_file(
             "transactions.json", build_json_file({"transactions": transactions})
@@ -337,7 +340,9 @@ class _ExportRun:
         await archive.add_file("billing.json", build_json_file(billing))
 
 
-def _build_account_values(account: DecryptedUser) -> dict[str, object]:
+def _build_account_values(
+    account: DecryptedUser, push_devices: Sequence[dict[str, object]]
+) -> dict[str, object]:
     # Named one by one: the identity hash, the ids of Stripe and of an earlier
     # account, and the role are internal.
     return {
@@ -357,6 +362,7 @@ def _build_account_values(account: DecryptedUser) -> dict[str, object]:
             "reminder_days_before_deadline": list(
                 account.reminder_days_before_deadline
             ),
+            "push_devices": push_devices,
         },
         "account_status": account.account_status,
         "disclaimer_accepted_at": account.disclaimer_accepted_at,

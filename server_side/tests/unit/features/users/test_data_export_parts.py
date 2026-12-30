@@ -35,6 +35,8 @@ TABLES_IN_THE_EXPORT: Final = {
     "transactions",
     "subscriptions",
     "invoices",
+    # The devices and the dates, never the address or a key.
+    "push_subscriptions",
 }
 
 # Every table here needs a reason. Only the owner of the project may add one.
