@@ -26,6 +26,7 @@ import { useFormCloseStatus } from "@/lib/useFormCloseStatus";
 /** What the user changed since the last save; a missing field is unchanged. */
 type ReminderSettingsDraft = {
   isEmailEnabled?: boolean;
+  isPushEnabled?: boolean;
   checkedDays: Partial<Record<CommonReminderDay, boolean>>;
   otherDaysText?: string;
 };
@@ -39,11 +40,12 @@ const emptyDraft: ReminderSettingsDraft = { checkedDays: {} };
  * Give the state of the form.
  *
  * @param storedSettings - The settings of the account in the cache.
- * @returns The shown values `isEmailEnabled`, `isDayChecked` and
- *   `otherDaysText`; `daysError` and `isErrorSummaryShown` with its
- *   `errorSummaryRef`; `saveResult`, `saveError` and `isSaving`; and the
- *   functions `changeEmail`, `changeDay`, `changeOtherDays`,
- *   `checkOtherDays` (after the field lost the focus) and `save`.
+ * @returns The shown values `isEmailEnabled`, `isPushEnabled`,
+ *   `isDayChecked` and `otherDaysText`; `daysError` and
+ *   `isErrorSummaryShown` with its `errorSummaryRef`; `saveResult`,
+ *   `saveError` and `isSaving`; and the functions `changeEmail`,
+ *   `changePush`, `changeDay`, `changeOtherDays`, `checkOtherDays` (after the
+ *   field lost the focus) and `save`.
  */
 export function useReminderSettingsForm(
   storedSettings: OwnAccount["notification_settings"],
@@ -61,6 +63,8 @@ export function useReminderSettingsForm(
   const storedDays = storedSettings.reminder_days_before_deadline;
   const isEmailEnabled =
     draft.isEmailEnabled ?? storedSettings.reminder_email_enabled;
+  const isPushEnabled =
+    draft.isPushEnabled ?? storedSettings.reminder_push_enabled;
   const otherDaysText = draft.otherDaysText ?? formatOtherDays(storedDays);
 
   /** Tell if the checkbox of a day is set. */
@@ -97,6 +101,9 @@ export function useReminderSettingsForm(
     const changes: NotificationSettingsChangeRequest = {};
     if (isEmailEnabled !== storedSettings.reminder_email_enabled) {
       changes.reminder_email_enabled = isEmailEnabled;
+    }
+    if (isPushEnabled !== storedSettings.reminder_push_enabled) {
+      changes.reminder_push_enabled = isPushEnabled;
     }
     if (!hasSameDays(newDays, storedDays)) {
       changes.reminder_days_before_deadline = newDays;
@@ -150,6 +157,7 @@ export function useReminderSettingsForm(
 
   return {
     isEmailEnabled,
+    isPushEnabled,
     isDayChecked,
     otherDaysText,
     daysError,
@@ -160,6 +168,9 @@ export function useReminderSettingsForm(
     isSaving: changeMutation.isPending,
     changeEmail: (isEnabled: boolean) => {
       changeDraft({ isEmailEnabled: isEnabled });
+    },
+    changePush: (isEnabled: boolean) => {
+      changeDraft({ isPushEnabled: isEnabled });
     },
     changeDay: (day: CommonReminderDay, isChecked: boolean) => {
       changeDraft({ checkedDays: { ...draft.checkedDays, [day]: isChecked } });

@@ -19,6 +19,7 @@ import {
   waitForRunningLogouts,
 } from "@/lib/browser-logout";
 import { replaceLocation } from "@/lib/browser-navigation";
+import { runDeviceLeaveTasks } from "@/lib/device-leave";
 import {
   hasTwoFactorAssuranceLevel,
   isSecondFactorRequired,
@@ -173,6 +174,7 @@ export function ExpiredSessionHandler(): null {
       // info instead of the session-ended info.
       if (isAccountDeleted) {
         rememberAccountDeletedLogout();
+        runDeviceLeaveTasks();
       }
       // After an error the user is still logged in, and LogoutArea says so.
       void endBrowserSession().catch(takeAccountDeletedLogout);

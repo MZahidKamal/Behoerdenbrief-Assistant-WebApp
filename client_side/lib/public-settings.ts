@@ -1,7 +1,7 @@
 /**
- * The rules for the required `NEXT_PUBLIC_*` settings, and their check at
- * the start of the development server (MEMORY D-372). next.config.ts loads
- * this file, so it imports nothing.
+ * The rules for the `NEXT_PUBLIC_*` settings, and their check at the start of
+ * the development server (MEMORY D-372). next.config.ts loads this file, so it
+ * imports nothing.
  */
 
 // The allowed polling interval in milliseconds. The lower limit stops a
@@ -63,8 +63,27 @@ function isPollingInterval(text: string): boolean {
   }
 }
 
-// Every required setting with its rule. An optional one, such as the DSN of
-// Sentry, does not belong here.
+// The base64url text of a point on the curve P-256: 65 bytes without "=", the
+// first one is 4. A private key has only 32 bytes, so it never fits.
+const vapidPublicKeyPattern = /^B[A-P][\w-]{84}[AEIMQUYcgkosw048]$/;
+
+/**
+ * Tell whether a text has the form of a public key for push messages.
+ *
+ * @param text - The value of `NEXT_PUBLIC_VAPID_PUBLIC_KEY`.
+ * @returns False also for a private key.
+ */
+export function isVapidPublicKey(text: string): boolean {
+  return vapidPublicKeyPattern.test(text);
+}
+
+// The settings that may be missing, with the rule for a set one.
+const optionalPublicSettings: ReadonlyArray<
+  [name: string, isAllowed: (text: string) => boolean]
+> = [["NEXT_PUBLIC_VAPID_PUBLIC_KEY", isVapidPublicKey]];
+
+// Every required setting with its rule. An optional one without a rule, such
+// as the DSN of Sentry, does not belong here.
 const requiredPublicSettings: ReadonlyArray<
   [name: string, isAllowed: (text: string) => boolean]
 > = [
@@ -78,7 +97,7 @@ const requiredPublicSettings: ReadonlyArray<
 ];
 
 /**
- * Check all required settings at once.
+ * Check all required settings at once, and the optional ones that are set.
  *
  * @param environment - The environment of the server, `process.env`.
  * @throws Error with the names of all missing and all wrong settings. It
@@ -94,6 +113,12 @@ export function checkRequiredPublicSettings(
     if (!text) {
       missingNames.push(name);
     } else if (!isAllowed(text)) {
+      wrongNames.push(name);
+    }
+  }
+  for (const [name, isAllowed] of optionalPublicSettings) {
+    const text = environment[name];
+    if (text && !isAllowed(text)) {
       wrongNames.push(name);
     }
   }

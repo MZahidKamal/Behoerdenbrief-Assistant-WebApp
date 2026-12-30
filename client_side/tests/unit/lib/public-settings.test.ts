@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkRequiredPublicSettings } from "@/lib/public-settings";
 import getNextConfig from "@/next.config";
 import developmentPlaywrightConfig from "@/playwright.development.config";
+import { inventedPublicKey } from "@/tests/support/fake-push-browser";
 
 const rightSettings = {
   NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:8000",
@@ -24,7 +25,9 @@ const settingNames = Object.keys(rightSettings) as SettingName[];
 
 /** Give the message of the check, or null when all settings are right. */
 function getCheckMessage(
-  changes: Partial<Record<SettingName, string | undefined>>,
+  changes: Partial<
+    Record<SettingName | "NEXT_PUBLIC_VAPID_PUBLIC_KEY", string | undefined>
+  >,
 ): string | null {
   try {
     checkRequiredPublicSettings({ ...rightSettings, ...changes });
@@ -78,6 +81,27 @@ describe("checkRequiredPublicSettings", () => {
       "Missing: NEXT_PUBLIC_API_BASE_URL, NEXT_PUBLIC_POLL_INTERVAL_MS. " +
         "Wrong: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.",
     );
+  });
+
+  it.each([undefined, "", inventedPublicKey])(
+    "test_public_key_for_push_may_be_%s",
+    (value) => {
+      expect(
+        getCheckMessage({ NEXT_PUBLIC_VAPID_PUBLIC_KEY: value }),
+      ).toBeNull();
+    },
+  );
+
+  it.each([
+    ["private_key", "a".repeat(43)],
+    ["padding", `${inventedPublicKey}=`],
+    ["short_key", inventedPublicKey.slice(1)],
+    ["other_first_byte", `C${inventedPublicKey.slice(1)}`],
+    ["not_base64url", inventedPublicKey.replace("BA", "BA+").slice(0, 87)],
+  ])("test_public_key_for_push_with_%s_is_wrong", (_name, value) => {
+    const message = getCheckMessage({ NEXT_PUBLIC_VAPID_PUBLIC_KEY: value });
+    expect(message).toContain("Wrong: NEXT_PUBLIC_VAPID_PUBLIC_KEY.");
+    expect(message).not.toContain(value);
   });
 });
 

@@ -119,9 +119,25 @@ describe("ReminderSettingsCard: values", () => {
   it("test_page_says_that_a_reminder_has_no_letter_details", async () => {
     await renderCard();
     expect(screen.queryByText(texts.privacyText)).not.toBeNull();
-    // Nothing can send a push message yet, so the page has no switch for it.
-    expect(screen.getAllByRole("checkbox")).toHaveLength(4);
-    expect(document.body.textContent).not.toMatch(/push/i);
+  });
+
+  it("test_push_checkbox_saves_only_the_account_and_never_asks", async () => {
+    const requestPermission = vi.fn();
+    vi.stubGlobal("Notification", { permission: "default", requestPermission });
+    await renderCard();
+    fireEvent.click(getCheckbox(texts.pushLabel));
+    // Like the email, it is saved with the "Save" button only.
+    expect(saveOnServer).not.toHaveBeenCalled();
+    pressSave();
+    await screen.findByText(texts.savedText);
+    expect(saveOnServer).toHaveBeenCalledExactlyOnceWith({
+      reminder_push_enabled: true,
+    });
+    expect(getCheckbox(texts.pushLabel).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(requestPermission).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it("test_days_can_be_changed_while_email_is_off", async () => {
@@ -296,6 +312,7 @@ describe("ReminderSettingsCard: errors", () => {
     const summary = await screen.findByRole("alert");
     expect(summary.textContent).toContain(texts.noDayText);
     expect(texts.noDayText).toContain(texts.emailLabel);
+    expect(texts.noDayText).toContain(texts.pushLabel);
     expect(saveOnServer).not.toHaveBeenCalled();
 
     // One day is enough to take the error away.

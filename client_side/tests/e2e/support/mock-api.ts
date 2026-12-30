@@ -109,7 +109,8 @@ async function refuseMissingSecondFactor(
  * The home page also reads the subscription, so this gives a running trial
  * as its default answer. It is a route of the context: a mockGetSubscription
  * of the test wins, also when it was called before. The same is true for the
- * data exports of the profile page: there are none by default.
+ * data exports of the profile page and the push devices of the reminders page:
+ * there are none by default.
  *
  * @param page - The Playwright page.
  * @param ownAccount - The account to return.
@@ -122,6 +123,11 @@ export async function mockGetOwnAccount(
     .context()
     .route(isSubscriptionUrl, (route) =>
       fulfillJson(route, 200, buildSubscriptionOverview()),
+    );
+  await page
+    .context()
+    .route(`${apiBaseUrl}/api/v1/me/push-subscriptions`, (route) =>
+      fulfillJson(route, 200, { items: [] }),
     );
   await page.context().route(
     (url) => url.href === `${apiBaseUrl}${dataExportsPath}`,

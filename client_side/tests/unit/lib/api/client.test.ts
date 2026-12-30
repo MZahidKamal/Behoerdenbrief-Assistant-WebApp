@@ -153,6 +153,15 @@ describe("sendApiRequest: building the request", () => {
     expect(getFirstFetchCall().requestInit.signal).toBe(abortController.signal);
   });
 
+  it.each([true, undefined])(
+    "test_send_api_request_passes_keepalive_%s_to_fetch",
+    async (keepalive) => {
+      fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+      await sendApiRequest("/api/v1/me", { method: "DELETE", keepalive });
+      expect(getFirstFetchCall().requestInit.keepalive).toBe(keepalive);
+    },
+  );
+
   it("test_send_api_request_returns_undefined_when_status_is_204", async () => {
     // Arrange
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));

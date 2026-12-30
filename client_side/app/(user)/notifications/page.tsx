@@ -1,12 +1,13 @@
 /**
- * Reminder settings page `/notifications` (SCREENS S-14): reminders by email
- * and the days before a deadline. A basic page (SCREENS §2.4); the push
- * messages and the list of devices come with T-323.
+ * Reminder settings page `/notifications` (SCREENS S-14): the reminders by
+ * email and push message, the days before a deadline, and the devices with
+ * push messages. A basic page (SCREENS §2.4).
  */
 import type { Metadata } from "next";
 import { useTranslations } from "next-intl";
 
 import { UserPage, UserPageTitle } from "@/components/ui/UserPage";
+import { PushDevicesCard } from "@/features/notifications/components/PushDevicesCard";
 import { ReminderSettingsCard } from "@/features/notifications/components/ReminderSettingsCard";
 import { getPageTitleMetadata } from "@/lib/page-title-metadata";
 
@@ -39,6 +40,7 @@ export default function ReminderSettingsPage() {
         title={translateReminders("title")}
       />
       <ReminderSettingsCard />
+      <PushDevicesCard />
     </UserPage>
   );
 }
