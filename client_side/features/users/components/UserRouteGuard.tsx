@@ -49,7 +49,7 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
   // The layout keeps this component on navigation, so the path is read
   // with a hook, and every new path is checked again.
   const pathname = usePathname();
-  const { status } = useAuthSession();
+  const { status, hasLogoutFailed } = useAuthSession();
   const ownAccountQuery = useOwnAccount();
   // Set during render when the status becomes `authenticated` (React's
   // pattern for storing information from earlier renders).
@@ -94,13 +94,16 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
 
   // After a 401, a deleted account or a missing 2FA step,
   // ExpiredSessionHandler leads the user, so only the other errors show here.
+  // After a logout that the browser refused nobody leads any more, and every
+  // error shows, or the page would wait for ever.
   const isErrorShown =
     decisionKind === "wait" &&
     status === "authenticated" &&
     ownAccountError !== null &&
-    !isEndedSessionError(ownAccountError) &&
-    !isAccountDeletedError(ownAccountError) &&
-    !isSecondFactorMissingError(ownAccountError);
+    (hasLogoutFailed ||
+      (!isEndedSessionError(ownAccountError) &&
+        !isAccountDeletedError(ownAccountError) &&
+        !isSecondFactorMissingError(ownAccountError)));
 
   return (
     <UserPage>
@@ -144,7 +147,8 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
           // login page, but the logout request may still run (MEMORY D-351).
           <LoadingText
             text={translateUserRouteGuard(
-              status === "unauthenticated" && hasBeenAuthenticated
+              status === "logging_out" ||
+                (status === "unauthenticated" && hasBeenAuthenticated)
                 ? "loggingOutText"
                 : "loadingText",
             )}

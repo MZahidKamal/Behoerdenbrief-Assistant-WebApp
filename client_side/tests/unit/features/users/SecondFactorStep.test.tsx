@@ -255,6 +255,33 @@ describe("SecondFactorStep", () => {
     expect(fakes.signOut).toHaveBeenCalledExactlyOnceWith({ scope: "local" });
   });
 
+  it("test_second_factor_step_cancel_works_again_after_an_error", async () => {
+    // Arrange: the browser storage refuses to remove the session.
+    const logoutErrorText = englishMessages.logout.errorText;
+    fakes.signOut.mockRejectedValueOnce(new Error("Storage failed"));
+    const { onCancelled } = renderSecondFactorStep();
+    const cancelButton = getButton(loginTexts.secondFactorCancel);
+
+    // Act
+    fireEvent.click(cancelButton);
+
+    // Assert: while it runs, no code can be sent beside it.
+    expect(getButton(loginTexts.secondFactorSubmit).disabled).toBe(true);
+    await waitFor(() => {
+      expect(screen.queryByText(logoutErrorText)).not.toBeNull();
+    });
+    expect(cancelButton.getAttribute("aria-busy")).not.toBe("true");
+    expect(getButton(loginTexts.secondFactorSubmit).disabled).toBe(false);
+    expect(onCancelled).not.toHaveBeenCalled();
+
+    // A second click works, and the old error is gone.
+    fireEvent.click(cancelButton);
+    expect(screen.queryByText(logoutErrorText)).toBeNull();
+    await waitFor(() => {
+      expect(onCancelled).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it.each(["listFactors", "challenge", "verify"] as const)(
     "test_second_factor_step_auth_error_shows_service_text %s",
     async (failingStep) => {

@@ -21,6 +21,19 @@ describe("getUserRouteDecision", () => {
     expect(userRouteDecision).toEqual({ kind: "wait" });
   });
 
+  it("test_get_user_route_decision_waits_while_logging_out", () => {
+    // Act: the account can still be known, but nothing of it may show.
+    const userRouteDecision = getUserRouteDecision({
+      status: "logging_out",
+      hasBeenAuthenticated: true,
+      ownAccount: buildOwnAccount("active", true),
+      pathname: "/profile",
+    });
+
+    // Assert
+    expect(userRouteDecision).toEqual({ kind: "wait" });
+  });
+
   it("test_get_user_route_decision_sends_first_logged_out_status_to_login", () => {
     // Act
     const userRouteDecision = getUserRouteDecision({

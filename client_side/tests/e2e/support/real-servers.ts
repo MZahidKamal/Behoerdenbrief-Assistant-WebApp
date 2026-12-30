@@ -35,8 +35,16 @@ export type LocalServer = {
   delayInMilliseconds: number;
   /** A path whose requests never get an answer. */
   silentPath: string | null;
+  /** True when every connection breaks, as without a network. */
+  isUnreachable: boolean;
   /** Method, path and query of each request that arrived, no preflights. */
   arrivedRequests: string[];
+  /**
+   * Hold the answers to one method and path, for example `PATCH /api/v1/me`.
+   *
+   * @returns A function that lets the held answers go.
+   */
+  holdAnswers: (requestKey: string) => () => void;
 };
 
 /** The two servers of one test. */
@@ -49,18 +57,35 @@ async function startLocalServer(): Promise<{
   unknownRequests: string[];
   stop: () => void;
 }> {
+  // What the held answers of a method and path wait for.
+  const answerHolds = new Map<string, Promise<void>>();
   const localServer: LocalServer = {
     answers: {},
     delayInMilliseconds: 0,
     silentPath: null,
+    isUnreachable: false,
     arrivedRequests: [],
+    holdAnswers: (requestKey) => {
+      const hold = Promise.withResolvers<void>();
+      answerHolds.set(requestKey, hold.promise);
+      return () => {
+        answerHolds.delete(requestKey);
+        hold.resolve();
+      };
+    },
   };
   const unknownRequests: string[] = [];
 
   const server = createServer((request, response) => {
+    if (localServer.isUnreachable) {
+      request.socket.destroy();
+      return;
+    }
     const method = request.method ?? "";
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const isPreflight = method === "OPTIONS";
+    // An upload is read to its end, or the browser would see a broken one.
+    request.resume();
     if (!isPreflight) {
       localServer.arrivedRequests.push(`${method} ${url.pathname}${url.search}`);
     }
@@ -76,7 +101,7 @@ async function startLocalServer(): Promise<{
       unknownRequests.push(requestKey);
     }
     const { status, body }: LocalAnswer = answer ?? { status: 404 };
-    setTimeout(() => {
+    const sendAnswer = () => {
       response.writeHead(status, {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE",
@@ -85,7 +110,13 @@ async function startLocalServer(): Promise<{
         "Content-Type": "application/json",
       });
       response.end(body === undefined ? undefined : JSON.stringify(body));
-    }, localServer.delayInMilliseconds);
+    };
+    const hold = answerHolds.get(requestKey);
+    if (hold !== undefined) {
+      void hold.then(sendAnswer);
+      return;
+    }
+    setTimeout(sendAnswer, localServer.delayInMilliseconds);
   });
   await new Promise<void>((resolve) => {
     server.listen(0, "127.0.0.1", resolve);

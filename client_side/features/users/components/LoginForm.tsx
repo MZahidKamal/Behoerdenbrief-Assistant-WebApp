@@ -41,8 +41,12 @@ import { splitTitleAtLastWord } from "@/lib/accent-text-split";
 import { ApiError, useApiErrorText } from "@/lib/api";
 import { useAuthSession } from "@/lib/AuthSessionProvider";
 import { keepFieldFocusOnMouseDown } from "@/lib/form-fields";
+import { isOvertakenLogoutRunning } from "@/lib/browser-logout";
+import { replaceLocation } from "@/lib/browser-navigation";
 import {
   accountDeletedReason,
+  changeUnconfirmedReason,
+  loginPath,
   passwordChangedReason,
   sessionEndedReason,
 } from "@/lib/session-end";
@@ -134,6 +138,13 @@ export function LoginForm() {
   if (status === "second_factor_required" && !isSecondFactorStepShown) {
     setIsSecondFactorStepShown(true);
   }
+  // The last change of the user may not be saved (SCREENS §2.3). A user who
+  // comes here for the 2FA code only must read it too; after a login on this
+  // page the user has read it already.
+  const isChangeUnconfirmed = loginReason === changeUnconfirmedReason;
+  const isSessionEndAlertShown = isSessionEnded || isChangeUnconfirmed;
+  const isAlertAboveCodeStep =
+    isChangeUnconfirmed && isSecondFactorStepShown && logIn.isIdle;
 
   // Fields are checked when they lose focus and on submit (UI_DESIGN §11).
   const {
@@ -180,12 +191,13 @@ export function LoginForm() {
   }, [isAccountDeletedInfoShown]);
 
   // The session-ended message takes the focus once, so a screen reader
-  // reads why the login is asked for again.
+  // reads why the login is asked for again. It takes the focus again when it
+  // moves above the code step, whose field would else have it.
   useEffect(() => {
-    if (isSessionEnded) {
+    if (isSessionEndAlertShown) {
       sessionEndedAlertRef.current?.focus();
     }
-  }, [isSessionEnded]);
+  }, [isSessionEndAlertShown, isAlertAboveCodeStep]);
 
   // The password-changed message takes the focus once, so a screen reader
   // reads it (a success alert has no alert role).
@@ -253,14 +265,45 @@ export function LoginForm() {
   const emailErrorText = getFieldErrorText("email");
   const passwordErrorText = getFieldErrorText("password");
 
+  // The session ended (an API 401 or a refused token refresh), or the 2FA
+  // step was missing; the browser came here from ExpiredSessionHandler
+  // (SCREENS §2.3). This alert, "password changed" and "account deleted" are
+  // statuses that take the focus, but not by Tab (MEMORY D-316 Q1).
+  const sessionEndAlert = (
+    <Alert
+      variant="info"
+      role="status"
+      ref={sessionEndedAlertRef}
+      tabIndex={-1}
+    >
+      <AlertTitle>{translateLogin("sessionEndedTitle")}</AlertTitle>
+      <AlertDescription>
+        {translateLogin(
+          isChangeUnconfirmed ? "changeUnconfirmedText" : "sessionEndedText",
+        )}
+      </AlertDescription>
+    </Alert>
+  );
+
+  // After Cancel, a new login could meet the end of the old logout and lose
+  // its session, so the page then loads again.
+  function showLoginFormAgain() {
+    if (isOvertakenLogoutRunning()) {
+      replaceLocation(loginPath);
+      return;
+    }
+    setIsSecondFactorStepShown(false);
+  }
+
   if (isSecondFactorStepShown) {
     return (
-      <SecondFactorStep
-        onLoggedIn={goToPageAfterLogin}
-        onCancelled={() => {
-          setIsSecondFactorStepShown(false);
-        }}
-      />
+      <div className="flex flex-col gap-4">
+        {isAlertAboveCodeStep && sessionEndAlert}
+        <SecondFactorStep
+          onLoggedIn={goToPageAfterLogin}
+          onCancelled={showLoginFormAgain}
+        />
+      </div>
     );
   }
 
@@ -282,23 +325,7 @@ export function LoginForm() {
       {/* The alerts and the error summary, when shown; the group takes no
           space without them. */}
       <div className="flex flex-col gap-4 empty:hidden">
-        {/* The session ended (an API 401 or a refused token refresh); the
-            browser came here from ExpiredSessionHandler (SCREENS §2.3).
-            This alert, "password changed" and "account deleted" are
-            statuses that take the focus, but not by Tab (MEMORY D-316 Q1). */}
-        {isSessionEnded && (
-          <Alert
-            variant="info"
-            role="status"
-            ref={sessionEndedAlertRef}
-            tabIndex={-1}
-          >
-            <AlertTitle>{translateLogin("sessionEndedTitle")}</AlertTitle>
-            <AlertDescription>
-              {translateLogin("sessionEndedText")}
-            </AlertDescription>
-          </Alert>
-        )}
+        {isSessionEndAlertShown && sessionEndAlert}
 
         {/* The password was changed with a reset link; the browser came
             here from ExpiredSessionHandler (SCREENS S-06). */}

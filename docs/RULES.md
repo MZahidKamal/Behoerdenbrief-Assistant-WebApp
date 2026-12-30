@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.46
+**Document Version:** 0.47
 **Status:** Draft
-**Last updated:** 2026-12-28
+**Last updated:** 2026-12-30
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -283,6 +283,7 @@ Structure and the general frontend rules: **ARCHITECTURE §6**. In addition:
 | Styling | Tailwind classes only; shared pieces in `components/ui/`; components from shadcn/ui as described in UI_DESIGN §9 |
 | Types | TypeScript strict; no `any`; API types only from `schema.d.ts` |
 | Formatting | No separate formatter: ESLint (Next.js configuration) is the only check; keep the style of the surrounding code (2-space indent, semicolons, double quotes) |
+| Oldest browsers | App code uses only functions that Safari 16.4, Chrome 111 and Firefox 111 have, or that Next.js fills in for them (MEMORY D-355) |
 | Security | AI output and user text rendered as text only; no `dangerouslySetInnerHTML` (SECURITY §12) |
 | Documentation | JSDoc only on exported functions, hooks, components and types; a short comment of 1–3 lines before each logical block; details in §3.3 |
 | shadcn/ui tool | Never `shadcn init`; `npx shadcn@<version> add <components> --dry-run` first, the real `add` only after the developer's OK; never `--overwrite` (MEMORY D-135) |
@@ -493,3 +494,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-28 | 0.44 | §10.4: Playwright image v1.66.1 (MEMORY D-162) |
 | 2026-12-28 | 0.45 | §10.1, §10.3: coverage and Allure results of the backend test shards; §11.1: `backend` covers the jobs that it needs, like `frontend` (MEMORY D-163) |
 | 2026-12-28 | 0.46 | §4.1: the names in the users list are the only encrypted columns in an admin query (T-327, MEMORY D-370) |
+| 2026-12-30 | 0.47 | §5: the oldest browsers for the app code (T-464, MEMORY D-355) |

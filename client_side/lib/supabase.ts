@@ -8,6 +8,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { supabaseSecretKeyPrefix } from "@/lib/public-settings";
+import { createSessionStorage } from "@/lib/session-storage";
 
 /**
  * Supabase types that other files need. ESLint blocks `@supabase/*`
@@ -52,21 +53,30 @@ function getSupabasePublishableKey(): string {
   return supabasePublishableKey;
 }
 
+// The localStorage key of the session. It is the default of supabase-js, set
+// here by ourselves, so an update of the library can neither move it away
+// from lib/session-storage.ts nor log out every user.
+function getSessionStorageKey(supabaseUrl: string): string {
+  const [firstHostPart] = new URL(supabaseUrl).hostname.split(".");
+  return `sb-${firstHostPart}-auth-token`;
+}
+
 // Create the client and keep only its auth part. The session stays in
 // localStorage (30 days, SECURITY §4.2); tokens in the URL are never read
 // by themselves, the reset-password task decides how to handle the link.
 function createSupabaseAuthClient(): SupabaseAuthClient {
-  const supabaseClient = createClient(
-    getSupabaseUrl(),
-    getSupabasePublishableKey(),
-    {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: false,
-      },
+  const supabaseUrl = getSupabaseUrl();
+  const supabasePublishableKey = getSupabasePublishableKey();
+  const storageKey = getSessionStorageKey(supabaseUrl);
+  const supabaseClient = createClient(supabaseUrl, supabasePublishableKey, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: false,
+      storageKey,
+      storage: createSessionStorage(storageKey),
     },
-  );
+  });
   return supabaseClient.auth;
 }
 

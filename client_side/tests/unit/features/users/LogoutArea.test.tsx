@@ -20,7 +20,10 @@ import englishMessages from "@/messages/en.json";
 
 // The mocks are created before vi.mock runs, so the factories can use them.
 const { fakeLoginState, signOutMock } = vi.hoisted(() => ({
-  fakeLoginState: { status: "authenticated" as AuthSessionStatus },
+  fakeLoginState: {
+    status: "authenticated" as AuthSessionStatus,
+    hasLogoutFailed: false,
+  },
   signOutMock: vi.fn(),
 }));
 
@@ -30,7 +33,7 @@ vi.mock("@/lib/supabase", () => ({
 
 vi.mock("@/lib/AuthSessionProvider", () => ({
   useAuthSession: () => ({
-    status: fakeLoginState.status,
+    ...fakeLoginState,
     user: null,
     getAccessToken: async () => undefined,
   }),
@@ -83,6 +86,7 @@ async function waitForAlert(): Promise<HTMLElement> {
 
 beforeEach(() => {
   fakeLoginState.status = "authenticated";
+  fakeLoginState.hasLogoutFailed = false;
   signOutMock.mockReset();
   signOutMock.mockRejectedValue(new Error("Storage failed"));
   takeDeliberateLogout();
@@ -166,6 +170,45 @@ describe("LogoutArea", () => {
     // Assert: the old error does not come back.
     expect(alertWhileLoggedOut).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("test_logout_area_shows_alert_of_a_logout_that_the_app_started", () => {
+    // For example after a 401: nobody clicked the button.
+    fakeLoginState.hasLogoutFailed = true;
+
+    render(buildLogoutArea(new QueryClient()));
+
+    expect(screen.queryByRole("alert")?.textContent).toBe(
+      englishMessages.logout.errorText,
+    );
+  });
+
+  it("test_clicked_button_stays_busy_with_the_focus_while_logging_out", async () => {
+    // Arrange: the logout waits for the network.
+    signOutMock.mockReturnValue(new Promise(() => undefined));
+    const queryClient = new QueryClient();
+    const { rerender } = render(buildLogoutArea(queryClient));
+    const button = screen.getByRole("button");
+    button.focus();
+    fireEvent.click(button);
+    await finishPendingWork();
+
+    // Act
+    fakeLoginState.status = "logging_out";
+    rerender(buildLogoutArea(queryClient));
+    await finishPendingWork();
+
+    // Assert
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("test_button_is_hidden_during_a_logout_that_the_app_started", () => {
+    fakeLoginState.status = "logging_out";
+
+    render(buildLogoutArea(new QueryClient()));
+
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("test_use_log_out_mutation_throws_when_used_outside_logout_area", () => {

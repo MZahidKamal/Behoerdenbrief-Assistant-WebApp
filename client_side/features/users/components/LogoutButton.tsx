@@ -23,7 +23,10 @@ export function LogoutButton() {
   const { status } = useAuthSession();
   const logOut = useLogOutMutation();
 
-  if (status !== "authenticated") {
+  // The clicked button stays with its spinner while the logout runs, so the
+  // focus is not lost.
+  const isOwnLogoutRunning = status === "logging_out" && logOut.isPending;
+  if (status !== "authenticated" && !isOwnLogoutRunning) {
     return null;
   }
 

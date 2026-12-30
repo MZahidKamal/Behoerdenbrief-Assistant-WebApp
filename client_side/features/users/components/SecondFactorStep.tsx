@@ -107,12 +107,14 @@ export function SecondFactorCodeStep<Result>({
   const translateLogin = useTranslations("login");
   const translateFieldError = useTranslations("fieldErrors");
   const translateError = useTranslations("errors");
+  const translateLogout = useTranslations("logout");
   const getApiErrorText = useApiErrorText();
   const errorSummaryRef = useRef<HTMLDivElement>(null);
   // The failed submit whose summary already took the focus.
   const focusedFailedSubmitCountRef = useRef(0);
   const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [hasCancelFailed, setHasCancelFailed] = useState(false);
 
   // The field is checked when it loses focus and on submit (UI_DESIGN §11).
   const {
@@ -161,6 +163,7 @@ export function SecondFactorCodeStep<Result>({
 
   // Check the code. A wrong code goes to its field and the summary.
   function sendCode(formValues: SecondFactorCodeFormValues) {
+    setHasCancelFailed(false);
     verifySecondFactor.mutate(formValues.code, {
       onSuccess: (result) => {
         onVerified?.(result);
@@ -179,9 +182,17 @@ export function SecondFactorCodeStep<Result>({
 
   // End the waiting session in this browser only; the page then decides what
   // shows next.
+  // After an error the session is still there, so the button works again.
   async function cancelSecondFactor() {
+    setHasCancelFailed(false);
     setIsCancelling(true);
-    await endBrowserSession();
+    try {
+      await endBrowserSession();
+    } catch {
+      setHasCancelFailed(true);
+      setIsCancelling(false);
+      return;
+    }
     onCancelled();
   }
 
@@ -237,6 +248,13 @@ export function SecondFactorCodeStep<Result>({
         </Alert>
       )}
 
+      {/* Cancel could not remove the session from the browser. */}
+      {hasCancelFailed && (
+        <Alert variant="error">
+          <AlertTitle>{translateLogout("errorText")}</AlertTitle>
+        </Alert>
+      )}
+
       <form
         noValidate
         onSubmit={handleSubmit(sendCode, showErrorSummary)}
@@ -268,12 +286,13 @@ export function SecondFactorCodeStep<Result>({
           />
         </Field>
 
-        {/* While the check runs, Verify shows a spinner and Cancel blocks
-            (UI_DESIGN §11). */}
+        {/* While the check runs, Verify shows a spinner and Cancel blocks,
+            and the other way round (UI_DESIGN §11). */}
         <Button
           type="submit"
           size="lg"
           className="w-full"
+          disabled={isCancelling}
           isLoading={verifySecondFactor.isPending}
           onMouseDown={keepFieldFocusOnMouseDown}
         >

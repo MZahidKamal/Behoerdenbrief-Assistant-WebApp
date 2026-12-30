@@ -163,6 +163,7 @@
     "verifyEmailLink": "Confirm your email with a code",
     "sessionEndedTitle": "Please log in again",
     "sessionEndedText": "Your session has ended. Log in again to continue.",
+    "changeUnconfirmedText": "Your last change may not have been saved. Please check it after you log in.",
     "passwordChangedTitle": "Password changed",
     "passwordChangedText": "Log in with your new password.",
     "secondFactorTitle": "Enter your 2FA code",

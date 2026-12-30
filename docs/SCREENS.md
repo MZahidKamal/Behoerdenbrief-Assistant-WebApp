@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.47
+**Document Version:** 0.49
 **Status:** Draft
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later · Design status of each screen: DESIGN_HANDOFF §6
@@ -57,7 +57,7 @@ All routes are named in ARCHITECTURE §6 (0.48); the place of the 2FA set-up is 
 | API returns `403 account_deleted` | Logout → `/login` with the info "account deleted; you can reactivate it" and a link to S-07 |
 | Logged in, opens `/`, `/login` or `/register` | `/dashboard` |
 
-Built in T-104 (MEMORY D-237): the client guard `UserRouteGuard` in `app/(user)/layout.tsx` checks every user page; `next` holds path, query and hash, and is only set when the user was never logged in on the page (an ending session follows §2.3). An `active` account on `/complete-profile` goes to `/dashboard`. On `/`, `/login` and `/register` the redirect to `/dashboard` happens only when the first known status is logged in, so a login on the page keeps its own redirect. The `403 account_deleted` row works from every page except `/login`. Admin routes follow with S-16. Until the browser knows the login status, `/login` and `/register` show "Checking your login …" instead of the form, so a logged-in user never sees the form before `/dashboard` opens.
+Built in T-104 (MEMORY D-237): the client guard `UserRouteGuard` in `app/(user)/layout.tsx` checks every user page; `next` holds path, query and hash, and is only set when the user was never logged in on the page (an ending session follows §2.3). An `active` account on `/complete-profile` goes to `/dashboard`. On `/`, `/login` and `/register` the redirect to `/dashboard` happens only when the first known status is logged in, so a login on the page keeps its own redirect. The `403 account_deleted` row works from every page except `/login`. Admin routes follow with S-16. Until the browser knows the login status, `/login` and `/register` show "Checking your login …" instead of the form, so a logged-in user never sees the form before `/dashboard` opens. Every end of a session on a user or admin page leads to `/login` with exactly one page load, also when it ends in the middle of a password change that waits for its 2FA code. `/login` and `/reset-password` keep their own steps (TASKS T-464, MEMORY D-355).
 
 ## 2. Global Patterns
 
@@ -144,7 +144,9 @@ Phone (< 768 px):
 
 - Problem Details errors are shown by `code` with the text `errors.<code>` (API_DESIGN §3, TASKS T-053).
 - `401` → session ended: this browser signs out, then `/login?next=…&reason=session_ended` with the info "Please log in again"; the Logout button leads to `/login` without `next` (T-101, MEMORY D-234); `403 account_read_only` → upgrade message with a link to S-15; `429 rate_limited` → "একটু পরে আবার চেষ্টা করুন" with the `Retry-After` time; `503` or network error → `ErrorState` with retry.
-- After every logout and every `401`, user pages and admin pages show only "You are being logged out …" / "আপনাকে লগআউট করা হচ্ছে …" until the logout request has ended, at most 3 seconds. Then `/login` loads. If another tab has logged in meanwhile, `/dashboard` loads instead. A logout in another tab leads to `/login` at once (SECURITY §4.2, MEMORY D-351).
+- After every logout and every `401`, user pages and admin pages show at once only "You are being logged out …" / "আপনাকে লগআউট করা হচ্ছে …" until the logout has ended, at most 3 seconds, also with an old token and without a network. Then `/login` loads. If another tab has logged in meanwhile, `/dashboard` loads instead. A logout in another tab leads to `/login` at once, also for a page from the back/forward cache. When the browser refuses to remove the session, the page comes back with the text "Logout failed. Please try again." under the site header (SECURITY §4.2, MEMORY D-351, D-355).
+- After `403 mfa_required` the page first waits for running changes, at most 10 seconds, and for a running letter upload until it ends. Then it goes to S-03, without a question of the browser. No change is sent twice.
+- When a change was refused with `403 mfa_required`, or was still running at an end of the session that the user did not start, `/login` gets `reason=change_unconfirmed` in place of `session_ended`: the same info alert with the text "Your last change may not have been saved. Please check it after you log in." / "আপনার শেষ পরিবর্তনটি হয়তো সংরক্ষিত হয়নি। লগইন করার পর অনুগ্রহ করে তা দেখে নিন।". The Logout button, a new password and a deleted account keep their own page (TASKS T-464, MEMORY D-355).
 - `404 not_found` on a detail page → S-25 (also for resources of other users, API_DESIGN §2.3).
 
 ### 2.4 Basic pages (pages without an approved design)
@@ -228,7 +230,7 @@ All auth screens share the auth frame of S-03 v2.1 (TASKS T-440, MEMORY D-312), 
 **Password changed:** after a new password from S-06, the page opens with `reason=password_changed` and shows the success info "Password changed" with the focus (T-102, MEMORY D-236).
 **Errors:** every failed login (wrong email or password, email not confirmed yet) → one general message, which never reveals whether an account exists (SECURITY §4.1); too many tries → rate-limit text. A link "Confirm your email with a code" → S-05 is always shown under the form, so unconfirmed users find the code page without a special error.
 **Built so far:** T-108 adds the 2FA code step in the same card, built only from Design System v1.1 parts (its own look comes later): title, text, one code field (6 digits, `one-time-code`), "Verify" and "Cancel". A wrong or expired code shows at the field and in the error summary; Cancel ends the waiting login in this browser and shows the password form again. A reload during the step shows the step again (session status `second_factor_required`, MEMORY D-292).
-**From another page:** when a user endpoint answers `403 mfa_required`, the user comes here with `next=<page>`. If this browser knows the 2FA of the user, for example after a wrong code in the password form of S-13, the code step shows at once. If 2FA was turned on in another browser, this browser logs out first, and the page asks for the password and then the code, with `reason=session_ended`. The answer of an admin endpoint stays with S-16 (T-432, MEMORY D-211).
+**From another page:** when a user endpoint answers `403 mfa_required`, the user comes here with `next=<page>`. If this browser knows the 2FA of the user, for example after a wrong code in the password form of S-13, the code step shows at once. If 2FA was turned on in another browser, this browser logs out first, and the page asks for the password and then the code, with `reason=session_ended`. The answer of an admin endpoint stays with S-16 (T-432, MEMORY D-211). With `reason=change_unconfirmed` the info that the last change may not be saved shows above the form, and above the code step when the user comes only for the code; it takes the focus (§2.3). When "Cancel" fails, the button works again and an error alert says that the logout failed (TASKS T-464, MEMORY D-355).
 
 ```
 ┌──────────────────────────────────────────────┬───────────────────────────────────────────────┐
@@ -940,3 +942,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-29 | 0.46 | S-23, S-14: "Built so far" as basic pages; S-14: one form with "Save" instead of a save at each switch, push with T-323; S-09: link card "Reminders"; §2.1: no navigation item for S-14; S-16: the navigation has the link "MCP tokens" (TASKS T-299, T-322, MEMORY D-354) |
 | 2026-12-29 | 0.47 | S-13: an export has one or more parts, each with its own download button (TASKS T-339 – T-341, MEMORY D-371) |
 | 2026-12-29 | 0.48 | S-13: "Built so far" with the section "My data", button "Prepare my data", errors, wireframe (TASKS T-351, MEMORY D-372) |
+| 2026-12-30 | 0.49 | §1.1: every end of a session leads to `/login` with one page load; §2.3: a logout acts at once, running changes before the way to the 2FA code, `reason=change_unconfirmed`; S-03: where this info shows, and an error of "Cancel" (TASKS T-464, MEMORY D-355). The header had stayed at 0.47 |

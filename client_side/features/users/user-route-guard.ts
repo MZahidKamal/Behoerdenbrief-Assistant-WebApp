@@ -48,7 +48,9 @@ export function getUserRouteDecision({
   ownAccount,
   pathname,
 }: UserRouteState): UserRouteDecision {
-  if (status === "loading") {
+  // While a logout runs, nothing of the user shows, also when the account is
+  // still known.
+  if (status === "loading" || status === "logging_out") {
     return waitDecision;
   }
   if (status === "second_factor_required" && !hasBeenAuthenticated) {

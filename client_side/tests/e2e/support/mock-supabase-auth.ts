@@ -9,10 +9,12 @@ import {
 // "auth/v1" (supabase-js index.mjs, `new URL("auth/v1", baseUrl)`).
 const supabaseAuthBaseUrl = "http://127.0.0.1:54399/auth/v1";
 
-// The localStorage key of the session: "sb-", the first part of the host
-// name, "-auth-token" (supabase-js index.mjs, `defaultStorageKey`). For
-// 127.0.0.1 that is "sb-127-auth-token"; lib/supabase.ts sets no own key.
-const supabaseSessionStorageKey = "sb-127-auth-token";
+/**
+ * The localStorage key of the session: "sb-", the first part of the host
+ * name, "-auth-token" (lib/supabase.ts, the same as the default of
+ * supabase-js). For 127.0.0.1 that is "sb-127-auth-token".
+ */
+export const supabaseSessionStorageKey = "sb-127-auth-token";
 
 // Marks in sessionStorage, so a start-up script acts only once per tab,
 // also when a later page load runs the script again.

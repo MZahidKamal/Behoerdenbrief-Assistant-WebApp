@@ -163,6 +163,7 @@
     "verifyEmailLink": "কোড দিয়ে আপনার ইমেইল নিশ্চিত করুন",
     "sessionEndedTitle": "অনুগ্রহ করে আবার লগইন করুন",
     "sessionEndedText": "আপনার সেশন শেষ হয়ে গেছে। চালিয়ে যেতে আবার লগইন করুন।",
+    "changeUnconfirmedText": "আপনার শেষ পরিবর্তনটি হয়তো সংরক্ষিত হয়নি। লগইন করার পর অনুগ্রহ করে তা দেখে নিন।",
     "passwordChangedTitle": "পাসওয়ার্ড পরিবর্তন হয়েছে",
     "passwordChangedText": "আপনার নতুন পাসওয়ার্ড দিয়ে লগইন করুন।",
     "secondFactorTitle": "আপনার 2FA কোড লিখুন",
