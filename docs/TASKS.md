@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.53
+**Document Version:** 2.54
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -3794,20 +3794,22 @@ Total: 467 tasks.
 
 ### M20 End-to-End and Hardening
 
-- [ ] **T-357** **[Check K-06]** · Verification codes for E2E
+- [x] **T-357** **[Check K-06]** · Verification codes for E2E
   - Part: frontend
   - Done when: The way to get verification codes for test users is confirmed (the local Mailpit is one possible way); result in MEMORY.md
   - Depends on: T-072
   - Read: ARCHITECTURE §9.3
   - Learn: Test setup against real auth
+  - Note: Done on 2026-12-30: the codes come from the local Mailpit (MEMORY K-06, D-166)
 
-- [ ] **T-358** · Playwright against the full stack
+- [x] **T-358** · Playwright against the full stack
   - Part: frontend
   - Done when: The T-427 Playwright config also runs against the Compose stack and the local Supabase (real auth instead of `page.route` mocks) with phone, tablet and desktop widths; test users are created and removed; the `e2e` job of `deploy.yml` runs it
   - Depends on: T-357, T-060, T-427
   - Read: ARCHITECTURE §9.3, §13.3; MEMORY D-158
   - Learn: End-to-end test infrastructure
   - Note: The Playwright install, the config, the widths and the CI steps of the `frontend` job came with T-427 (MEMORY D-158). This task also gives `LLM_PROVIDER=fake` its answers: they are invented and chosen per step (`PromptStep`), and this way is refused in production like the setting itself. Until then the first call of such a client fails, so the gap is loud (MEMORY D-077)
+  - Note: Done on 2026-12-30 with an own config (`playwright.full-stack.config.ts`), so the mocked E2E run stays unchanged. One test per width: register, wrong code, right code, login, own page, logout (MEMORY D-166)
 
 - [ ] **T-359** · Playwright with Allure
   - Part: frontend
@@ -3830,6 +3832,10 @@ Total: 467 tasks.
   - Depends on: T-360, T-278
   - Read: ARCHITECTURE §9.3
   - Learn: Long end-to-end flows
+  - Note: The stack of the full-stack tests has no malware scanner, so an upload stays in the scan. This task adds the scanner or a test scanner to `docker-compose.full-stack-tests.yml` (MEMORY D-166)
+  - Note: The clean-up refuses a test user with a stored file. This task deletes the files in the storage too
+  - Note: The fake AI answers (`fake_step_answers.py`) have no tool calls and no embeddings. The authority recognition is accepted only after a real call of `list_authorities`, and a changed preview in the chat also needs a tool call; there is no fake for embeddings
+  - Note: The worker of the development stack uses the same database, and its Beat looks for stuck work of all users, with other encryption keys. Stop this worker during letter tests, or prove that it leaves test letters alone
 
 - [ ] **T-362** · E2E: version 2 by email
   - Part: frontend
@@ -3963,6 +3969,7 @@ Total: 467 tasks.
   - Learn: Continuous deployment with gates
   - Note: `migrations/env.py` reads the URL through the settings (T-037). The migrate job sets `DATABASE_URL` to the `PRODUCTION_DATABASE_URL` secret and also sets the other required settings (`APP_ENV`, `FRONTEND_BASE_URL`, `CORS_ALLOWED_ORIGINS`), or the settings check stops Alembic
   - Note: Decided by the reviewer, needed before the launch: stop the workers, then migrate, then start the new code. After a migration with a new required column, an old worker cannot write its token rows any more. `migrations/env.py` sets no `lock_timeout` today; this task adds one, so a migration that waits for a lock ends with an error and does not block the app (MEMORY D-344)
+  - Note: `deploy.yml` exists since T-358 with only the `e2e` job (MEMORY D-166). This task adds the migrate and deploy jobs. They must not run for a pull request, which also starts this workflow
 
 - [ ] **T-378** · First production deploy and smoke test
   - Part: other
@@ -4282,3 +4289,4 @@ Total: 467 tasks.
 | 2026-12-30 | 2.51 | T-290 – T-293, T-296 and T-297 done (one package, MEMORY D-277, D-278); "Done when" of T-293 corrected: only a call with a result or one of our error codes has a row; T-298: what the check with the Inspector needs; T-382: test `/mcp` behind the real proxy |
 | 2026-12-30 | 2.52 | T-368 done (MEMORY D-380); T-375: waiting time of 90 seconds at a stop, second Sentry project; T-378: test error from the real server; "Done when" of T-292 corrected: a counter of their own for failed token checks |
 | 2026-12-30 | 2.53 | T-379: what the privacy text says about Sentry; T-382: the `ERROR` lines of expected failures (MEMORY K-135) |
+| 2026-12-30 | 2.54 | T-357, T-358 done (MEMORY D-166, K-06); Notes for T-361 (scanner, stored files, tool calls of the fake, the other worker) and T-377 (`deploy.yml` exists) |

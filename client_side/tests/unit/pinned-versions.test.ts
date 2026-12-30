@@ -1,6 +1,6 @@
 /**
- * Node.js and Playwright are named in several files, but Dependabot changes
- * only one of them (MEMORY D-162). These tests fail until all places name the
+ * Node.js, Playwright, Redis and the Supabase CLI are named in several files,
+ * but Dependabot changes only one of them (MEMORY D-162). These tests fail until all places name the
  * same version, so an update cannot leave a place behind.
  */
 import { readFileSync } from "node:fs";
@@ -27,26 +27,62 @@ function findVersions(filePath: string, versionPattern: RegExp): string[] {
   return [...currentText.matchAll(versionPattern)].map((match) => match[1]);
 }
 
+const workflowPaths = [
+  ".github/workflows/ci.yml",
+  ".github/workflows/deploy.yml",
+];
+
 describe("pinned versions", () => {
   it("test_node_version_is_the_same_in_all_places", () => {
     const [imageVersion] = findVersions(
       "client_side/Dockerfile",
       /^FROM node:([\d.]+)-/gm,
     );
-    const setupSteps = findVersions(
-      ".github/workflows/ci.yml",
-      /uses: (actions\/setup-node)@/g,
-    );
 
     expect(imageVersion).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(setupSteps.length).toBeGreaterThan(0);
-    // Every job that installs Node.js names the version.
-    expect(
-      findVersions(".github/workflows/ci.yml", /node-version: "([^"]+)"/g),
-    ).toEqual(setupSteps.map(() => imageVersion));
+    for (const workflowPath of workflowPaths) {
+      const setupSteps = findVersions(
+        workflowPath,
+        /uses: (actions\/setup-node)@/g,
+      );
+      expect(setupSteps.length).toBeGreaterThan(0);
+      // Every job that installs Node.js names the version.
+      expect(findVersions(workflowPath, /node-version: "([^"]+)"/g)).toEqual(
+        setupSteps.map(() => imageVersion),
+      );
+    }
     expect(findVersions("docs/ARCHITECTURE.md", /node:([\d.]+)-/g)).toEqual([
       imageVersion,
     ]);
+  });
+
+  it("test_redis_version_is_the_same_in_all_places", () => {
+    const redisVersions = [
+      "docker-compose.yml",
+      "docker-compose.full-stack-tests.yml",
+      ".github/workflows/ci.yml",
+    ].map((filePath) => findVersions(filePath, /image: redis:([\d.]+)-alpine/g));
+
+    expect(redisVersions[0]).toHaveLength(1);
+    for (const versionsOfFile of redisVersions) {
+      expect(new Set(versionsOfFile)).toEqual(new Set(redisVersions[0]));
+    }
+  });
+
+  it("test_supabase_cli_version_is_the_same_in_all_places", () => {
+    const [readmeVersion] = findVersions(
+      "README.md",
+      /tested with version \*\*([\d.]+)\*\*/g,
+    );
+
+    expect(readmeVersion).toMatch(/^\d+\.\d+\.\d+$/);
+    for (const workflowPath of workflowPaths) {
+      const cliVersions = findVersions(
+        workflowPath,
+        /uses: supabase\/setup-cli@.*\n\s+with:\n\s+version: "([^"]+)"/g,
+      );
+      expect(new Set(cliVersions)).toEqual(new Set([readmeVersion]));
+    }
   });
 
   it("test_playwright_version_is_the_same_in_all_places", () => {

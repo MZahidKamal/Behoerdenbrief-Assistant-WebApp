@@ -552,4 +552,10 @@ def _build_provider(settings: Settings, provider_name: str) -> LlmProvider:
         return VertexGeminiLlmProvider(
             get_client=partial(get_google_cloud_client, access)
         )
+    # The settings refuse it too. This is the second lock, because a user would
+    # get invented answers about a real letter.
+    if settings.app_env == "production":
+        raise InvalidSettingsError(
+            "The fake AI provider must not be used when APP_ENV is production."
+        )
     return FakeLlmProvider()

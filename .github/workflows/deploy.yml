@@ -1,0 +1,158 @@
+# The steps after a green CI run on main (ARCHITECTURE §13.3). For now only the
+# full-stack tests; the migration and the deployment come with T-377.
+# Actions are pinned to a full commit SHA, as in ci.yml.
+name: Deploy
+
+on:
+  # After every CI run on main. The job below checks that it was green.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # A pull request that changes the full-stack tests proves them itself. This
+  # is no required check, so the path filter blocks nothing.
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/deploy.yml
+      - docker-compose.full-stack-tests.yml
+      - client_side/playwright.full-stack.config.ts
+      - client_side/tests/full-stack/**
+      - server_side/scripts/full_stack_clean_up.py
+      - supabase/**
+
+# Least privilege: the job only reads the code. It needs no GitHub secret.
+permissions:
+  contents: read
+
+# One run per branch: a new push cancels the older run of a pull request.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Full-stack tests: the built web app against the real API, worker, Supabase
+  # and Mailpit (ARCHITECTURE §9.3). All of it is deleted with the runner.
+  e2e:
+    # `push`: a pull request from a fork can also have a branch named `main`.
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: docker-compose.full-stack-tests.yml
+    steps:
+      # Exactly the commit that CI has checked, not a newer one on main.
+      - name: Check out the code
+        timeout-minutes: 3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      # The same step as in ci.yml, where a comment explains it.
+      - name: Reserve the ports of the local Supabase
+        run: |
+          reserved_ports="$(sysctl -n net.ipv4.ip_local_reserved_ports)"
+          sudo sysctl -w \
+            "net.ipv4.ip_local_reserved_ports=${reserved_ports:+$reserved_ports,}54320-54329"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.1"
+          cache: npm
+          cache-dependency-path: client_side/package-lock.json
+
+      - name: Install dependencies
+        working-directory: client_side
+        run: npm ci
+
+      - name: Read the Playwright version
+        id: playwright-version
+        working-directory: client_side
+        run: >-
+          node --print
+          "'version=' + require('./package-lock.json')
+          .packages['node_modules/@playwright/test'].version"
+          >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Playwright browser
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
+      - name: Install the Playwright browser
+        working-directory: client_side
+        run: npx playwright install --only-shell chromium
+
+      - name: Set up the Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: "3.4.0"
+
+      # The output holds the keys of this Supabase, so it is never shown. After
+      # a failure the list of the containers says which one did not start.
+      - name: Start Supabase
+        run: |
+          if ! supabase start > /dev/null 2>&1; then
+            docker ps --all --format '{{.Names}}: {{.Status}}'
+            echo "::error::supabase start failed. Its output is hidden, because it holds keys."
+            exit 1
+          fi
+
+      # The secret key goes only into a file for Compose. The build of the web
+      # app needs the publishable key, which every browser sees anyway.
+      - name: Hand over the Supabase keys
+        run: |
+          status="$(supabase status --output env 2> /dev/null)"
+          secret_key="$(sed -n 's/^SECRET_KEY="\(.*\)"$/\1/p' <<< "$status")"
+          publishable_key="$(sed -n 's/^PUBLISHABLE_KEY="\(.*\)"$/\1/p' <<< "$status")"
+          if [[ "$secret_key" != sb_secret_* || "$publishable_key" != sb_publishable_* ]]; then
+            echo "::error::supabase status did not give both keys."
+            exit 1
+          fi
+          echo "::add-mask::$secret_key"
+          echo "::add-mask::$publishable_key"
+          {
+            echo "SUPABASE_SECRET_KEY=$secret_key"
+            echo "SUPABASE_PUBLISHABLE_KEY=$publishable_key"
+          } > "$RUNNER_TEMP/supabase-keys.env"
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$publishable_key" >> "$GITHUB_ENV"
+
+      - name: Start the test stack
+        run: >-
+          docker compose --env-file "$RUNNER_TEMP/supabase-keys.env"
+          up --build --detach --wait
+
+      - name: Create the tables
+        run: >-
+          docker compose --env-file "$RUNNER_TEMP/supabase-keys.env"
+          exec -T server alembic upgrade head
+
+      - name: Run the full-stack tests (Playwright)
+        id: full-stack-tests
+        working-directory: client_side
+        run: npm run test:full-stack
+
+      # The log lines of the app hold no personal data and no secret
+      # (SECURITY §15).
+      - name: Show the log of the API and the worker
+        if: failure() && steps.full-stack-tests.outcome == 'failure'
+        run: >-
+          docker compose --env-file "$RUNNER_TEMP/supabase-keys.env"
+          logs --no-color server worker
+
+      # Only pictures. A trace would hold session tokens, so CI makes none
+      # (playwright.full-stack.config.ts).
+      - name: Upload the screenshots of failed tests
+        if: failure() && steps.full-stack-tests.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: full-stack-screenshots
+          path: client_side/test-results/full-stack/**/*.png
+          retention-days: 7
+          if-no-files-found: warn
