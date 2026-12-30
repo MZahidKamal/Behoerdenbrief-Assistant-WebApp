@@ -2,7 +2,8 @@
  * Ends the session of this browser, and remembers the logout until its request
  * has ended (SECURITY §4.2, MEMORY D-351). Supabase removes the session from
  * the browser first and only then asks the server to revoke it. But before
- * that it refreshes an old access token, and this has no time limit. So one
+ * that it refreshes an old access token, and with a silent server its tries
+ * take 30 seconds (each one ends by lib/auth-request.ts). So one shorter
  * limit counts from the start for everything, and after it the app removes the
  * session itself. A refresh that ends later finds its session gone and throws
  * the new one away (auth-js `_callRefreshToken`, the commit guard).

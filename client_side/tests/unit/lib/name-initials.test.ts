@@ -3,11 +3,26 @@
  * spec.md §2 "Avatar"): the first visible character of each name, not the
  * first code unit.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getNameInitials } from "@/lib/name-initials";
 
-describe("getNameInitials", () => {
+// Firefox has `Intl.Segmenter` only since 125 (MEMORY D-355).
+describe.each([
+  ["with_segmenter", Intl.Segmenter],
+  ["without_segmenter", undefined],
+])("getNameInitials %s", (_browserName, segmenterOfBrowser) => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "Intl",
+      Object.create(Intl, { Segmenter: { value: segmenterOfBrowser } }),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it.each([
     ["latin_names", "Rahim", "Uddin", "RU"],
     // The vowel sign stays with its consonant.

@@ -25,7 +25,10 @@ import { buildOwnAccount } from "@/tests/support/own-account";
 // The mocks are created before vi.mock runs, so the factories can use them.
 const { fakeApiClient, fakeLoginState, fakeNavigation } = vi.hoisted(() => ({
   fakeApiClient: { requestApi: vi.fn() },
-  fakeLoginState: { status: "loading" as AuthSessionStatus },
+  fakeLoginState: {
+    status: "loading" as AuthSessionStatus,
+    retrySession: vi.fn(),
+  },
   fakeNavigation: {
     pathname: "/dashboard",
     router: { replace: vi.fn(), push: vi.fn() },
@@ -47,6 +50,7 @@ vi.mock("@/lib/AuthSessionProvider", () => ({
     status: fakeLoginState.status,
     user: null,
     getAccessToken: async () => testAccessToken,
+    retrySession: fakeLoginState.retrySession,
   }),
 }));
 
@@ -329,6 +333,71 @@ describe("UserRouteGuard", () => {
     expect(screen.queryByText(errorTexts.rate_limited)).not.toBeNull();
     expect(screen.queryByText(errorTexts.service_unavailable)).toBeNull();
     expect(screen.queryByRole("status")?.textContent).toBe("");
+  });
+
+  // The session is stored, but could not be refreshed yet (T-467).
+  it("test_user_route_guard_shows_error_for_an_unavailable_session", () => {
+    // Act
+    renderUserRouteGuard("session_unavailable", "/dashboard");
+
+    // Assert: the user stays on the page, and no request goes out.
+    expect(screen.queryByText(userRouteGuardTexts.errorTitle)).not.toBeNull();
+    expect(screen.queryByText(errorTexts.network_error)).not.toBeNull();
+    expect(fakeNavigation.router.replace).not.toHaveBeenCalled();
+    expect(fakeApiClient.requestApi).not.toHaveBeenCalled();
+  });
+
+  it("test_user_route_guard_retries_an_unavailable_session_once", async () => {
+    // Arrange: the try does not end yet.
+    let endTry = (): void => undefined;
+    fakeLoginState.retrySession.mockReset();
+    fakeLoginState.retrySession.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          endTry = resolve;
+        }),
+    );
+    renderUserRouteGuard("session_unavailable", "/dashboard");
+    const retryButton = screen.getByRole("button", {
+      name: userRouteGuardTexts.retryButton,
+    });
+    const firstErrorText = screen.getByText(errorTexts.network_error);
+
+    // Act: two clicks, the second while the try runs.
+    fireEvent.click(retryButton);
+    fireEvent.click(retryButton);
+
+    // Assert
+    expect(fakeLoginState.retrySession).toHaveBeenCalledTimes(1);
+    expect(retryButton.getAttribute("aria-busy")).toBe("true");
+    expect(screen.queryByRole("status")?.textContent).toBe(
+      userRouteGuardTexts.loadingText,
+    );
+
+    // Act: the try fails. A new element, so a screen reader reads it again.
+    await act(async () => endTry());
+
+    // Assert
+    expect(retryButton.getAttribute("aria-busy")).toBeNull();
+    expect(firstErrorText.isConnected).toBe(false);
+    expect(screen.queryByText(errorTexts.network_error)).not.toBeNull();
+  });
+
+  it("test_user_route_guard_goes_on_when_the_session_is_back", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockResolvedValue(buildOwnAccount());
+    const { changeState } = renderUserRouteGuard(
+      "session_unavailable",
+      "/dashboard",
+    );
+
+    // Act
+    changeState({ status: "authenticated" });
+
+    // Assert
+    await waitFor(() => {
+      expect(screen.queryByText(guardedPageText)).not.toBeNull();
+    });
   });
 
   it("test_user_route_guard_adds_error_text_again_after_same_error", async () => {

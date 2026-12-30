@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NewPasswordForm } from "@/features/users/components/NewPasswordForm";
 import { ApiError } from "@/lib/api/client";
+import { SessionUnavailableError } from "@/lib/fresh-access-token";
 import { takePasswordChangedLogout } from "@/lib/session-end";
 import englishMessages from "@/messages/en.json";
 import { expectFieldStructure } from "@/tests/support/field-structure";
@@ -307,7 +308,9 @@ describe("NewPasswordForm", () => {
 
   it("test_new_password_form_treats_a_missing_session_as_an_invalid_link", async () => {
     // Arrange
-    getAccessTokenMock.mockResolvedValue(undefined);
+    getAccessTokenMock.mockRejectedValue(
+      buildPasswordChangeError(401, "authentication_required"),
+    );
     const onNewLinkNeeded = renderNewPasswordForm();
 
     // Act
@@ -316,6 +319,20 @@ describe("NewPasswordForm", () => {
     // Assert
     await waitFor(() => expect(onNewLinkNeeded).toHaveBeenCalledTimes(1));
     expect(onNewLinkNeeded).toHaveBeenCalledWith("invalid_link");
+    expect(fakeApiClient.requestApi).not.toHaveBeenCalled();
+  });
+
+  it("test_new_password_form_keeps_the_link_after_a_cut_off_refresh", async () => {
+    // Arrange
+    getAccessTokenMock.mockRejectedValue(new SessionUnavailableError());
+    const onNewLinkNeeded = renderNewPasswordForm();
+
+    // Act
+    submitPasswords();
+
+    // Assert
+    await waitForText(errorTexts.network_error);
+    expect(onNewLinkNeeded).not.toHaveBeenCalled();
     expect(fakeApiClient.requestApi).not.toHaveBeenCalled();
   });
 

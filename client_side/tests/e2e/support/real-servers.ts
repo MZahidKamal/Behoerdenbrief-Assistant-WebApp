@@ -39,6 +39,15 @@ export type LocalServer = {
   isUnreachable: boolean;
   /** Method, path and query of each request that arrived, no preflights. */
   arrivedRequests: string[];
+  /** The part of `arrivedRequests` that had no `Authorization` header. */
+  requestsWithoutToken: string[];
+  /**
+   * How many of the next requests get no answer, by method and path. The
+   * server has worked on them, and only their answers are lost.
+   */
+  lostAnswerCounts: Record<string, number>;
+  /** A path whose answers start, but whose bodies never end. */
+  endlessBodyPath: string | null;
   /**
    * Hold the answers to one method and path, for example `PATCH /api/v1/me`.
    *
@@ -65,6 +74,9 @@ async function startLocalServer(): Promise<{
     silentPath: null,
     isUnreachable: false,
     arrivedRequests: [],
+    requestsWithoutToken: [],
+    lostAnswerCounts: {},
+    endlessBodyPath: null,
     holdAnswers: (requestKey) => {
       const hold = Promise.withResolvers<void>();
       answerHolds.set(requestKey, hold.promise);
@@ -87,13 +99,22 @@ async function startLocalServer(): Promise<{
     // An upload is read to its end, or the browser would see a broken one.
     request.resume();
     if (!isPreflight) {
-      localServer.arrivedRequests.push(`${method} ${url.pathname}${url.search}`);
+      const arrivedRequest = `${method} ${url.pathname}${url.search}`;
+      localServer.arrivedRequests.push(arrivedRequest);
+      if (request.headers.authorization === undefined) {
+        localServer.requestsWithoutToken.push(arrivedRequest);
+      }
     }
     if (url.pathname === localServer.silentPath) {
       return;
     }
 
     const requestKey = `${method} ${url.pathname}`;
+    const lostAnswerCount = localServer.lostAnswerCounts[requestKey] ?? 0;
+    if (lostAnswerCount > 0) {
+      localServer.lostAnswerCounts[requestKey] = lostAnswerCount - 1;
+      return;
+    }
     const answer = isPreflight
       ? { status: 204 }
       : localServer.answers[requestKey];
@@ -109,6 +130,10 @@ async function startLocalServer(): Promise<{
           request.headers["access-control-request-headers"] ?? "*",
         "Content-Type": "application/json",
       });
+      if (!isPreflight && url.pathname === localServer.endlessBodyPath) {
+        response.write("{");
+        return;
+      }
       response.end(body === undefined ? undefined : JSON.stringify(body));
     };
     const hold = answerHolds.get(requestKey);

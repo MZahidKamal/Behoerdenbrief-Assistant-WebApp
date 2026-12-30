@@ -48,15 +48,25 @@ import {
   takePasswordChangedLogout,
   takeUnconfirmedChange,
 } from "@/lib/session-end";
+import { readStoredSession } from "@/lib/session-storage";
 import { getSupabaseAuthClient, type Session } from "@/lib/supabase";
 import { waitAtMost } from "@/lib/time-limit";
 
-// The longest time to read the session. Supabase may refresh its token first,
-// and has no limit of its own for a silent server.
+// The longest time to ask Supabase for the session. It may refresh its token
+// first, and that can take longer than this page should wait.
 const sessionReadLimitInMilliseconds = 3000;
 
-/** Read the session of now; null also when it cannot be read in time. */
+/**
+ * Read the session of now; null also when it cannot be read in time. The
+ * stored one is enough, also with an old token: the 2FA step is written in it.
+ * So a refresh that was cut off never ends the session here (T-467). Supabase
+ * is asked only when the browser has no storage.
+ */
 async function readSession(): Promise<Session | null> {
+  const storedSession = readStoredSession();
+  if (storedSession !== null) {
+    return storedSession;
+  }
   try {
     const answer = await waitAtMost(
       getSupabaseAuthClient().getSession(),

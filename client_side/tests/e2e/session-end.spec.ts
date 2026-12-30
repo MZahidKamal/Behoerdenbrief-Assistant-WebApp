@@ -527,6 +527,24 @@ test.describe("an older browser", () => {
     expect(countLogouts(servers)).toBe(1);
   });
 
+  // Firefox has `Intl.Segmenter` only since 125.
+  test("test_older_browser_opens_the_profile_without_a_segmenter", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Reflect.deleteProperty(Intl, "Segmenter");
+    });
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+
+    await openProfile(page);
+
+    // The initials of "Amina Rahman" in the page head.
+    await expect(page.getByText("AR", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => "Segmenter" in Intl)).toBe(false);
+    expect(pageErrors).toEqual([]);
+  });
+
   test("test_older_browser_leaves_after_mfa_required", async ({
     page,
     servers,

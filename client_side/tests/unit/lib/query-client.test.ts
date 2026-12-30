@@ -8,6 +8,7 @@ import { onlineManager, QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
+import { SessionUnavailableError } from "@/lib/fresh-access-token";
 import {
   createQueryClient,
   getQueryClient,
@@ -95,6 +96,11 @@ describe("createQueryClient", () => {
 });
 
 describe("shouldRetryQuery", () => {
+  // It has waited for its whole time limit already (T-467).
+  it("test_should_retry_query_returns_false_when_session_is_unavailable", () => {
+    expect(shouldRetryQuery(0, new SessionUnavailableError())).toBe(false);
+  });
+
   it.each([400, 401, 403, 404, 409, 422, 429, 499])(
     "test_should_retry_query_returns_false_when_api_error_status_is_%i",
     (status) => {

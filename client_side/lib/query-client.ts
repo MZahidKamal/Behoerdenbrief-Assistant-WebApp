@@ -5,6 +5,7 @@
 import { QueryClient } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/api/client";
+import { SessionUnavailableError } from "@/lib/fresh-access-token";
 
 // How often a failed query is tried again; the TanStack Query default.
 const maximumQueryRetryCount = 3;
@@ -16,14 +17,18 @@ let browserQueryClient: QueryClient | undefined;
 /**
  * Decide if a failed query is tried again.
  * A 4xx error (for example 401, 404, 422 or 429) does not change on a
- * retry, so it is never retried. Other errors, such as 5xx or a network
- * error, get up to 3 retries.
+ * retry, so it is never retried. A session that could not be refreshed has
+ * already waited for its whole time limit, so its error shows at once. Other
+ * errors, such as 5xx or a network error, get up to 3 retries.
  *
  * @param failureCount - How often the query has failed so far.
  * @param error - The error of the last try.
  * @returns True when the query should run again.
  */
 export function shouldRetryQuery(failureCount: number, error: Error): boolean {
+  if (error instanceof SessionUnavailableError) {
+    return false;
+  }
   if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
     return false;
   }

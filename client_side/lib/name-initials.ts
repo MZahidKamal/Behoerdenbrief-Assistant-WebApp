@@ -3,11 +3,24 @@
  * spec.md §2 "Avatar").
  */
 
-// Splits a text into the characters a person sees: a Bengali conjunct with
-// its vowel sign, or a letter with its accent, is one of them.
-const visibleCharacterSegmenter = new Intl.Segmenter(undefined, {
-  granularity: "grapheme",
-});
+// One character with all that belongs to it: the next letter of a Bengali
+// conjunct (after the sign U+09CD), and vowel signs, accents and joiners.
+const characterWithSignsPattern =
+  /[\s\S](?:\u09cd\u200d?\p{L}|[\p{M}\u200c\u200d])*/gu;
+
+/**
+ * Split a text into the characters a person sees: a Bengali conjunct with
+ * its vowel sign, or a letter with its accent, is one of them. Firefox has
+ * `Intl.Segmenter` only since 125 (MEMORY D-355); the pattern is good enough
+ * for a name without it.
+ */
+function splitIntoVisibleCharacters(text: string): string[] {
+  if (typeof Intl.Segmenter !== "function") {
+    return text.match(characterWithSignsPattern) ?? [];
+  }
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  return Array.from(segmenter.segment(text), ({ segment }) => segment);
+}
 
 // A letter, number, punctuation mark or symbol; not a space and not an
 // invisible sign such as the zero width space.
@@ -20,12 +33,11 @@ const visibleSignPattern = /[\p{L}\p{N}\p{P}\p{S}]/u;
  * @returns The character, or an empty text when the name has none.
  */
 function getFirstVisibleCharacter(name: string): string {
-  for (const { segment } of visibleCharacterSegmenter.segment(name)) {
-    if (visibleSignPattern.test(segment)) {
-      return segment;
-    }
-  }
-  return "";
+  return (
+    splitIntoVisibleCharacters(name).find((character) =>
+      visibleSignPattern.test(character),
+    ) ?? ""
+  );
 }
 
 /**

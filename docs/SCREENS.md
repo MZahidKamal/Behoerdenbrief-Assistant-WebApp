@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.49
+**Document Version:** 0.50
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -57,7 +57,7 @@ All routes are named in ARCHITECTURE §6 (0.48); the place of the 2FA set-up is 
 | API returns `403 account_deleted` | Logout → `/login` with the info "account deleted; you can reactivate it" and a link to S-07 |
 | Logged in, opens `/`, `/login` or `/register` | `/dashboard` |
 
-Built in T-104 (MEMORY D-237): the client guard `UserRouteGuard` in `app/(user)/layout.tsx` checks every user page; `next` holds path, query and hash, and is only set when the user was never logged in on the page (an ending session follows §2.3). An `active` account on `/complete-profile` goes to `/dashboard`. On `/`, `/login` and `/register` the redirect to `/dashboard` happens only when the first known status is logged in, so a login on the page keeps its own redirect. The `403 account_deleted` row works from every page except `/login`. Admin routes follow with S-16. Until the browser knows the login status, `/login` and `/register` show "Checking your login …" instead of the form, so a logged-in user never sees the form before `/dashboard` opens. Every end of a session on a user or admin page leads to `/login` with exactly one page load, also when it ends in the middle of a password change that waits for its 2FA code. `/login` and `/reset-password` keep their own steps (TASKS T-464, MEMORY D-355).
+Built in T-104 (MEMORY D-237): the client guard `UserRouteGuard` in `app/(user)/layout.tsx` checks every user page; `next` holds path, query and hash, and is only set when the user was never logged in on the page (an ending session follows §2.3). An `active` account on `/complete-profile` goes to `/dashboard`. On `/`, `/login` and `/register` the redirect to `/dashboard` happens only when the first known status is logged in, so a login on the page keeps its own redirect. The `403 account_deleted` row works from every page except `/login`. Admin routes follow with S-16. Until the browser knows the login status, `/login` and `/register` show "Checking your login …" instead of the form, so a logged-in user never sees the form before `/dashboard` opens. Every end of a session on a user or admin page leads to `/login` with exactly one page load, also when it ends in the middle of a password change that waits for its 2FA code. `/login` and `/reset-password` keep their own steps (TASKS T-464, MEMORY D-355). When a session is stored but its old token cannot be refreshed within about 10 seconds, a user page does not go to `/login`: it shows the error of the guard with "Try again", and it continues by itself when the refresh succeeds later. `/login` and `/register` show their form then, and a late session never takes the user away from it (TASKS T-467, MEMORY D-356).
 
 ## 2. Global Patterns
 
@@ -147,6 +147,7 @@ Phone (< 768 px):
 - After every logout and every `401`, user pages and admin pages show at once only "You are being logged out …" / "আপনাকে লগআউট করা হচ্ছে …" until the logout has ended, at most 3 seconds, also with an old token and without a network. Then `/login` loads. If another tab has logged in meanwhile, `/dashboard` loads instead. A logout in another tab leads to `/login` at once, also for a page from the back/forward cache. When the browser refuses to remove the session, the page comes back with the text "Logout failed. Please try again." under the site header (SECURITY §4.2, MEMORY D-351, D-355).
 - After `403 mfa_required` the page first waits for running changes, at most 10 seconds, and for a running letter upload until it ends. Then it goes to S-03, without a question of the browser. No change is sent twice.
 - When a change was refused with `403 mfa_required`, or was still running at an end of the session that the user did not start, `/login` gets `reason=change_unconfirmed` in place of `session_ended`: the same info alert with the text "Your last change may not have been saved. Please check it after you log in." / "আপনার শেষ পরিবর্তনটি হয়তো সংরক্ষিত হয়নি। লগইন করার পর অনুগ্রহ করে তা দেখে নিন।". The Logout button, a new password and a deleted account keep their own page (TASKS T-464, MEMORY D-355).
+- Supabase Auth gives no answer: each request ends after 10 seconds, then the button is free again and the existing error text of the form shows, never "wrong password" or "wrong code". When only the refresh of the login failed, an open page keeps its content, and loading or saving shows the normal network error. "Try again" and a new save really try the refresh again (TASKS T-467, MEMORY D-356).
 - `404 not_found` on a detail page → S-25 (also for resources of other users, API_DESIGN §2.3).
 
 ### 2.4 Basic pages (pages without an approved design)
@@ -943,3 +944,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-29 | 0.47 | S-13: an export has one or more parts, each with its own download button (TASKS T-339 – T-341, MEMORY D-371) |
 | 2026-12-29 | 0.48 | S-13: "Built so far" with the section "My data", button "Prepare my data", errors, wireframe (TASKS T-351, MEMORY D-372) |
 | 2026-12-30 | 0.49 | §1.1: every end of a session leads to `/login` with one page load; §2.3: a logout acts at once, running changes before the way to the 2FA code, `reason=change_unconfirmed`; S-03: where this info shows, and an error of "Cancel" (TASKS T-464, MEMORY D-355). The header had stayed at 0.47 |
+| 2026-12-30 | 0.50 | §1.1: a stored session that cannot be refreshed now shows an error with "Try again" in place of `/login`; §2.3: what the user sees when Supabase Auth gives no answer (TASKS T-467, MEMORY D-356) |

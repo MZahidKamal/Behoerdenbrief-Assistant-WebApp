@@ -48,6 +48,16 @@ vi.mock("@/lib/supabase", () => ({
   }),
 }));
 
+// Without a stored session the handler asks the fake Supabase client.
+const { readStoredSessionMock } = vi.hoisted(() => ({
+  readStoredSessionMock: vi.fn(),
+}));
+
+vi.mock("@/lib/session-storage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/session-storage")>()),
+  readStoredSession: readStoredSessionMock,
+}));
+
 // jsdom cannot load a new page, so the full page load is a fake.
 vi.mock("@/lib/browser-navigation", () => ({
   replaceLocation: fakeBrowserNavigation.replaceLocation,
@@ -202,6 +212,8 @@ beforeEach(() => {
   signOutMock.mockReset();
   signOutMock.mockResolvedValue({ error: null });
   getSessionMock.mockReset();
+  readStoredSessionMock.mockReset();
+  readStoredSessionMock.mockReturnValue(null);
   fakeBrowserNavigation.replaceLocation.mockReset();
   fakeLoginState.hasLogoutFailed = false;
   fakeLoginState.sessionEndPage = null;
@@ -613,6 +625,39 @@ describe("ExpiredSessionHandler: running changes", () => {
       fakeBrowserNavigation.replaceLocation,
     ).toHaveBeenCalledExactlyOnceWith(changeUnconfirmedPath);
     expect(takeUnconfirmedChange()).toBe(false);
+  });
+
+  // The address can change between the end and the work of the handler.
+  it("test_unconfirmed_change_leads_back_to_the_page_of_the_end", async () => {
+    const { changeStatus } = renderExpiredSessionHandler("authenticated");
+    rememberUnconfirmedChange();
+    const { pathname, search, hash } = window.location;
+    fakeLoginState.sessionEndPage = { pathname, search, hash };
+    window.history.replaceState(null, "", "/login");
+
+    changeStatus("unauthenticated");
+
+    expect(
+      fakeBrowserNavigation.replaceLocation,
+    ).toHaveBeenCalledExactlyOnceWith(changeUnconfirmedPath);
+  });
+
+  // A silent server cannot end a session that the browser still holds (T-467).
+  it("test_stored_session_is_enough_to_ask_for_the_code", async () => {
+    getSessionMock.mockReturnValue(new Promise(() => undefined));
+    readStoredSessionMock.mockReturnValue({
+      access_token: `invented.${btoa(JSON.stringify({ aal: "aal1" }))}.invented`,
+      user: { factors: [{ status: "verified" }] },
+    });
+    const { queryClient } = renderExpiredSessionHandler("authenticated");
+
+    await getMfaRequired(queryClient);
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect(
+      fakeBrowserNavigation.replaceLocation,
+    ).toHaveBeenCalledExactlyOnceWith(plainLoginPath);
+    expect(signOutMock).not.toHaveBeenCalled();
   });
 });
 

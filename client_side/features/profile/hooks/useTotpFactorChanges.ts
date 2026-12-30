@@ -9,8 +9,15 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { ownTotpFactorQueryKey } from "@/features/profile/hooks/useOwnTotpFactor";
 import { SecondFactorCodeError } from "@/features/users/login-errors";
-import { verifyTotpCode } from "@/features/users/totp-verification";
-import { getSupabaseAuthClient } from "@/lib/supabase";
+import {
+  getVerifiedTotpFactorId,
+  refreshSessionBeforeSecondFactorStep,
+  verifyTotpCode,
+} from "@/features/users/totp-verification";
+import {
+  getSupabaseAuthClient,
+  type SupabaseAuthClient,
+} from "@/lib/supabase";
 
 /** What a started setup shows: the QR code and the secret. */
 export type TotpSetup = {
@@ -50,9 +57,14 @@ export function buildQrCodeImageSource(qrCode: string): string {
   return `${qrCodeDataUrlPrefix}${encodeURIComponent(svgText)}`;
 }
 
+// The status of an error without an answer: no network, or cut off by the
+// time limit. The server may have done the step all the same (T-467).
+const noAnswerStatus = 0;
+
 /**
  * Give a mutation that starts the setup: a setup left half-way is removed
- * first, then a new TOTP factor is enrolled.
+ * first, then a new TOTP factor is enrolled. So a factor whose enroll answer
+ * got lost is gone after the next start.
  *
  * @returns The TanStack Query mutation; its data is the setup. Its
  *   `error` is a SecondFactorCodeError.
@@ -61,6 +73,7 @@ export function useStartTotpSetup() {
   return useMutation({
     mutationFn: async (): Promise<TotpSetup> => {
       const supabaseAuthClient = getSupabaseAuthClient();
+      await refreshSessionBeforeSecondFactorStep();
       const { data: factors, error: listError } =
         await supabaseAuthClient.mfa.listFactors();
       if (listError) {
@@ -70,11 +83,15 @@ export function useStartTotpSetup() {
         (factor) =>
           factor.factor_type === "totp" && factor.status === "unverified",
       );
-      await Promise.all(
+      const removals = await Promise.all(
         unverifiedTotpFactors.map((factor) =>
           supabaseAuthClient.mfa.unenroll({ factorId: factor.id }),
         ),
       );
+      // A silent server would only let the user wait a second time.
+      if (removals.some(({ error }) => error?.status === noAnswerStatus)) {
+        throw new SecondFactorCodeError(noAnswerStatus);
+      }
 
       const { data, error } = await supabaseAuthClient.mfa.enroll({
         factorType: "totp",
@@ -109,17 +126,42 @@ export function useConfirmTotpSetup() {
 }
 
 /**
- * Give a mutation that removes the unverified factor of a cancelled
- * setup. A failure is not shown: the next setup removes the factor.
+ * Give a mutation that removes the factor of a cancelled setup. A failure is
+ * not shown: the next setup removes the factor, and the settings then show
+ * what Supabase Auth has.
  *
  * @returns The TanStack Query mutation; its variable is the factor id.
  */
 export function useCancelTotpSetup() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (factorId: string): Promise<void> => {
-      await getSupabaseAuthClient().mfa.unenroll({ factorId });
+      const supabaseAuthClient = getSupabaseAuthClient();
+      await refreshSessionBeforeSecondFactorStep();
+      const { error } = await supabaseAuthClient.mfa.unenroll({ factorId });
+      if (error && error.status !== noAnswerStatus) {
+        // The answer to a good code can have been lost. 2FA is then on, and
+        // the server removes the factor only for the session with the 2FA
+        // step, which a refresh brings to this browser.
+        await supabaseAuthClient.refreshSession();
+        await supabaseAuthClient.mfa.unenroll({ factorId });
+      }
     },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ownTotpFactorQueryKey }),
   });
+}
+
+/** Tell whether the server has no such verified factor any more. */
+async function isTotpFactorGone(
+  supabaseAuthClient: SupabaseAuthClient,
+  factorId: string,
+): Promise<boolean> {
+  try {
+    return (await getVerifiedTotpFactorId(supabaseAuthClient)) !== factorId;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -134,9 +176,21 @@ export function useTurnOffTotp() {
   return useMutation({
     mutationFn: async ({ factorId, code }: TotpCodeCheck): Promise<void> => {
       const supabaseAuthClient = getSupabaseAuthClient();
-      await verifyTotpCode(supabaseAuthClient, factorId, code);
+      try {
+        await verifyTotpCode(supabaseAuthClient, factorId, code);
+      } catch (error) {
+        // An earlier try can have removed the factor without an answer. The
+        // server then knows no factor to check, and no code is wrong.
+        const isRefused =
+          error instanceof SecondFactorCodeError &&
+          error.status !== noAnswerStatus;
+        if (isRefused && (await isTotpFactorGone(supabaseAuthClient, factorId))) {
+          return;
+        }
+        throw error;
+      }
       const { error } = await supabaseAuthClient.mfa.unenroll({ factorId });
-      if (error) {
+      if (error && !(await isTotpFactorGone(supabaseAuthClient, factorId))) {
         throw new SecondFactorCodeError(error.status);
       }
     },
