@@ -7,6 +7,7 @@
  * TanStack Query: a mutation keeps what its function returns.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 
 import { recheckAdminAccessAfterRefusal } from "@/features/admin/admin-authority-list-refresh";
 import type { McpAccessTokenCreateRequest } from "@/features/admin/admin-list-types";
@@ -15,6 +16,7 @@ import { isAnswerLost } from "@/features/admin/mcp-access-token-rules";
 import { requestApi } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
 import { useAuthSession } from "@/lib/AuthSessionProvider";
+import { useOnPageLeave } from "@/lib/useClearSecretsOnLeave";
 
 const listName = "mcp-access-tokens";
 
@@ -84,9 +86,14 @@ export function useCreateMcpAccessToken(
 ) {
   const queryClient = useQueryClient();
   const { getAccessToken } = useAuthSession();
+  const leaveCountRef = useRef(0);
+  useOnPageLeave(() => {
+    leaveCountRef.current += 1;
+  });
   return useMutation({
     retry: false,
     mutationFn: async (request: McpAccessTokenCreateRequest): Promise<void> => {
+      const leaveCountAtStart = leaveCountRef.current;
       // An error here comes before the request, so no answer is lost.
       const accessToken = await getAccessToken();
       const abortController = new AbortController();
@@ -103,6 +110,10 @@ export function useCreateMcpAccessToken(
             signal: abortController.signal,
           },
         );
+        // The user left the page before the answer: nobody sees the token.
+        if (leaveCountRef.current !== leaveCountAtStart) {
+          throw new LostTokenAnswerError();
+        }
         showToken(createdToken.token, createdToken.partner_name);
       } catch (error) {
         throw isAnswerLost(error) ? new LostTokenAnswerError() : error;

@@ -391,11 +391,13 @@ export function RegistrationForm({
   // error is shown above the form.
   function sendRegistration(formValues: RegistrationFormValues) {
     const registrationRequest = toRegistrationRequest(formValues);
+    // The mutation keeps the function below, so it gets only the email.
+    const { email } = registrationRequest;
     createRegistration.mutate(registrationRequest, {
       onSuccess: () => {
         // The code page needs the email, but never in the URL (SCREENS
         // S-04), so it stays in memory.
-        rememberRegistrationEmail(registrationRequest.email);
+        rememberRegistrationEmail(email);
         router.push("/verify-code");
       },
       onError: (error) => {

@@ -3,8 +3,6 @@
  * then ends the recovery session (API_DESIGN §2.1, §4.3; SCREENS S-06;
  * MEMORY D-170, D-236).
  */
-import { useMutation } from "@tanstack/react-query";
-
 import { RecoveryLinkFailedError } from "@/features/users/password-reset-errors";
 import type { PasswordChangeRequest } from "@/features/users/password-reset-form-schemas";
 import { requestApi } from "@/lib/api";
@@ -15,6 +13,7 @@ import {
   rememberPasswordChangedLogout,
   takePasswordChangedLogout,
 } from "@/lib/session-end";
+import { useSecretMutation } from "@/lib/useSecretMutation";
 
 // The status that stands for a missing recovery session: the page shows
 // the "link does not work" text.
@@ -36,10 +35,8 @@ const missingSessionStatus = 401;
 export function useSetNewPassword() {
   const { getAccessToken } = useAuthSession();
 
-  return useMutation({
-    mutationFn: async (
-      passwordChangeRequest: PasswordChangeRequest,
-    ): Promise<void> => {
+  return useSecretMutation(
+    async (passwordChangeRequest: PasswordChangeRequest): Promise<void> => {
       const accessToken = await getAccessToken().catch((error: unknown) => {
         // Without a session the link has to be opened again. A session that
         // could not be refreshed now keeps its network error.
@@ -64,5 +61,5 @@ export function useSetNewPassword() {
         throw logoutError;
       }
     },
-  });
+  );
 }

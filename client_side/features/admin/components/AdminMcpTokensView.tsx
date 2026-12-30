@@ -6,7 +6,7 @@
  * button that ends a token. A token is never deleted.
  */
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,7 @@ import {
   formatIsoDateAsGermanDate,
   formatTimeStampAsGermanDateAndTime,
 } from "@/lib/german-date";
+import { useOnPageLeave } from "@/lib/useClearSecretsOnLeave";
 import { useFormCloseStatus } from "@/lib/useFormCloseStatus";
 
 // The message key and the look of each state.
@@ -152,18 +153,9 @@ function AdminMcpTokensContent() {
     },
   });
 
-  // The browser can keep a left page in memory and show it again with
-  // "Back". The secret must not come back with it.
-  useEffect(() => {
-    /** Forget the new token. */
-    function forgetNewToken() {
-      setNewToken(null);
-    }
-    window.addEventListener("pagehide", forgetNewToken);
-    return () => {
-      window.removeEventListener("pagehide", forgetNewToken);
-    };
-  }, []);
+  // A left page can be shown again with "Back". The secret must not come
+  // back with it.
+  useOnPageLeave(() => setNewToken(null));
 
   /** Give the line about the last closed dialog. */
   function getStatusText(): string {

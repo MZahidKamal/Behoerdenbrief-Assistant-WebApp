@@ -2,14 +2,13 @@
  * Hook that checks the token hash of a password reset link with Supabase
  * Auth in the browser (SCREENS S-06, MEMORY D-236).
  */
-import { useMutation } from "@tanstack/react-query";
-
 import {
   RecoveryLinkFailedError,
   recoveryLinkType,
 } from "@/features/users/password-reset-errors";
 import { isSecondFactorRequired } from "@/lib/second-factor-session";
 import { getSupabaseAuthClient } from "@/lib/supabase";
+import { useSecretMutation } from "@/lib/useSecretMutation";
 
 /**
  * Give a mutation that checks a reset link with `verifyOtp`.
@@ -23,10 +22,8 @@ import { getSupabaseAuthClient } from "@/lib/supabase";
  *   is a RecoveryLinkFailedError when Supabase Auth refused the link.
  */
 export function useCheckRecoveryLink() {
-  return useMutation({
-    mutationFn: async (
-      tokenHash: string,
-    ): Promise<{ isSecondFactorRequired: boolean }> => {
+  return useSecretMutation(
+    async (tokenHash: string): Promise<{ isSecondFactorRequired: boolean }> => {
       const { data, error } = await getSupabaseAuthClient().verifyOtp({
         token_hash: tokenHash,
         type: recoveryLinkType,
@@ -41,5 +38,5 @@ export function useCheckRecoveryLink() {
           data.session !== null && isSecondFactorRequired(data.session),
       };
     },
-  });
+  );
 }

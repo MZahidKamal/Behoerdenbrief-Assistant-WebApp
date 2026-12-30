@@ -4,14 +4,13 @@
  * again with the current password, then sends the new password to the
  * API with the access token of that new login.
  */
-import { useMutation } from "@tanstack/react-query";
-
 import { LoginFailedError } from "@/features/users/login-errors";
 import type { PasswordChangeRequest } from "@/features/users/password-reset-form-schemas";
 import { verifyOwnTotpCode } from "@/features/users/totp-verification";
 import { requestApi } from "@/lib/api";
 import { runSessionUpgrade } from "@/lib/session-upgrade";
 import { getSupabaseAuthClient } from "@/lib/supabase";
+import { useSecretMutation } from "@/lib/useSecretMutation";
 
 /** What a password change needs. */
 export type OwnPasswordChange = {
@@ -77,11 +76,10 @@ async function changeOwnPassword({
  *   when the API refused the change.
  */
 export function useChangeOwnPassword() {
-  return useMutation({
-    // Between the new login and the code check, the session of a user with
-    // 2FA is at `aal1`. ExpiredSessionHandler waits for the end of the whole
-    // change before it judges a `403 mfa_required` (MEMORY D-211).
-    mutationFn: (passwordChange: OwnPasswordChange) =>
-      runSessionUpgrade(() => changeOwnPassword(passwordChange)),
-  });
+  // Between the new login and the code check, the session of a user with
+  // 2FA is at `aal1`. ExpiredSessionHandler waits for the end of the whole
+  // change before it judges a `403 mfa_required` (MEMORY D-211).
+  return useSecretMutation((passwordChange: OwnPasswordChange) =>
+    runSessionUpgrade(() => changeOwnPassword(passwordChange)),
+  );
 }

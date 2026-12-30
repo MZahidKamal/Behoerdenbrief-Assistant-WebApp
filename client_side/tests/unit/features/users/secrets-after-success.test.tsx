@@ -1,5 +1,6 @@
 /**
- * No typed secret stays after a form was successful (MEMORY K-136). Next.js
+ * No sent secret stays in a form after its page was left, also after a failed
+ * request (MEMORY K-136, K-137). Next.js
  * keeps the page before hidden in the document with React Activity, so these
  * tests hide the form in the same way and show it again, like "Back".
  */
@@ -17,6 +18,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PasswordChangeForm } from "@/features/profile/components/PasswordChangeForm";
 import { LoginForm } from "@/features/users/components/LoginForm";
+import { NewPasswordForm } from "@/features/users/components/NewPasswordForm";
 import { RegistrationForm } from "@/features/users/components/RegistrationForm";
 import { SecondFactorStep } from "@/features/users/components/SecondFactorStep";
 import { VerificationCodeForm } from "@/features/users/components/VerificationCodeForm";
@@ -37,7 +39,10 @@ const fakes = vi.hoisted(() => ({
   requestApi: vi.fn(),
   signInWithPassword: vi.fn(),
   router: { push: vi.fn(), replace: vi.fn() },
-  session: { status: "unauthenticated" as AuthSessionStatus },
+  session: {
+    status: "unauthenticated" as AuthSessionStatus,
+    getAccessToken: async () => "invented-access-token",
+  },
   // Reads the values that react-hook-form keeps, for every form of a test.
   formValueReaders: new Set<() => unknown>(),
 }));
@@ -85,7 +90,8 @@ vi.mock("@/lib/AuthSessionProvider", () => ({
 
 vi.mock("next/navigation", () => ({ useRouter: () => fakes.router }));
 
-const { registration, login, verificationCode, profile } = englishMessages;
+const { registration, login, passwordReset, verificationCode, profile } =
+  englishMessages;
 const testEmail = "rahim@example.com";
 const testPassword = "an-invented-passphrase";
 const testNewPassword = "another-made-up-passphrase";
@@ -159,6 +165,20 @@ function sendLogin(hasSecondFactor: boolean) {
   pressButton(login.submit);
 }
 
+/** Let the API refuse every request. */
+function refuseApiRequests() {
+  fakes.requestApi.mockRejectedValue(
+    new ApiError({
+      status: 503,
+      code: "service_unavailable",
+      title: "Request failed",
+      detail: null,
+      instance: "/api/v1/registrations",
+      fieldErrors: [],
+    }),
+  );
+}
+
 /** Say where a secret still is: in a field or in the state of a form. */
 function findSecret(secret: string): string[] {
   const fields = [...document.querySelectorAll("input")]
@@ -211,27 +231,82 @@ describe("typed secrets after success", () => {
     );
   });
 
-  it("test_registration_password_stays_when_request_failed", async () => {
-    fakes.requestApi.mockRejectedValue(
-      new ApiError({
-        status: 503,
-        code: "service_unavailable",
-        title: "Request failed",
-        detail: null,
-        instance: "/api/v1/registrations",
-        fieldErrors: [],
-      }),
-    );
+  it("test_registration_password_is_gone_when_page_is_left_after_error", async () => {
+    refuseApiRequests();
     const renderPage = renderOnPage(() => <RegistrationForm />);
     sendRegistration();
     await screen.findByText(registration.apiErrorTitle);
+    // For a second try the password is still there.
+    expect(screen.getByLabelText(registration.passwordLabel)).toHaveProperty("value",
+      testPassword,
+    );
 
+    renderPage("hidden");
+
+    expect(findSecret(testPassword)).toEqual([]);
+    renderPage("visible");
+    expect(screen.getByLabelText(registration.emailLabel)).toHaveProperty("value",
+      testEmail,
+    );
+  });
+
+  it("test_registration_password_stays_when_form_was_not_sent", () => {
+    const renderPage = renderOnPage(() => <RegistrationForm />);
+    typeIntoField(registration.passwordLabel, testPassword);
+
+    // The user reads another page, such as the privacy terms, and comes back.
     renderPage("hidden");
     renderPage("visible");
 
     expect(screen.getByLabelText(registration.passwordLabel)).toHaveProperty("value",
       testPassword,
     );
+  });
+
+  it("test_registration_password_is_gone_when_browser_leaves_the_app", async () => {
+    refuseApiRequests();
+    renderOnPage(() => <RegistrationForm />);
+    sendRegistration();
+    await screen.findByText(registration.apiErrorTitle);
+
+    // The browser can keep the page in memory for its "Back".
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+
+    expect(findSecret(testPassword)).toEqual([]);
+  });
+
+  it("test_new_password_is_gone_when_page_is_left_after_error", async () => {
+    refuseApiRequests();
+    const renderPage = renderOnPage(() => (
+      <NewPasswordForm onNewLinkNeeded={vi.fn()} />
+    ));
+    typeIntoField(passwordReset.newPasswordLabel, testNewPassword);
+    typeIntoField(passwordReset.passwordRepeatLabel, testNewPassword);
+    pressButton(passwordReset.newPasswordSubmit);
+    await screen.findByText(passwordReset.apiErrorTitle);
+
+    renderPage("hidden");
+
+    expect(findSecret(testNewPassword)).toEqual([]);
+  });
+
+  it("test_email_code_is_gone_when_a_new_code_was_asked_after_it", async () => {
+    refuseApiRequests();
+    const renderPage = renderOnPage(() => <VerificationCodeForm />);
+    typeIntoField(verificationCode.emailLabel, testEmail);
+    typeIntoField(verificationCode.codeLabel, testCode);
+    pressButton(verificationCode.submit);
+    await screen.findByText(verificationCode.apiErrorTitle);
+    fakes.requestApi.mockReset();
+    // "Send code again" forgets the first request, but the code was sent.
+    pressButton(verificationCode.resendButton);
+    await waitFor(() => expect(fakes.requestApi).toHaveBeenCalled());
+
+    await act(async () => renderPage("hidden"));
+
+    expect(findSecret(testCode)).toEqual([]);
   });
 
   it("test_login_password_is_gone_when_page_is_left", async () => {

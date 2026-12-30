@@ -8,7 +8,6 @@
  * D-292).
  */
 import { zodResolver } from "@hookform/resolvers/zod";
-import type { UseMutationResult } from "@tanstack/react-query";
 import { useTranslations, type Messages } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -37,6 +36,7 @@ import {
   keepFieldFocusOnMouseDown,
 } from "@/lib/form-fields";
 import { useClearSecretsOnLeave } from "@/lib/useClearSecretsOnLeave";
+import type { SecretMutation } from "@/lib/useSecretMutation";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -81,8 +81,8 @@ export function SecondFactorStep({
 
 /** Props of the SecondFactorCodeStep component. */
 export type SecondFactorCodeStepProps<Result> = {
-  /** The mutation that checks the code; its variable is the code. */
-  verifySecondFactor: UseMutationResult<Result, Error, string>;
+  /** The mutation that checks the code; it takes the code. */
+  verifySecondFactor: SecretMutation<string, Result>;
   /** Called with the result of the mutation after a good code, if given. */
   onVerified?: (result: Result) => void;
   /** Called after Cancel ended the session in this browser. */

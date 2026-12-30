@@ -5,8 +5,9 @@
  * a fake, so no network call is made.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { Activity } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -58,9 +59,11 @@ const inventedSecret = "INVENTEDSECRETKEY";
 const qrCodeDataUrlPrefix = "data:image/svg+xml;utf-8,";
 
 /**
- * Render the 2FA settings inside the providers.
+ * Render the 2FA settings inside the providers, on a page that can be left:
+ * Next.js keeps a left page hidden in the document with React Activity.
  *
  * @param twoFactorSettingsProps - The props; none if not given.
+ * @returns A function that shows or hides the page.
  */
 function renderTwoFactorSettings(
   twoFactorSettingsProps: TwoFactorSettingsProps = {},
@@ -68,13 +71,17 @@ function renderTwoFactorSettings(
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  render(
+  const buildPage = (mode: "visible" | "hidden") => (
     <NextIntlClientProvider locale="en" messages={englishMessages}>
       <QueryClientProvider client={queryClient}>
-        <TwoFactorSettings {...twoFactorSettingsProps} />
+        <Activity mode={mode}>
+          <TwoFactorSettings {...twoFactorSettingsProps} />
+        </Activity>
       </QueryClientProvider>
-    </NextIntlClientProvider>,
+    </NextIntlClientProvider>
   );
+  const { rerender } = render(buildPage("visible"));
+  return (mode: "visible" | "hidden") => rerender(buildPage(mode));
 }
 
 /**
@@ -728,5 +735,131 @@ describe("TwoFactorSettings", () => {
     // Assert
     expect(fakes.challenge).toHaveBeenCalledTimes(1);
     expect(getButton(profileTexts.cancelButton).disabled).toBe(true);
+  });
+});
+
+/** Say which secrets of the setup are in the document, also hidden ones. */
+function findSetupSecrets(): string[] {
+  const fieldValues = [...document.querySelectorAll("input")].map(
+    ({ value }) => value,
+  );
+  return [
+    ...(document.querySelector("img") === null ? [] : ["QR code"]),
+    ...(fieldValues.includes(inventedSecret) ? ["key"] : []),
+  ];
+}
+
+describe("TwoFactorSettings when the page is left (MEMORY K-137)", () => {
+  it("test_leaving_the_setup_removes_key_and_qr_code_and_shows_start", async () => {
+    const setPageMode = renderTwoFactorSettings();
+    await openSetup();
+    fireEvent.click(getButton(profileTexts.showTwoFactorSecret));
+    expect(findSetupSecrets()).toEqual(["QR code", "key"]);
+
+    setPageMode("hidden");
+
+    await waitFor(() => expect(findSetupSecrets()).toEqual([]));
+    // Only this device forgets it; the next start removes the old factor.
+    expect(fakes.unenroll).not.toHaveBeenCalled();
+    setPageMode("visible");
+    expect((await findButton(profileTexts.turnOnTwoFactorButton)).disabled).toBe(
+      false,
+    );
+    fakes.listFactors.mockResolvedValue(
+      buildFactorList([buildTotpFactor(newFactorId, "unverified")]),
+    );
+    await openSetup();
+    expect(fakes.unenroll).toHaveBeenCalledExactlyOnceWith({
+      factorId: newFactorId,
+    });
+  });
+
+  it("test_setup_answer_after_leaving_is_not_shown", async () => {
+    const enrollAnswer = await fakes.enroll();
+    fakes.enroll.mockClear();
+    let sendAnswer: (answer: unknown) => void = () => {};
+    fakes.enroll.mockReturnValue(
+      new Promise((resolve) => {
+        sendAnswer = resolve;
+      }),
+    );
+    const setPageMode = renderTwoFactorSettings();
+    fireEvent.click(await findButton(profileTexts.turnOnTwoFactorButton));
+    await waitFor(() => expect(fakes.enroll).toHaveBeenCalled());
+
+    setPageMode("hidden");
+    await act(async () => sendAnswer(enrollAnswer));
+
+    expect(findSetupSecrets()).toEqual([]);
+    await act(async () => setPageMode("visible"));
+    expect(findSetupSecrets()).toEqual([]);
+    expect(
+      getButton(profileTexts.turnOnTwoFactorButton).getAttribute("aria-busy"),
+    ).not.toBe("true");
+  });
+
+  it("test_setup_stays_when_the_user_changes_to_another_browser_tab", async () => {
+    renderTwoFactorSettings();
+    await openSetup();
+
+    // The user opens the authenticator app or another tab.
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("blur"));
+    });
+
+    expect(findSetupSecrets()).toEqual(["QR code", "key"]);
+  });
+
+  it("test_setup_is_gone_when_the_browser_leaves_the_app", async () => {
+    renderTwoFactorSettings();
+    await openSetup();
+
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+
+    expect(findSetupSecrets()).toEqual([]);
+  });
+
+  it("test_running_confirmation_ends_when_the_setup_is_left", async () => {
+    let sendAnswer: () => void = () => {};
+    fakes.verify.mockReturnValue(
+      new Promise((resolve) => {
+        sendAnswer = () =>
+          resolve({ data: { access_token: "invented-token" }, error: null });
+      }),
+    );
+    const setPageMode = renderTwoFactorSettings();
+    await openSetup();
+    submitCode("123456", profileTexts.confirmTwoFactorButton);
+    await waitFor(() => expect(fakes.verify).toHaveBeenCalled());
+
+    setPageMode("hidden");
+    await waitFor(() => expect(findSetupSecrets()).toEqual([]));
+    setPageMode("visible");
+
+    // A new start now would remove the factor that the server confirms.
+    const startButton = await findButton(profileTexts.turnOnTwoFactorButton);
+    expect(startButton.getAttribute("aria-busy")).toBe("true");
+    giveVerifiedFactor();
+    await act(async () => sendAnswer());
+    expect(await screen.findByText(profileTexts.twoFactorOnText)).not.toBeNull();
+    expect(fakes.unenroll).not.toHaveBeenCalled();
+  });
+
+  it("test_turn_off_code_is_gone_when_the_page_is_left", async () => {
+    giveVerifiedFactor();
+    fakes.verify.mockResolvedValue(buildAuthErrorAnswer(500));
+    const setPageMode = renderTwoFactorSettings();
+    fireEvent.click(await findButton(profileTexts.turnOffTwoFactorButton));
+    submitCode("482913", profileTexts.turnOffTwoFactorButton);
+    await screen.findByText(profileTexts.twoFactorErrorTitle);
+    const codeField = screen.getByLabelText(profileTexts.twoFactorCodeLabel);
+    expect(codeField).toHaveProperty("value", "482913");
+
+    setPageMode("hidden");
+
+    expect(codeField).toHaveProperty("value", "");
   });
 });

@@ -135,9 +135,10 @@ function PasswordResetSteps() {
   const checkRecoveryLink = useCheckRecoveryLink();
   const { mutate: startLinkCheck } = checkRecoveryLink;
   const verifyResetSecondFactor = useVerifyResetSecondFactor();
-  // The token hash is read once; the URL loses it before the check.
-  const [recoveryTokenHash] = useState(() =>
-    readRecoveryTokenHash(window.location.search),
+  // Only whether there is a link: the state never keeps the token hash
+  // (MEMORY K-137).
+  const [hasRecoveryLink] = useState(
+    () => readRecoveryTokenHash(window.location.search) !== null,
   );
   // A link can be checked only once, also when React runs effects twice.
   const hasStartedLinkCheckRef = useRef(false);
@@ -148,17 +149,22 @@ function PasswordResetSteps() {
   // Remove the token hash from the URL and the history first, then check
   // it with Supabase Auth.
   useEffect(() => {
-    if (recoveryTokenHash === null || hasStartedLinkCheckRef.current) {
+    const recoveryTokenHash = readRecoveryTokenHash(window.location.search);
+    if (
+      !hasRecoveryLink ||
+      recoveryTokenHash === null ||
+      hasStartedLinkCheckRef.current
+    ) {
       return;
     }
     hasStartedLinkCheckRef.current = true;
     window.history.replaceState(null, "", resetPasswordPath);
     startLinkCheck(recoveryTokenHash);
-  }, [recoveryTokenHash, startLinkCheck]);
+  }, [hasRecoveryLink, startLinkCheck]);
 
   // While the link is checked: only the title and a status text.
   const isCheckingLink =
-    recoveryTokenHash !== null &&
+    hasRecoveryLink &&
     newLinkReason === null &&
     !checkRecoveryLink.isError &&
     !checkRecoveryLink.isSuccess;

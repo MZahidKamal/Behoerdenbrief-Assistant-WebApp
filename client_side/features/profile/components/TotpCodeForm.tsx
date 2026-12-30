@@ -26,6 +26,7 @@ import {
   joinDescriptionIds,
   keepFieldFocusOnMouseDown,
 } from "@/lib/form-fields";
+import { useClearSecretsOnLeave } from "@/lib/useClearSecretsOnLeave";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -99,6 +100,7 @@ export function TotpCodeForm({
     register,
     handleSubmit,
     setError,
+    setValue,
     formState: { errors },
   } = useForm<SecondFactorCodeFormInput, unknown, SecondFactorCodeFormValues>({
     resolver: zodResolver(secondFactorCodeFormSchema),
@@ -106,6 +108,8 @@ export function TotpCodeForm({
     mode: "onBlur",
     shouldFocusError: false,
   });
+  const [hasSentCode, setHasSentCode] = useState(false);
+  useClearSecretsOnLeave(() => setValue("code", ""), { isIdle: !hasSentCode });
 
   // When the form opens, the focus goes to the code field, once.
   useEffect(() => {
@@ -146,6 +150,7 @@ export function TotpCodeForm({
   }
 
   function sendCode(formValues: SecondFactorCodeFormValues) {
+    setHasSentCode(true);
     onSubmitCode(formValues.code, showWrongCode);
   }
 
