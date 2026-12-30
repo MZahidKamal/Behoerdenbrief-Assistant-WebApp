@@ -1,0 +1,96 @@
+# The stack of the full-stack tests (ARCHITECTURE §9.3, §12.3; TASKS T-358).
+# It is separate from the development stack in docker-compose.yml: other
+# project, other port, own Redis. Only the local Supabase is shared, because
+# the app reads `auth.mfa_factors` in the database `postgres`.
+#
+# The two Supabase keys are the only values that come from outside. Locally
+# Compose reads them from server_side/.env and passes on nothing else of that
+# file; in CI they are environment variables:
+#   docker compose --env-file server_side/.env -f docker-compose.full-stack-tests.yml up --build --detach --wait
+#   docker compose --env-file server_side/.env -f docker-compose.full-stack-tests.yml down
+# Never run `docker compose config` with this file: it prints both keys.
+
+name: bbaw_full_stack_tests
+
+# The same for the API and the worker.
+x-backend: &backend
+  build: ./server_side
+  image: bbaw_full_stack_tests_backend
+  environment:
+    APP_ENV: test
+    FRONTEND_BASE_URL: http://127.0.0.1:3100
+    CORS_ALLOWED_ORIGINS: http://127.0.0.1:3100
+    # The public default password of every local Supabase.
+    DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:54322/postgres
+    SUPABASE_URL: http://host.docker.internal:54321
+    SUPABASE_JWT_ISSUER: http://127.0.0.1:54321/auth/v1
+    SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:?the local Supabase key is missing}
+    SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?the local Supabase key is missing}
+    REDIS_URL: redis://redis:6379/0
+    # An own Redis is an own queue: the worker of the development stack never
+    # gets a task of the tests, and this worker gets none of its tasks.
+    TASK_QUEUE_REDIS_URL: redis://redis:6379/1
+    TASK_RESULT_REDIS_URL: redis://redis:6379/2
+    # Invented public values, only for these tests. They decode to a text that
+    # says so. Never use them anywhere else.
+    ENCRYPTION_KEYS: "1:ZnVsbC1zdGFjay10ZXN0cy1lbmNyeXB0aW9uLWtleS0="
+    ENCRYPTION_KEY_CURRENT_VERSION: "1"
+    IDENTITY_HASH_KEY: ZnVsbC1zdGFjay10ZXN0cy1pZGVudGl0eS1rZXktLS0=
+    RATE_LIMIT_IP_HASH_KEY: ZnVsbC1zdGFjay10ZXN0cy1pcC1hZGRyZXNzLWtleS0=
+    REACTIVATION_CODE_HASH_KEY: ZnVsbC1zdGFjay10ZXN0cy1yZWFjdGl2YXRpb24ta2U=
+    # All tests come from one address. The limits per user and per email keep
+    # their normal values.
+    RATE_LIMIT_PER_MINUTE_IP: "10000"
+    RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP: "10000"
+    # Invented answers (fake_step_answers.py). Google, Sentry and the push
+    # keys are not set, so these parts are off.
+    LLM_PROVIDER: fake
+    LLM_MODEL_VISION: fake-vision-model
+    LLM_MODEL_TEXT: fake-text-model
+  # No test may reach the internet. There is no name server at this address,
+  # so no outside name gets an address; the names of the services still work.
+  dns: 127.0.0.1
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+    # The leaked-password check goes on without an answer (MEMORY D-188).
+    # With this line it fails at once and does not wait.
+    - "api.pwnedpasswords.com:127.0.0.1"
+  depends_on:
+    redis:
+      condition: service_healthy
+
+services:
+  # Without a port and without a volume: only this stack uses it, and every
+  # start begins empty.
+  redis:
+    # The same version as in docker-compose.yml; a test compares them.
+    image: redis:8.12.2-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  server:
+    <<: *backend
+    ports:
+      # Only this computer can reach it.
+      - "127.0.0.1:8100:8000"
+    volumes:
+      # The clean-up of the test users. It is not part of the image.
+      - ./server_side/scripts/full_stack_clean_up.py:/full_stack_tests/full_stack_clean_up.py:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Without `--beat`: the planned tasks work on all rows of the database, also
+  # on the rows of the developer.
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "--concurrency=1"]
