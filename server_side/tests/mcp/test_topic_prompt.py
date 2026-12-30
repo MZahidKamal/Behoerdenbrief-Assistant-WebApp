@@ -122,7 +122,7 @@ def test_error_is_not_tied_to_the_text_of_the_validation() -> None:
     assert caught_error.value.__context__ is None
 
 
-def test_only_the_command_line_imports_the_mcp_server() -> None:
+def test_only_the_two_entry_points_import_the_mcp_server() -> None:
     allure.dynamic.story("ARCHITECTURE §4.1")
     importing_files: set[str] = set()
 
@@ -142,5 +142,5 @@ def test_only_the_command_line_imports_the_mcp_server() -> None:
             if any(f"{name}.".startswith("app.mcp_server.") for name in module_names):
                 importing_files.add(relative_path.as_posix())
 
-    # The next user is `main.py`, which will mount the server.
-    assert importing_files == {"command_line.py"}
+    # The HTTP server and the local command. No feature may use it.
+    assert importing_files == {"command_line.py", "main.py"}

@@ -360,6 +360,35 @@ def create_problem_details_response(
     )
 
 
+def create_middleware_error_response(
+    error: AppException, *, request_path: str, frontend_base_url: HttpUrl
+) -> JSONResponse:
+    """Build the answer of a middleware that refuses a request.
+
+    No exception handler of the app runs for an error of a middleware, so the
+    middleware sends this answer itself (API_DESIGN §3.1).
+
+    Args:
+        error: Why the request is refused.
+        request_path: The path of the request, without the query.
+        frontend_base_url: The address of the web app, for the `type` link.
+
+    Returns:
+        The same answer that the handler gives for this error in a route.
+    """
+    return create_problem_details_response(
+        ProblemDetailsResponse(
+            type=build_problem_type_url(frontend_base_url, error.code),
+            title=error.title,
+            status=error.status,
+            detail=error.detail,
+            instance=request_path,
+            code=error.code,
+        ),
+        headers=error.get_response_headers(),
+    )
+
+
 def describe_problem_answer(
     description: str, *, has_file_position: bool = False
 ) -> dict[str, object]:

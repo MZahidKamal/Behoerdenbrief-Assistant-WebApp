@@ -29,7 +29,7 @@ import app.mcp_server.local_command
 from app.command_line import main
 from app.core.config import InvalidSettingsError, load_settings
 from app.features.transactions.constants import TokenUsageOperationType
-from app.features.transactions.models import TokenUsage
+from app.features.transactions.models import LlmToolCall, TokenUsage
 from app.integrations.embeddings.fake import build_fake_vector
 from app.mcp_server.authority_catalog import AUTHORITY_CATALOG_URI
 from app.mcp_server.local_command import serve_local_mcp_client
@@ -231,6 +231,19 @@ async def test_every_output_line_of_the_process_is_a_protocol_message(
     assert usage.operation_type == TokenUsageOperationType.MCP_QUERY
     assert usage.mcp_access_token_id is None
     assert usage.input_tokens > 0
+
+    # Every call has a row of the local command. A prompt has none.
+    rows = await test_database_session.scalars(
+        select(LlmToolCall).order_by(LlmToolCall.created_at)
+    )
+    assert [
+        (row.caller_type, row.mcp_access_token_id, row.tool_name, row.error_code)
+        for row in rows
+    ] == [
+        ("mcp_local", None, "list_authorities", None),
+        ("mcp_local", None, "search_official_sources", None),
+        ("mcp_local", None, "get_authority_details", "invalid_tool_input"),
+    ]
 
     # Standard output has only the protocol, standard error has the log.
     assert len(process.output_lines) >= 5

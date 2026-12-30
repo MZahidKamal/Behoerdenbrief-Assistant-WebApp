@@ -6,7 +6,7 @@ be tuned without a code change. The windows and the rules are fixed here,
 because they belong to what each group protects (SECURITY §11: "set in code
 when the limit is defined").
 
-The MCP group is not here. It is added with the MCP server (TASKS T-292).
+The group `mcp` has two limits, one per minute and one per day.
 """
 
 from dataclasses import dataclass
@@ -53,6 +53,15 @@ class RateLimitGroups:
         export: Data export requests, per user. Fail closed, for the same
             reason as upload: an export is a background task (ARCHITECTURE
             §7.10).
+        mcp_failed_check: Failed token checks of `/mcp`, per IP address, with
+            the value of `authentication`. Fail closed, for the same reason. It
+            has its own counter: a client with a revoked token must not lock
+            other people behind its address out of the registration (MEMORY
+            D-277).
+        mcp_per_minute: Requests to `/mcp`, per access token. Fail closed: a
+            search costs money, so nobody may search without a limit.
+        mcp_per_day: The same requests per day, from 00:00 UTC. Fail closed,
+            for the same reason.
     """
 
     general_ip: RateLimit
@@ -64,6 +73,9 @@ class RateLimitGroups:
     upload: RateLimit
     chat: RateLimit
     export: RateLimit
+    mcp_failed_check: RateLimit
+    mcp_per_minute: RateLimit
+    mcp_per_day: RateLimit
 
 
 def build_rate_limit_groups(settings: Settings) -> RateLimitGroups:
@@ -127,6 +139,24 @@ def build_rate_limit_groups(settings: Settings) -> RateLimitGroups:
         export=RateLimit(
             name="export",
             limit=settings.rate_limit_exports_per_day_user,
+            window_seconds=SECONDS_PER_DAY,
+            allow_requests_when_store_unavailable=False,
+        ),
+        mcp_failed_check=RateLimit(
+            name="mcp_failed_check",
+            limit=settings.rate_limit_authentication_per_15_minutes_ip,
+            window_seconds=SECONDS_PER_15_MINUTES,
+            allow_requests_when_store_unavailable=False,
+        ),
+        mcp_per_minute=RateLimit(
+            name="mcp_per_minute",
+            limit=settings.rate_limit_mcp_per_minute_token,
+            window_seconds=SECONDS_PER_MINUTE,
+            allow_requests_when_store_unavailable=False,
+        ),
+        mcp_per_day=RateLimit(
+            name="mcp_per_day",
+            limit=settings.rate_limit_mcp_per_day_token,
             window_seconds=SECONDS_PER_DAY,
             allow_requests_when_store_unavailable=False,
         ),

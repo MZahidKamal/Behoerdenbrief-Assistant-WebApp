@@ -6,7 +6,7 @@ as over a real connection, so a test sees what a real client sees.
 
 import json
 from collections.abc import Awaitable, Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -17,12 +17,16 @@ from mcp.server.lowlevel import Server
 from mcp_types import CallToolResult, TextContent
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.features.transactions.mcp_tool_call_recorder import (
+    TransactionMcpToolCallRecorder,
+)
 from app.integrations.embeddings.base import EmbeddingProvider
 from app.integrations.embeddings.fake import FakeEmbeddingProvider
 from app.integrations.embeddings.model import EmbeddingModel
 from app.integrations.llm.tools import (
     AnyToolDefinition,
     ToolDefinition,
+    ToolErrorCode,
     ToolExposure,
     ToolInput,
     ToolOutput,
@@ -30,7 +34,7 @@ from app.integrations.llm.tools import (
     ToolScope,
 )
 from app.mcp_server.server import build_mcp_server
-from app.mcp_server.tool_calls import McpServerParts
+from app.mcp_server.tool_calls import McpServerParts, McpToolCallRecorder
 from app.tool_registry import ToolRegistry
 from tests.support.dummy_tools import (
     DummyToolOutput,
@@ -51,12 +55,66 @@ NEW_PROTOCOL = "2026-07-28"
 INVENTED_PROMPT_TEMPLATE = "Authority: {authority_name}. Topic: {topic}."
 
 
+@dataclass(frozen=True, kw_only=True)
+class RecordedToolCall:
+    """One row that the server wanted to save.
+
+    Attributes:
+        mcp_access_token_id: The access token, or `None`.
+        tool_name: Our name of the tool, or `None`.
+        error_code: Why there was no result, or `None`.
+        duration_milliseconds: How long the tool worked.
+    """
+
+    mcp_access_token_id: UUID | None
+    tool_name: str | None
+    error_code: ToolErrorCode | None
+    duration_milliseconds: int
+
+
+class ToolCallRecorderInMemory:
+    """Keeps the rows in a list, for a server without a database.
+
+    Attributes:
+        calls: All saved calls in their order.
+    """
+
+    def __init__(self) -> None:
+        self.calls: list[RecordedToolCall] = []
+
+    async def record_tool_call(
+        self,
+        *,
+        mcp_access_token_id: UUID | None,
+        tool_name: str | None,
+        error_code: ToolErrorCode | None,
+        duration_milliseconds: int,
+    ) -> None:
+        """Keep one call.
+
+        Args:
+            mcp_access_token_id: The access token, or `None`.
+            tool_name: Our name of the tool, or `None`.
+            error_code: Why there was no result, or `None`.
+            duration_milliseconds: How long the tool worked.
+        """
+        self.calls.append(
+            RecordedToolCall(
+                mcp_access_token_id=mcp_access_token_id,
+                tool_name=tool_name,
+                error_code=error_code,
+                duration_milliseconds=duration_milliseconds,
+            )
+        )
+
+
 def create_server_parts(
     session: AsyncSession | None = None,
     provider: EmbeddingProvider | None = None,
     *,
     now: datetime = SEARCH_TIME,
     topic_prompt_template: str = INVENTED_PROMPT_TEMPLATE,
+    tool_call_recorder: McpToolCallRecorder | None = None,
 ) -> McpServerParts:
     """Create the parts of a server, always with a fake provider.
 
@@ -66,15 +124,24 @@ def create_server_parts(
         provider: Gives the vectors; `None` for the plain fake.
         now: The time of the server.
         topic_prompt_template: The text of the prompt file.
+        tool_call_recorder: Saves the tool calls; `None` for the real one with
+            a database, and for one in memory without.
 
     Returns:
         The parts with the current model of `save_searchable_source`.
     """
     model_provider = provider or FakeEmbeddingProvider()
+    session_factory: async_sessionmaker[AsyncSession] = (
+        async_sessionmaker() if session is None else get_session_factory(session)
+    )
+    default_recorder: McpToolCallRecorder = (
+        ToolCallRecorderInMemory()
+        if session is None
+        else TransactionMcpToolCallRecorder(session_factory=session_factory)
+    )
     return McpServerParts(
-        session_factory=(
-            async_sessionmaker() if session is None else get_session_factory(session)
-        ),
+        session_factory=session_factory,
+        tool_call_recorder=tool_call_recorder or default_recorder,
         clock=FixedClock(now.astimezone(UTC)),
         build_embedding_model=lambda: EmbeddingModel(
             provider=model_provider, provider_name="fake", model_name="search-model"
