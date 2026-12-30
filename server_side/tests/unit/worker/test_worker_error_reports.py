@@ -4,6 +4,7 @@ Celery sends these signals in a real worker. Here the tests send them.
 """
 
 import logging
+from functools import partial
 
 import allure
 import pytest
@@ -11,8 +12,8 @@ from celery.signals import worker_process_init, worker_process_shutdown, worker_
 
 # Importing the Celery app registers the signal handlers, as in a real worker.
 import app.worker.celery_app  # noqa: F401
-from app.core.error_reports import OWN_LOGGER_NAME
-from tests.support.error_reports import build_settings_with_dsn
+from app.core.error_reports import OWN_LOGGER_NAME, start_error_reports
+from tests.support.error_reports import CollectingTransport, build_settings_with_dsn
 
 pytestmark = [allure.feature("server")]
 
@@ -28,20 +29,28 @@ def test_reports_run_between_start_and_end_of_worker_process(
 ) -> None:
     allure.dynamic.story(ERROR_REPORT_STORY)
 
-    # Arrange
+    # Arrange: the real start, but its reports stay in memory.
+    transport = CollectingTransport()
     monkeypatch.setattr(
         "app.worker.worker_error_reports.get_settings", build_settings_with_dsn
+    )
+    monkeypatch.setattr(
+        "app.worker.worker_error_reports.start_error_reports",
+        partial(start_error_reports, transport=transport),
     )
     handlers_before = _count_log_handlers()
 
     # Act
     worker_process_init.send(sender=None)
     handlers_while_running = _count_log_handlers()
+    logging.getLogger("app.error_report_test").error("A step failed")
     worker_process_shutdown.send(sender=None, pid=0, exitcode=0)
 
     # Assert
     assert handlers_while_running == handlers_before + 1
     assert _count_log_handlers() == handlers_before
+    [event] = transport.read_events()
+    assert event["tags"].get("part") == "worker"
 
 
 def test_main_process_warns_once_when_production_has_no_dsn(

@@ -290,7 +290,7 @@ def test_own_error_lines_have_fixed_message() -> None:
 
     # Arrange: the message of these lines leaves the server, so it must be a
     # text in the code. An f-string or a variable could hold a private value.
-    # `_log_problem` gets its message from two calls with a fixed text.
+    # `_log_problem` gets its message from its callers, which the next test reads.
     allowed_variables = {("key_rotation/files.py", "message")}
     wrong_lines = []
 
@@ -315,3 +315,25 @@ def test_own_error_lines_have_fixed_message() -> None:
 
     # Assert
     assert wrong_lines == []
+
+
+def test_callers_of_log_helper_pass_fixed_message() -> None:
+    allure.dynamic.story("RULES §8")
+
+    # Arrange: this helper writes the message of its caller into an `ERROR` line.
+    file_path = APP_DIRECTORY / "key_rotation/files.py"
+
+    # Act
+    messages = [
+        node.args[0]
+        for node in ast.walk(ast.parse(file_path.read_text("utf-8")))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "_log_problem"
+    ]
+
+    # Assert
+    assert len(messages) == 2
+    for message in messages:
+        assert isinstance(message, ast.Constant), ast.unparse(message)
+        assert isinstance(message.value, str)

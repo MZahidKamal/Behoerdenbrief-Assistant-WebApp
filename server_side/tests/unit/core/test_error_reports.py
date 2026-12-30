@@ -173,6 +173,32 @@ def test_error_has_one_report_when_log_line_is_directly_before_it() -> None:
     assert _read_error_types(transport) == [None]
 
 
+def _raise_lookup_error() -> None:
+    raise LookupError
+
+
+@pytest.mark.usefixtures("running_task")
+def test_each_error_of_task_has_one_report_when_saving_fails_too() -> None:
+    allure.dynamic.story(ERROR_REPORT_STORY)
+
+    # Act: like the end of a background task. The first error was logged where it
+    # was raised. The second one is new, and the first one is behind it.
+    with run_error_reports() as transport:
+        try:
+            own_logger.error("The setting is missing")
+            raise RuntimeError
+        except RuntimeError as error:
+            try:
+                _raise_lookup_error()
+            except LookupError:
+                own_logger.exception("The failure could not be saved")
+            own_logger.error("The task failed finally", exc_info=error)
+
+    # Assert
+    messages = [event["logentry"]["message"] for event in transport.read_events()]
+    assert messages == ["The setting is missing", "The failure could not be saved"]
+
+
 @pytest.mark.usefixtures("running_task")
 def test_error_has_own_report_when_it_is_not_from_log_line() -> None:
     allure.dynamic.story(ERROR_REPORT_STORY)

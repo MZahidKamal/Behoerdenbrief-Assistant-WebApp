@@ -78,8 +78,9 @@ _REPORTED_MARK = "_has_error_report"
 _REMEMBERED_LOG_LINES = 100
 
 # The most lines from the start of a log call to the `raise` directly after it.
-# A call with several extra fields has about 7 lines.
-_LINES_FROM_LOG_TO_RAISE = 8
+# A call with several extra fields has about 7 lines, and `generate_answer` of the
+# AI client needs 9.
+_LINES_FROM_LOG_TO_RAISE = 9
 
 
 @dataclass(kw_only=True)
@@ -161,6 +162,14 @@ class ErrorReporter:
         """
         named_error = record.exc_info[1] if record.exc_info else None
         if named_error is not None and _is_expected(named_error):
+            return
+        # The error was logged where it was raised, and here once more. An error
+        # with an older one behind it comes from that one, not from a log line.
+        if (
+            named_error is not None
+            and len(_list_related_errors(named_error)) == 1
+            and self._was_logged_before_raise(named_error)
+        ):
             return
 
         # A line in an `except` block belongs to the error that is handled

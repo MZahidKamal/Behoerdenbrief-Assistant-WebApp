@@ -64,6 +64,7 @@ from tests.support.authenticated_requests import save_user
 from tests.support.database_rows import save_and_commit_rows
 from tests.support.encrypted_account_rows import TEST_ENCRYPTION_KEYS
 from tests.support.encrypted_reply_rows import save_explanation
+from tests.support.error_reports import run_error_reports
 from tests.support.knowledge_search import (
     ANSWER_TOKENS,
     build_arrow_provider,
@@ -282,6 +283,7 @@ def _run_task(
     monkeypatch: pytest.MonkeyPatch,
     steps: Sequence[ModelStep],
     *,
+    has_fallback: bool = True,
     timeout_seconds: float = 180.0,
 ) -> ScriptedModel:
     # The real client with the script behind it. The task must end without an
@@ -290,7 +292,9 @@ def _run_task(
     monkeypatch.setattr(
         replies_tasks,
         "build_llm_client",
-        lambda settings: create_loop_client(model, timeout_seconds=timeout_seconds),
+        lambda settings: create_loop_client(
+            model, has_fallback=has_fallback, timeout_seconds=timeout_seconds
+        ),
     )
     replies_tasks.create_waiting_reply_preview.apply(
         args=(str(case.preview_id),), throw=False
@@ -790,6 +794,22 @@ def test_refused_requests_of_the_preview_end_as_llm_unavailable(
 
     assert preview_case.read_state() == ("failed", "llm_unavailable", 1)
     assert len(preview_case.list_token_rows()) == 2
+
+
+def test_refused_request_of_the_preview_gives_exactly_one_error_report(
+    preview_case: _PreviewCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(PRIVACY_STORY)
+    refused = ModelStep(ending=LlmRequestRefusedError("Invented refusal"))
+
+    # Act: the client writes an `ERROR` line, and the end of the task another.
+    with run_error_reports("worker") as transport:
+        _run_task(preview_case, monkeypatch, [refused], has_fallback=False)
+
+    # Assert
+    assert preview_case.read_state() == ("failed", "llm_unavailable", 1)
+    messages = [event["logentry"]["message"] for event in transport.read_events()]
+    assert messages == ["A call of an AI model failed"]
 
 
 @pytest.mark.usefixtures("_no_pauses")
