@@ -208,6 +208,40 @@ about 1 GB of memory all the time, and `clamav-updater` up to 850 MB while it
 tests new signatures. Give Docker enough memory, or start without the scanner:
 `docker compose up redis server worker client`.
 
+### Full-stack tests
+
+These tests use the real API, worker, database, login and emails, without mocks
+(ARCHITECTURE §9.3). They have their own containers beside the development
+stack. They use the same local Supabase, but they delete only their own test
+users. From the repository root:
+
+1. Start Supabase first: `supabase start`. The database must have the newest
+   tables (`docker compose exec server alembic upgrade head`).
+2. Start the test stack. Compose reads only the two Supabase keys from
+   `server_side/.env`:
+
+   ```powershell
+   docker compose --env-file server_side/.env -f docker-compose.full-stack-tests.yml up --build --detach --wait
+   ```
+
+3. Run the tests. They build the web app on port 3100, and the build reads the
+   publishable key from `client_side/.env.local`:
+
+   ```powershell
+   npm --prefix client_side run test:full-stack
+   ```
+
+4. Stop the test stack:
+
+   ```powershell
+   docker compose --env-file server_side/.env -f docker-compose.full-stack-tests.yml down
+   ```
+
+Never run `docker compose config` with this file: it prints both keys. After a
+change of backend code, run step 2 again. A trace of a failed test in
+`client_side/test-results/` holds a session token of a test user, so never
+share it.
+
 ## Documents
 
 - [PRD](docs/PRD.md) — what we build and why

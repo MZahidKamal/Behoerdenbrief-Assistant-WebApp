@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.62
+**Document Version:** 1.63
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -454,9 +454,11 @@ client_side/
 ├── tests/
 │   ├── unit/                   # Vitest + RTL
 │   ├── e2e/                    # Playwright; support/: guard, mocks, helpers
+│   ├── full-stack/             # Playwright without mocks (§9.3); support/: Mailpit, test users, clean-up
 │   └── visual/                 # Screenshot compare; __screenshots__/: PNG baselines;
 │                               #   support/start-browser-server.sh: browser start, local and CI (RULES §10.4)
 ├── playwright.config.ts        # E2E: build, start on port 3100, invented public values
+├── playwright.full-stack.config.ts # Full stack: build, start on port 3100, API on port 8100
 ├── playwright.visual.config.ts # Visual: E2E server, browser in the Playwright image on port 3200
 ├── instrumentation-client.ts   # Runs before the app is interactive: starts Sentry when NEXT_PUBLIC_SENTRY_DSN is set
 ├── Dockerfile                  # Local development container only (§12.2)
@@ -1052,7 +1054,7 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 
 **Google Cloud:** `integrations/google_cloud.py` builds the client and names every error in our own words. Only this module, `llm/providers/vertex_gemini.py` and `embeddings/vertex_gemini.py` import the package of Google; a test checks it. A client belongs to one event loop: each loop gets its own, the worker closes it at the end of a task and the API when it stops. The package makes one try and follows no redirect (MEMORY D-340). Google charges only for requests with the status 200 ([prices](https://cloud.google.com/vertex-ai/generative-ai/pricing)). So a model call that got a 4xx or 5xx answer is saved with 0 tokens and complete counts (`is_free_failure`). 408, 499 and 504 are not in this rule, because Google can charge for a long answer that ended this way. They, our own time limit, a cut connection and an error of the sign-in stay incomplete (MEMORY D-346).
 
-**Fake integrations:** every adapter in `integrations/` has a fake version that calls no real service (e.g., `llm/providers/fake.py` gives the answers that the test has set, in order, also tool calls; the fake email adapter only records what would have been sent). Which version runs is chosen by configuration (e.g., `LLM_PROVIDER=fake`). Used in automated tests, CI and E2E (see §9 for exceptions).
+**Fake integrations:** every adapter in `integrations/` has a fake version that calls no real service (e.g., `llm/providers/fake.py` gives the answers that the test has set, in order, also tool calls; without a script it gives one invented answer per step, `fake_step_answers.py`, MEMORY D-166; the fake email adapter only records what would have been sent). Which version runs is chosen by configuration (e.g., `LLM_PROVIDER=fake`). Used in automated tests, CI and E2E (see §9 for exceptions).
 
 What data is sent to each external service and how long they keep it: SECURITY.md.
 
@@ -1067,7 +1069,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 | Backend API | pytest + httpx | Every endpoint: success, validation errors, auth, permissions | Every push and PR |
 | Celery task | pytest (eager mode) | Tasks run synchronously: status transitions, retries, failure handling | Every push and PR |
 | Frontend unit / component | Vitest + RTL | Components, hooks, form validation | Every push and PR |
-| E2E | Playwright | Screens in a real browser with mocked services (MEMORY D-158); later full user and admin flows on the stack (T-358) | Every push and PR (`frontend-e2e` job, 4 shards); full stack: push to `main`, before deploy |
+| E2E | Playwright | Screens in a real browser with mocked services (MEMORY D-158); full user flows on the real stack without mocks (MEMORY D-166) | Every push and PR (`frontend-e2e` job, 4 shards); full stack: `deploy.yml` after a green CI run on `main` |
 | Visual regression | Playwright screenshots | Built pages, the Design System states they show and focus states against PNG baselines, light and dark, English and Bengali (RULES §10.4, MEMORY D-309) | Every push and PR (`visual` job) |
 | MCP | pytest + MCP client from the SDK | Tools, resource and prompt over HTTP and stdio; token checks; no personal data | Every push and PR |
 | LLM / RAG evaluation | Separate script | Accuracy and authority recognition on real anonymised letters of all launch authorities | No (run manually) |
@@ -1157,9 +1159,12 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 
 **E2E tests** (`tests/e2e/`)
 
-- Two stages. Now (T-427 – T-429): Playwright in Chromium against `next build` plus `next start` on port 3100 with invented public values; `page.route` mocks answer Supabase Auth and the API, typed with the generated API types, and a guard fails every unmocked request (MEMORY D-158). When a test ends by its time limit, a second fixture adds `standstill-evidence` to the Playwright report: whether page and browser still answer, and where the page stands (MEMORY D-164). Later (T-358): the same config against the Docker Compose stack.
-- **External services in the full-stack stage:** Supabase Auth and Storage are **real** (the local Supabase, started with `supabase start`, locally and in CI); Stripe uses **test mode**; LLM, email, push and crawler are **fake**.
-- Verification codes are obtained in the test setup through the Supabase Admin API or from the local Mailpit instead of a real mailbox (method confirmed in K-06); test users are created and removed by the test setup.
+- Two kinds. With mocks (`tests/e2e/`, T-427 – T-429): Playwright in Chromium against `next build` plus `next start` on port 3100 with invented public values; `page.route` mocks answer Supabase Auth and the API, typed with the generated API types, and a guard fails every unmocked request (MEMORY D-158). When a test ends by its time limit, a second fixture adds `standstill-evidence` to the Playwright report: whether page and browser still answer, and where the page stands (MEMORY D-164). Without mocks (`tests/full-stack/`, T-358, MEMORY D-166): the next points.
+- **Full-stack tests:** `playwright.full-stack.config.ts` builds the web app for port 3100. It talks to the stack of `docker-compose.full-stack-tests.yml` (§12.3) and to the local Supabase. One worker, no retries, phone, tablet and desktop width.
+- **External services in the full-stack tests:** Supabase Auth and Storage are **real** (the local Supabase, started with `supabase start`, locally and in CI); the AI model is **fake**; Google, Sentry and push are off. Stripe **test mode** comes with T-363. The containers have no name server, so no outside name can be reached; a fixed IP address is not blocked, and the app uses none.
+- Verification codes come from the local Mailpit (HTTP API on port 54324): the newest email to exactly this address, with a time limit of 15 seconds. This also proves that the email is really sent (MEMORY K-06).
+- **Test users** have the address `e2e-<run id>-<number>@full-stack-tests.example.com`. `scripts/full_stack_clean_up.py` deletes exactly these users with their rows, logins, emails and entries in the log of Supabase Auth: before each run (what an interrupted run has left) and after it, also after a failed test. It runs in the server container of the test stack and refuses everything except `APP_ENV=test` with the local database and the local Supabase. Its command `count` gives the number and a fingerprint of the rows of every table.
+- A trace holds session tokens, so CI makes none; only screenshots of failed tests are uploaded.
 - Viewports: mobile phone, tablet (iPad) and desktop.
 - Scenarios:
   1. Register → duplicate blocked for same normalised name + date of birth → verification code → login → complete profile → trial active.
@@ -1387,6 +1392,8 @@ The browser on the developer's computer runs the frontend code, so `NEXT_PUBLIC_
 
 Database, Auth, Storage and Mailpit come from the local Supabase, started with `supabase start` from the repository root (settings in `supabase/config.toml`). Our containers reach it through `host.docker.internal`; on Linux the `server` service needs `extra_hosts` `host.docker.internal:host-gateway` (MEMORY K-39). Its database server has two databases: `postgres` (DevelopmentDB) and `behoerdenbrief_assistant_webapp_testdb` (TestDB) (MEMORY D-039).
 
+**Stack of the full-stack tests** (`docker-compose.full-stack-tests.yml`, MEMORY D-166): an own project with its own Redis, API (127.0.0.1:8100) and worker beside the development stack. Only the local Supabase is shared, with the database `postgres`, because the app reads `auth.mfa_factors` there. An own Redis is an own task queue, and the worker runs without Beat, so it touches no row of the developer. Compose reads only the two Supabase keys from outside; the encryption and hash keys are invented and public. The limits per IP address are higher.
+
 ### 12.4 Start locally
 
 ```
@@ -1443,7 +1450,7 @@ Database, Auth, Storage and Mailpit come from the local Supabase, started with `
 |---|---|---|
 | `development` | Local Supabase, database `postgres` | Real or fake LLM; Stripe test mode; real Mailjet optional |
 | `test` (automated backend tests) | Local Supabase, database `behoerdenbrief_assistant_webapp_testdb`; in CI the Supabase database container (`supabase db start`) | All fakes |
-| `e2e` (CI and local E2E) | Local Supabase (Auth, Storage, Mailpit, database `postgres`); in CI started with `supabase start` | Supabase local, Stripe test mode, LLM / email / push / crawler fake |
+| `e2e` (CI and local E2E) | Local Supabase (Auth, Storage, Mailpit, database `postgres`); in CI started with `supabase start` | Supabase local, LLM fake, emails in Mailpit, Google / Sentry / push off; Stripe test mode from T-363 |
 | `production` | Supabase cloud project `Behoerdenbrief_Assistant_WebApp_ProductionDB` | All real; Stripe live mode |
 
 ### 13.3 CI/CD pipeline (GitHub Actions)
@@ -1512,17 +1519,19 @@ ci.yml — on every pull request to main and every push to main:
     for uv, npm, GitHub Actions, Docker and Docker Compose; minor and patch
     grouped per ecosystem; its pull requests run ci.yml like any other
 
-deploy.yml — on push to main, only after ci.yml succeeded:
-  e2e job:
-    supabase start → docker compose up (fake LLM / email / push / crawler,
-                       local Supabase, Stripe test mode)
-    → Playwright: mobile, tablet, desktop
-    → Playwright report uploaded as artifact
-  migrate job (after e2e):
+deploy.yml — after a successful ci.yml run of a push to main; the e2e job also on a
+pull request that changes this workflow, the test stack, the full-stack tests or supabase/:
+  e2e job (20 minutes, no GitHub secret, not a required check):
+    check out the commit that CI has checked
+    → supabase start (output hidden, because it holds keys)
+    → docker compose up (docker-compose.full-stack-tests.yml) → alembic upgrade head
+    → Playwright without mocks: phone, tablet, desktop
+    → only screenshots of failed tests uploaded as artifact
+  migrate job (after e2e; comes with T-377):
     stop the workers (an old one cannot save its cost after a new required column)
     → alembic upgrade head against PRODUCTION_DATABASE_URL, with a lock_timeout (T-377)
     → seed_initial_data against PRODUCTION_DATABASE_URL (inserts only missing rows)
-  deploy job (after migrate):
+  deploy job (after migrate; comes with T-377):
     call RENDER_DEPLOY_HOOK_API and RENDER_DEPLOY_HOOK_WORKER
     call NETLIFY_BUILD_HOOK
 ```
@@ -1535,7 +1544,7 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 - Because migrations run before the new code starts, every migration must be **backward-compatible** with the currently running version (add first, remove in a later release).
 - Allure and Playwright reports are kept as workflow artifacts.
 - One Allure report of all backend shards (PowerShell, with the GitHub and Allure command-line tools): `gh run download <run id> --pattern "allure-results-*" --dir allure-shards`, then `allure serve (Get-ChildItem allure-shards -Directory).FullName`. Allure takes several folders at once, so nothing is merged by hand. The report shows fewer results than pytest, with and without shards (MEMORY K-103).
-- The Redis image version in `docker-compose.yml` and in `ci.yml` (`services.redis.image`) is the same. Dependabot changes only the compose file, so a Redis update changes both files in one pull request (MEMORY D-180).
+- The Redis image version in `docker-compose.yml`, `docker-compose.full-stack-tests.yml` and `ci.yml` (`services.redis.image`) is the same; `pinned-versions.test.ts` compares them, and also the Node.js and Supabase CLI versions of both workflows. Dependabot changes only the compose file, so a Redis update changes both files in one pull request (MEMORY D-180).
 
 ### 13.4 Health and operations
 
@@ -1555,12 +1564,12 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 - **Save dialog:** confirm current browser support of the File System Access API (`showSaveFilePicker`).
 - **Mailjet:** verify EU data location, pricing, free-tier limits and attachment size limits; verify the sending domain (SPF, DKIM, DMARC). Supabase Auth emails use Mailjet through Supabase's custom SMTP settings.
 - **Signup verification code (K-05):** done; the "Confirm signup" template sends the 6-digit `{{ .Token }}`, and the backend checks it with `POST /auth/v1/verify` (T-072, MEMORY D-173). Open: the production email rate limit (K-47) and protection against code guessing (K-48).
-- **E2E verification codes:** confirm that the Supabase Admin API can provide a signup verification code for test users.
+- **E2E verification codes:** done; they come from the local Mailpit (MEMORY K-06).
 - **Retention after account deletion:** name and date of birth are kept for the duplicate check; the legal basis must be stated in the Datenschutzerklärung (SECURITY.md).
 - **Crawling:** respect robots.txt and each site's terms of use; JavaScript-heavy pages may not be crawlable (PDF upload and text blocks remain available).
 - **Regions:** confirm that Render (web service, background worker, Key Value) is available in an EU region, and Sentry's EU data region, in their current documentation; Supabase may use any EU region (MEMORY D-054).
 - **Supabase JWT:** decided: public keys from the JWKS endpoint (MEMORY D-053); claim names still open (K-04).
-- **Local Supabase (K-39):** done; only the E2E job in CI must confirm `host.docker.internal` on Linux (MEMORY K-39).
+- **Local Supabase (K-39):** done; the first run of the `e2e` job in `deploy.yml` confirms `host.docker.internal` on Linux (MEMORY K-39).
 - **Render deploy hooks and disabling auto-deploy:** confirm both options in the current Render and Netlify documentation.
 - **Tool calling on Vertex AI:** confirm that the chosen Gemini and Claude models on Vertex AI support function calling (authority recognition is text-only, RAG §7.9; the chat is text-only), and how tool definitions are passed in the current SDK (MEMORY K-23). Proven for Gemini with the authority recognition on 2026-12-27; still open for Claude.
 - **MCP SDK:** done (MEMORY K-24, D-277). Before each update of `mcp`, read its changes and check three things: the default parts that `server.middleware.clear()` removes, the Streamable HTTP manager, and that no new method keeps a request open.
@@ -1732,3 +1741,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-30 | 1.60 | §3, §4.1, §7.12: the MCP server on the low-level class of the SDK, no FastMCP; sessions, protocol versions and stdio; §11.1: `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` exists; §12.2: command `run_mcp_server_local`; §13.5: two checks done (T-284, T-285, T-288, T-289, T-294, MEMORY D-275, D-276) |
 | 2026-12-30 | 1.61 | §3, §4.1, §7.12: the MCP server over HTTP: own route, lifespan, order of the checks, time limit, rows of the calls; §9.2: its tests; §11.1: the two MCP limits are optional; §13.5: what to check before an update of `mcp` (T-290 – T-293, T-296, T-297, MEMORY D-277, D-278) |
 | 2026-12-30 | 1.62 | §3, §4.1, §13.4: Sentry for the API and the worker with an allow list; §11.1: form of `SENTRY_DSN`, new `RENDER_GIT_COMMIT` (T-368, MEMORY D-380) |
+| 2026-12-30 | 1.63 | §6, §8, §9.1, §9.3, §12.3, §13.2, §13.3, §13.5: the full-stack tests, their own stack, the clean-up of the test users, `deploy.yml` with the `e2e` job (T-357, T-358, MEMORY D-166) |

@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.47
+**Document Version:** 0.48
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -103,7 +103,8 @@ The commands:
 | `client_side/` | `npx tsc --noEmit` | TypeScript types (strict) |
 | `client_side/` | `npm run test -- --coverage` | Vitest with coverage (70 %) |
 | `client_side/` | `npm run generate:api-types` | Regenerates the API types (§5); `git diff` must show no change unless the API changed on purpose |
-| `client_side/` | `npm run test:e2e` | Playwright E2E: builds and starts on port 3100 with mocked services (MEMORY D-158); the full stack comes with T-358. A full run uses the default number of workers, with no other test suite beside it |
+| `client_side/` | `npm run test:e2e` | Playwright E2E: builds and starts on port 3100 with mocked services (MEMORY D-158). A full run uses the default number of workers, with no other test suite beside it |
+| `client_side/` | `npm run test:full-stack` | Playwright without mocks against the real stack (MEMORY D-166). Needs the local Supabase and the stack of `docker-compose.full-stack-tests.yml` (README); builds on port 3100 like the E2E tests |
 | `client_side/` | `npm run test:visual` | Visual regression: screenshots compared with the baselines, browser in the pinned Playwright image on port 3200 (§10.4, MEMORY D-309) |
 
 Manual MCP check (local only, not in CI, not a project dependency): with the backend running, `npx @modelcontextprotocol/inspector` opens the MCP Inspector, which connects to `http://localhost:8000/mcp` with a development MCP access token, or starts `uv run python -m app.command_line run_mcp_server_local`; use it to list and call the tools, read the resource and get the prompt **(verify the current Inspector usage)**.
@@ -495,3 +496,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-28 | 0.45 | §10.1, §10.3: coverage and Allure results of the backend test shards; §11.1: `backend` covers the jobs that it needs, like `frontend` (MEMORY D-163) |
 | 2026-12-28 | 0.46 | §4.1: the names in the users list are the only encrypted columns in an admin query (T-327, MEMORY D-370) |
 | 2026-12-30 | 0.47 | §5: the oldest browsers for the app code (T-464, MEMORY D-355) |
+| 2026-12-30 | 0.48 | §1.5: `npm run test:full-stack` (T-358, MEMORY D-166) |
