@@ -2,9 +2,9 @@
 
 /**
  * The form of the reminder settings page (SCREENS S-14; PRD N-01 to N-04):
- * reminders by email, and the days before a deadline. A read-only account can
- * use it too (PRD B-09). The switch for push messages and the list of devices
- * come with T-323.
+ * reminders by email and by push message, and the days before a deadline. A
+ * read-only account can use it too (PRD B-09). The devices with push messages
+ * are in PushDevicesCard.
  */
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
@@ -31,6 +31,7 @@ import {
 } from "@/lib/form-fields";
 
 const emailId = "reminder-email";
+const pushId = "reminder-push";
 const daysErrorId = "reminder-days-error";
 const otherDaysId = "reminder-other-days";
 
@@ -157,6 +158,16 @@ function ReminderSettingsForm({
         onChange={settingsForm.changeEmail}
       >
         {translateReminders("emailLabel")}
+      </LabelledCheckbox>
+      {/* For the whole account. It never asks for the permission of the
+          browser; the button of PushDevicesCard does that. */}
+      <LabelledCheckbox
+        id={pushId}
+        isChecked={settingsForm.isPushEnabled}
+        isReadOnly={isSaving}
+        onChange={settingsForm.changePush}
+      >
+        {translateReminders("pushLabel")}
       </LabelledCheckbox>
 
       {/* The days stay here while the email is off, so the user sees what

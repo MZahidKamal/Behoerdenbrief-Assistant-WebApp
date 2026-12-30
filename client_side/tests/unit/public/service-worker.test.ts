@@ -182,6 +182,31 @@ describe("service worker install and activate", () => {
 });
 
 describe("service worker push", () => {
+  it("test_push_reads_a_message_that_the_server_filled_with_spaces", async () => {
+    // Arrange: every message has 2,048 bytes (MEMORY D-377).
+    const { browserSpies, dispatchWorkerEvent } = loadServiceWorker();
+    const message = { title: "রিমাইন্ডার", body: "3 দিন বাকি", url: "/letters" };
+    const messageBytes = new TextEncoder().encode(JSON.stringify(message));
+    const filledBytes = new Uint8Array(2048).fill(" ".charCodeAt(0));
+    filledBytes.set(messageBytes);
+    const messageText = new TextDecoder().decode(filledBytes);
+
+    // Act
+    await dispatchWorkerEvent("push", {
+      data: { json: () => JSON.parse(messageText) as unknown },
+    });
+
+    // Assert
+    expect(browserSpies.showNotification).toHaveBeenCalledExactlyOnceWith(
+      message.title,
+      {
+        body: message.body,
+        icon: "/icons/icon-192.png",
+        data: { openPath: "/letters" },
+      },
+    );
+  });
+
   it("test_push_shows_title_body_icon_and_path_when_message_is_valid", async () => {
     // Arrange
     const { browserSpies, dispatchWorkerEvent } = loadServiceWorker();

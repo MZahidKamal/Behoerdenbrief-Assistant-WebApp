@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.72
+**Document Version:** 2.73
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -1281,6 +1281,25 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: One account per person was always safe, but the second person saw an error of the server in place of the normal answer.
 - Alternatives (all not chosen): search the text of the error; turn every `IntegrityError` into `409` (it would hide real mistakes); a lock before the check (one more lock for a rare case); a savepoint around the INSERT (nothing after it is needed).
 - Details: `core/database.py` (`get_broken_constraint_name`), `users/repository.py`, `users/service.py`; `test_lost_identity_races.py`, `test_database.py`; MEMORY K-55, D-186, D-187, D-198, D-375
+
+#### D-379 · 2026-12-30 · T-323: push on the devices, and who gets the messages on a shared device
+- Decision (reviewer), page: two things on `/notifications`. The checkbox in the form is the switch of the account (`reminder_push_enabled`) and never asks for a permission. A second card has the state of this device with one button, and the list of all devices.
+- Decision (reviewer), shared device: the app never moves a subscription to the next user by itself. This changes the first plan in the Note of T-323. A small mark in the browser storage says who turned push on. When another user logs in, the browser removes the subscription; the new user can turn push on with the button.
+- Decision (reviewer), logout: `unsubscribe()` and `DELETE` start at once, and nothing waits for them. A deleted account does the same. A session that only ended (`401`, too old, ended in another tab) keeps the subscription, because the same user may come back.
+- Decision (reviewer), same user: at the start of the app the subscription is sent again quietly when the address or the keys changed or the last check is older than one day, at most once per page load.
+- Own choice, order in the click: `Notification.requestPermission()` is the first call, before any waiting. Then come `subscribe()`, `POST`, and `PATCH` when the account switch is off. WebKit checks the click for `subscribe()` only while the permission is still open, so with "granted" this order works. Read in the source of WebKit, not tested on a phone.
+- Own choice, turning on always makes a new subscription, so the one of another person is never used again. When `POST` fails, the new one is removed.
+- Own choice, the mark (`push-device`): user, id of the subscription, a state (`turning_on`, `on`, `ended`), an id of the attempt, the time of the last check, and a SHA-256 value of address and keys. The last two are needed for the quiet check. The address and the keys are never stored.
+- Own choice, both lost at a logout: the mark says `ended` before anything else. The next start of the app, normally the login page directly after the logout, removes the subscription. Until then a message can still show; its text is generic (SECURITY §14a).
+- Own choice, removed elsewhere: before the quiet `POST` the app reads the list. When the device is not in it, or `POST` gives another id for the same address, the browser removes the subscription and the server gets no new row.
+- Own choice, tabs: all steps run under one Web Lock, and every step reads the mark again after each waiting. The logout takes no lock and gives the mark a new attempt id, so a step that still runs can never turn push on again.
+- Own choice, public key: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` is optional. A wrong form stops `next dev`; in a finished build it counts as "push is off". A private key has another length and is refused.
+- Own choice, service worker: unchanged. `json()` reads the spaces at the end. A click on a message only brings an open window to the front (D-149), because opening the address there could lose text that is not saved.
+- Found by the E2E test: after a refused permission the page still showed the button. Now it reads the state of the browser again after every action.
+- Known limits: with an access token that is too old the logout sends no `DELETE`; the row goes after the next message ("gone"). A logout that the browser refuses leaves push off here. When the browser changed the address and the old row is gone already, this looks like "removed elsewhere", so the user turns push on again.
+- Reason: a browser has only one subscription, whoever is logged in, and the next person never agreed to messages.
+- Alternatives (all not chosen): send the subscription again for the next user (the first plan); wait for the push service at the logout (it could take longer than 3 seconds); remove push at every end of a session (the user would lose it after 30 days without a word).
+- Details: `features/notifications/push-device.ts`, `push-device-mark.ts`, `push-browser.ts`, `lib/device-leave.ts`; `tests/e2e/push-devices.spec.ts`; SCREENS S-14; SECURITY §4.2, §14a; ARCHITECTURE §7.5; MEMORY D-149, D-354, D-355, D-377
 
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
@@ -3492,3 +3511,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-30 | 2.70 | D-375: a checked person may register with the identity of another account (T-397); D-376: the change to a new key reads each table in windows (known limit of D-374 solved) |
 | 2026-12-30 | 2.71 | D-377: Web Push with http-ece in place of pywebpush, and the push subscriptions (T-319, T-320); D-378: a lost race for one account gives the normal `409`; pointers in D-198 and in the first choice of pywebpush, one line in D-375 |
 | 2026-12-30 | 2.72 | D-377: no `xn--` in the host of a push address, and an address that httpx cannot read is only a result |
+| 2026-12-30 | 2.73 | D-379: push on the devices; the app removes a subscription when another user logs in and never moves it by itself (T-323) |

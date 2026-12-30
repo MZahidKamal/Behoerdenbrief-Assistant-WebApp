@@ -4,6 +4,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import { SiteFooter } from "@/components/ui/SiteFooter";
 import { SiteHeader } from "@/components/ui/SiteHeader";
+import { PushDeviceCheck } from "@/features/notifications/components/PushDeviceCheck";
 import { AuthSessionProvider } from "@/lib/AuthSessionProvider";
 import { ExpiredSessionHandler } from "@/lib/ExpiredSessionHandler";
 import { QueryProvider } from "@/lib/QueryProvider";
@@ -67,6 +68,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // the query cache on logout and when the user changes (MEMORY D-146).
   // ExpiredSessionHandler ends the session on an API 401 and leads to the
   // login page when the session ends; it shows nothing (MEMORY D-234).
+  // PushDeviceCheck keeps push messages away from the next person on a shared
+  // device; it shows nothing (TASKS T-323).
   // ServiceWorkerRegistration registers the push service worker on every
   // page; it needs no provider and shows nothing (MEMORY D-149).
   // ThemePreferenceProvider gives the theme choice to the header and loads
@@ -94,6 +97,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             <QueryProvider>
               <AuthSessionProvider>
                 <ExpiredSessionHandler />
+                <PushDeviceCheck />
                 <SiteHeader />
                 <main
                   id="main-content"

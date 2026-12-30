@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import type { AuthSessionStatus, SessionEndPage } from "@/lib/AuthSessionProvider";
 import { endBrowserSession, rememberSessionRemoval } from "@/lib/browser-logout";
+import { registerDeviceLeaveTask } from "@/lib/device-leave";
 import { ExpiredSessionHandler } from "@/lib/ExpiredSessionHandler";
 import { createQueryClient } from "@/lib/query-client";
 import { noChangeMeta, trackUpload } from "@/lib/running-changes";
@@ -298,6 +299,23 @@ describe("ExpiredSessionHandler: API 401", () => {
     expect(signOutMock).toHaveBeenCalledWith({ scope: "local" });
     expect(takeAccountDeletedLogout()).toBe(true);
   });
+
+  it.each([
+    [403, "account_deleted", 1],
+    [401, "session_expired", 0],
+  ])(
+    "test_%i_%s_runs_the_device_leave_tasks_%i_times",
+    async (status, code, count) => {
+      const leaveTask = vi.fn();
+      const removeTask = registerDeviceLeaveTask(leaveTask);
+      const { queryClient } = renderExpiredSessionHandler("authenticated");
+      await failQuery(queryClient, buildApiError(status, code));
+      expect(signOutMock).toHaveBeenCalledTimes(1);
+      expect(leaveTask).toHaveBeenCalledTimes(count);
+      removeTask();
+      takeAccountDeletedLogout();
+    },
+  );
 
   it("test_handler_keeps_session_on_account_deleted_on_login_page", async () => {
     // Arrange: the login form handles its own errors (useLogIn).

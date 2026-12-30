@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.81
+**Document Version:** 0.82
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -76,6 +76,7 @@ Rules for the code:
 | Admin | **8 hours** | After 8 hours the admin must log in again with 2FA |
 
 - Logout ends the session of this browser only (scope `local`), always through one function (`lib/browser-logout.ts`). At the click the content of the user leaves the page, and the app deletes its caches and chosen files, whatever the token and the network do. At most 3 seconds later the session has left the browser and the login page loads. In this time Supabase refreshes an old access token when it has to, removes the session and sends the logout request; the request makes the server end the session, so its refresh token no longer works. When Supabase is not ready in time, the app removes the session itself. After the end of a session the page saves no new one (`lib/session-storage.ts`), so a late answer cannot bring a session back. Other tabs notice the end too, and go to the login page. When the browser refuses the removal, the page says that the logout failed, and works again (MEMORY D-351, D-355).
+- A logout also ends the push messages on this device, without waiting for it (§14a, MEMORY D-379).
 - Known limit: the app does not repeat a logout request that fails and stores nothing for later. Without a working connection the session is gone from the browser, but on the server it stays until its limit (30 days, admins 8 hours). The same can happen on a device with a wrong clock, because the server may then refuse the logout request. It also happens when the access token had expired and its refresh did not end within the 3 seconds: then no logout request can be sent (MEMORY D-355).
 - Time limit: each request of the browser to Supabase Auth ends after 10 seconds, with its whole answer (`lib/auth-request.ts`). An answer after that is thrown away, so a late login logs nobody in. A refresh that was cut off, or that got `408`, `425`, `429` or a `4xx` without a JSON object, does not end the session: it stays in the browser, and only a missing session or a clear refusal of Supabase Auth ends it. No API request that needs a login is sent without a token (`lib/fresh-access-token.ts`). When the answer to a refresh got lost, the browser can send its old refresh token again: Supabase accepts the token directly before the active one, and gives the active one (MEMORY D-356).
 - Account deletion revokes all sessions and then disables the user in Supabase Auth. Both come after the commit, and from the commit on the API refuses every request of the account. If Supabase Auth is down, a job disables the user later; `users.login_disabled_at` says when it was done. The job locks the row of the user, so it never works against a reactivation. An admin cannot delete the own account (`403`), so the app never loses its last admin by a click (MEMORY D-373). A new password (`POST /me/password`) revokes all other sessions; the current one stays (MEMORY D-194).
@@ -439,7 +440,9 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 | Rule | Detail |
 |---|---|
 | Reminder content | **Generic text only**, e.g. "A deadline for one of your letters is in 3 days" plus a link to the app; no authority name, letter subject, amount or deadline details (lock screens and shared inboxes) |
-| Push messages | Encrypted for the one browser, so the push service cannot read the text; every message has the same length. On a shared device the subscription moves to the next user, and the user before gets nothing there any more (MEMORY D-377) |
+| Push messages | Encrypted for the one browser, so the push service cannot read the text; every message has the same length (MEMORY D-377) |
+| Push on a shared device | A subscription is never given to the next user by itself. A logout and a deleted account remove it in the browser and on the server at once, and no page waits for it. When both get lost, the next start of the app removes it, normally the login page directly after the logout. When another user logs in, the browser removes it. Only a click of the new user makes a new one; when the browser gives the same address again, the server moves the row (MEMORY D-377). A session that ends without a logout keeps it for the same user (MEMORY D-379) |
+| Push data in the browser | The browser storage has only a mark: who turned push on, the id of the subscription, times and a SHA-256 value. The address and the keys are never stored, logged or shown, and the device list leaves the cache at the end of the session (MEMORY D-379) |
 | Trial, inactivity and account emails | No letter content |
 | "Email me" | The German reply PDF is sent only to the user's own verified email address, on the user's explicit action; email transport uses TLS through Mailjet. Email is less protected than the app; the user is told this before sending |
 | Links | Links in emails and notifications open the app, which requires login; they never contain tokens or ids that grant access on their own. A notification click opens only a path of the app itself: the service worker turns any other origin into `/` (MEMORY D-149) |
@@ -630,3 +633,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-30 | 0.79 | §5.4, §16.4: the permission for a false identity match and how long it is kept (T-397, MEMORY D-375); §5.3: the way back to an older key (MEMORY D-376) |
 | 2026-12-30 | 0.80 | §12: requests to push services; §2, §14a: the address and the keys of a push subscription, encrypted messages, shared devices (T-319, T-320, MEMORY D-377) |
 | 2026-12-30 | 0.81 | §12: no `xn--` in the host of a push address (MEMORY D-377) |
+| 2026-12-30 | 0.82 | §14a: push on a shared device is removed, not moved, and what the browser stores; §4.2: a logout ends push (T-323, MEMORY D-379) |

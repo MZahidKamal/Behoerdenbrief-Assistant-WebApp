@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.48
+**Document Version:** 2.49
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -3443,6 +3443,7 @@ Total: 467 tasks.
   - Note: Decided by the reviewer: the status is set to `sent` after the provider has accepted the message, because a missed deadline is worse than a second message. To keep second messages rare: each reminder has its own short transaction; the row is claimed, so two workers never send it together; no lock is held while the provider is called; an idempotency key made from the reminder id is passed on where the provider supports one. Email and push are separate: when one of them was accepted, a retry never sends that one again. This task decides how this is stored; a new column is allowed (MEMORY D-228)
   - Note: The settings page `/notifications` (S-14) exists since T-322, so users already choose their days and the email switch. No reminder is sent before this task, also not by email (MEMORY D-354)
   - Note: How to use the adapter: `create_web_push_sender(settings, clock)` gives the sender, or `None` when the server has no VAPID keys; then skip push and send only the email. Call `send_message` for each row of `push_subscriptions` of the user, with a generic text, a time to live and an urgency. Delete the row only after `SUBSCRIPTION_GONE`. After `TEMPORARY_PROBLEM` try again later, and wait for `retry_after` when it is there. After `REFUSED` keep the row and do not repeat. After `ACCEPTED` set `last_successful_push_at`; this also counts as a use for the limit of 10 browsers. Never hold a lock or a transaction during the call, and never log the address. With a new VAPID key pair the services answer `REFUSED` for every old row, not "gone" (MEMORY D-377)
+  - Note: The browser asks for its subscription in the list after one day. So never delete a row for another reason than `SUBSCRIPTION_GONE`, the limit of 10 browsers or a wish of the user: a missing row turns push off on this device (MEMORY D-379)
   - Note: The sender never raises an error for a broken address or key of one subscription; it gives `REFUSED`. The job must still handle each reminder on its own, so an unexpected error in one reminder never stops the others. A test proves this with a sender that raises. This task also adds a step to the job `docker` of the CI that imports the real sender in the built image: today nothing imports `http_ece` at the start, so a missing package would not be seen (MEMORY D-377)
 
 - [x] **T-322** · Frontend: reminder settings
@@ -3455,14 +3456,15 @@ Total: 467 tasks.
   - Note: The new menu item also changes the lists of items in `tests/e2e/site-header.spec.ts` and `tests/e2e/user-navigation.spec.ts` (found in T-240)
   - Note: Done without the two points above and without push. The measured bottom bar has no room for a sixth item at 375 px in English, so the way to the page is a link card on S-09. The push switch comes with T-323 (MEMORY D-354)
 
-- [ ] **T-323** · Frontend: push permission and notifications
+- [x] **T-323** · Frontend: push permission and notifications
   - Part: frontend
   - Done when: Permission asked only after enabling push; the service worker shows notifications; device list; component tests
   - Depends on: T-322, T-320, T-059
   - Read: PRD N-02, P-03; ARCHITECTURE §6; SCREENS S-14
   - Learn: Browser permissions at the right time
   - Note: Build the push switch and the device list on `/notifications` here. T-322 left them out, because nothing could send a push message yet. The switch must work with the one "Save" button of the form; decide in the plan when the browser asks for the permission (MEMORY D-354)
-  - Note: Rules for the browser side. (1) A logout or a change of the user on a device must remove or move the subscription, or the next person at this device sees the messages of the person before: at the logout delete it with `DELETE /me/push-subscriptions/{id}` and call `unsubscribe()` in the browser; after a login on a device that still has one, send it again with `POST`, and the server moves it. The session can also end without a logout, so check it at every start of the app. (2) `NEXT_PUBLIC_VAPID_PUBLIC_KEY` must be the same as `VAPID_PUBLIC_KEY` of the server. A browser with a subscription for another key must unsubscribe and subscribe again. (3) `503 service_unavailable` on `POST` means that push is off on this server; hide the switch or say so. (4) The service worker reads `title`, `body` and `url` from a JSON text with spaces at its end, and it opens only a `url` of the own app (MEMORY D-377)
+  - Note: Rules for the browser side. (1) A logout or a change of the user on a device must remove the subscription, or the next person at this device sees the messages of the person before: at the logout delete it with `DELETE /me/push-subscriptions/{id}` and call `unsubscribe()` in the browser; after a login of another user, only `unsubscribe()`, never a `POST` for the new user (corrected on 2026-12-30, MEMORY D-379). The session can also end without a logout, so check it at every start of the app. (2) `NEXT_PUBLIC_VAPID_PUBLIC_KEY` must be the same as `VAPID_PUBLIC_KEY` of the server. A browser with a subscription for another key must unsubscribe and subscribe again. (3) `503 service_unavailable` on `POST` means that push is off on this server; hide the switch or say so. (4) The service worker reads `title`, `body` and `url` from a JSON text with spaces at its end, and it opens only a `url` of the own app (MEMORY D-377)
+  - Note: Done on 2026-12-30. The switch of the account is a checkbox of the form, and each device has its own button in a second card (MEMORY D-379). What only a real phone can prove is in T-324
 
 - [ ] **T-324** **[Check K-18]** · Push on iPhone and iPad
   - Part: frontend
@@ -3471,6 +3473,7 @@ Total: 467 tasks.
   - Read: ARCHITECTURE §13.5
   - Learn: Platform limits of PWAs
   - Note: Also check the current iOS splash screen requirements of UI_DESIGN §18.1 on the installed PWA (open since T-058).
+  - Note: Hand test of T-323, which used a fake push service (MEMORY D-379). It needs a server with VAPID keys, HTTPS and a real message (T-321). On an iPhone with the app on the home screen, and on Android with Chrome: (1) one click shows the question of the system, and push is on after "Allow"; (2) "Do not allow" shows the help text, and the words fit the settings of the phone; (3) a message with Bengali text shows, also with the app closed, and a click opens the app; (4) after a logout no message shows, also when the phone was offline at the logout and the app was opened again; (5) another user logs in and gets no message of the first one; (6) push still works after some days and after a restart of the phone. In Safari of an iPhone without the app: the text about the home screen shows. Also once on a Mac with Safari and with Firefox
 
 
 ### M17 Admin Overviews
@@ -3990,6 +3993,7 @@ Total: 467 tasks.
   - Note: Set `LETTER_USAGE_LIMIT_UNITS` and `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL` from the measured cost of T-330 (T-466, MEMORY D-346). Check that a normal letter with all questions of the plan, each with one tool call, stays below the limit. First values with short invented letters: median 9,066 and largest 16,297 units for one question, so the limit of 1,500,000 fits all 20 questions there (MEMORY D-347). Later values: median 12,116 and largest 36,301 units, and all 20 questions still fit (MEMORY D-348)
   - Note: The reply chat goes live only when T-354 has passed; until then MEMORY K-126 blocks the launch (MEMORY D-348). Hiding the page is not enough: with previews and ready letters the chat can be used through the API. So before the launch either T-354 has passed, or the routes of the reply chat (question and retry) are closed in the API too; check it with a real request (MEMORY D-349)
   - Note: T-464 is done: a logout ends after at most 3 seconds (MEMORY D-355). T-467 is done: each request to Supabase Auth ends after 10 seconds, and a refresh that was cut off logs nobody out (MEMORY D-356)
+  - Note: Before the launch, test on a real Supabase server: the refresh token directly before the active one still works after more than 10 seconds, and two requests with the same token at the same moment do not end the session. Use only a test account, and never print a token (MEMORY D-356)
 
 - [ ] **T-394** **[Developer]** · Switch the repository to private
   - Part: other
@@ -4250,3 +4254,4 @@ Total: 467 tasks.
 | 2026-12-30 | 2.46 | T-397 done (MEMORY D-375); Notes in T-089, T-090 and T-103 (never offer the account of another person) and T-379 (contact address for a blocked person); the change to a new encryption key reads in windows (MEMORY D-376) |
 | 2026-12-30 | 2.47 | T-319 and T-320 done, with http-ece in place of pywebpush (MEMORY D-377); new Notes in T-321 (how to use the adapter) and T-323 (logout, the public key); T-338: the push subscriptions are done |
 | 2026-12-30 | 2.48 | New Note in T-321: each reminder on its own, and a CI step that imports the real push sender in the built image |
+| 2026-12-30 | 2.49 | T-323 done, its Note about a shared device corrected (MEMORY D-379); T-324: hand test on real phones; T-321: which rows of push devices may be deleted; T-382: check of the refresh token on a real Supabase server |

@@ -35,6 +35,8 @@ export type ApiRequestOptions = {
   accessToken?: string;
   /** Signal to cancel the request (TanStack Query gives one). */
   signal?: AbortSignal;
+  /** True for a request that must go on when a new page loads. */
+  keepalive?: boolean;
 };
 
 // The JSON content of a request body or a response in the generated types.
@@ -188,6 +190,7 @@ type TypedApiRequestOptions<
   method: Method;
   accessToken?: string;
   signal?: AbortSignal;
+  keepalive?: boolean;
 } & ApiRequestBodyOption<ApiOperation<Path, Method>> &
   ApiMultipartBodyOption<ApiOperation<Path, Method>> &
   ApiPathParametersOption<ApiOperation<Path, Method>> &
@@ -436,7 +439,8 @@ export async function sendApiRequest(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<unknown> {
-  const { method = "GET", body, multipartBody, accessToken, signal } = options;
+  const { method = "GET", body, multipartBody, accessToken } = options;
+  const { signal, keepalive } = options;
   const requestUrl = buildRequestUrl(path);
   let requestBody: string | FormData | undefined;
   if (multipartBody !== undefined) {
@@ -467,6 +471,7 @@ export async function sendApiRequest(
       credentials: "omit",
       cache: "no-store",
       signal,
+      keepalive,
     });
   } catch (error) {
     // A cancelled request goes on unchanged, so TanStack Query sees the

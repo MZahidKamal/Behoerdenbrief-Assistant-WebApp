@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.50
+**Document Version:** 0.51
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -648,14 +648,21 @@ Planned below: Delete account (danger)
 | Section | Content | API |
 |---|---|---|
 | Email reminders | Checkbox | `PATCH /me/notification-settings` |
-| Push reminders (T-323) | Switch; turning it on asks for the browser permission **only now** (ARCHITECTURE §6), then `POST /me/push-subscriptions`; denied → help text on how to allow it in the browser; iPhone and iPad: push needs the app on the home screen **(verify current iOS PWA push requirements)** | `POST/DELETE /me/push-subscriptions` |
+| Push reminders | Checkbox for the whole account, saved with "Save"; it never asks for a permission | `PATCH /me/notification-settings` |
+| Push on this device | State of this device and one button "Turn on" or "Turn off"; only this click asks for the permission of the browser | `POST/DELETE /me/push-subscriptions`, `PATCH /me/notification-settings` |
 | Days before the deadline | Checkboxes for 7, 3 and 1 day, and the text field "Other days" for more values (1–60, commas or spaces between them, Western or Bengali digits); at least one day | `PATCH /me/notification-settings` |
-| Devices with push (T-323) | List (`device_description`), remove | `GET/DELETE /me/push-subscriptions` |
+| Devices with push | List (`device_description`, date, "This device"), a remove button for each | `GET/DELETE /me/push-subscriptions` |
 | Privacy note | Reminders never contain the authority or letter details (N-04) | — |
 
-The email checkbox and the days are one form with one "Save" button (MEMORY D-354); an error stays in the form with the changes. **Desktop:** one card (max 720 px) with the settings and a second card with the devices.
+The two checkboxes and the days are one form with one "Save" button (MEMORY D-354); an error stays in the form with the changes. **Desktop:** one card (max 720 px) with the settings and a second card with the devices.
 
-**Built so far** (T-322, MEMORY D-354), as a basic page (§2.4): everything except push. The push switch and the device list come with T-323, because nothing can send a push message yet.
+**Built so far** (T-322, T-323; MEMORY D-354, D-379), as a basic page (§2.4): everything. No reminder is sent before T-321.
+
+- **States of this device**, each with its own text: the browser has no push; iPhone or iPad in a normal tab (first add the app to the home screen, iOS 16.4 or later); messages are blocked (how to allow them again); push is not available (no public key, or `503`); on; off; on for an old key of the server (turn it on again). A button shows only when it can work.
+- **Turn on:** the permission, then the device, then the switch of the account when it is off. When only the last step fails, the page says so, and the device stays on. When the server refuses the device, push is off again and an error shows.
+- **Turn off** and **Remove:** without a question before, because turning on again is one click. Removing this device in the list turns it off here too.
+- A change in another tab shows here without a reload. A device that was removed on another device turns off here.
+- A logout ends push on this device. Another user who logs in here starts with push off (SECURITY §14a).
 
 - "Save" sends only the changed fields. Without a change it sends nothing and says "Nothing was changed." Every stored day shows again and is never lost.
 - Without a day, the error also says how to turn the reminders off. While the email is off, the days stay visible and can be changed.
@@ -945,3 +952,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-29 | 0.48 | S-13: "Built so far" with the section "My data", button "Prepare my data", errors, wireframe (TASKS T-351, MEMORY D-372) |
 | 2026-12-30 | 0.49 | §1.1: every end of a session leads to `/login` with one page load; §2.3: a logout acts at once, running changes before the way to the 2FA code, `reason=change_unconfirmed`; S-03: where this info shows, and an error of "Cancel" (TASKS T-464, MEMORY D-355). The header had stayed at 0.47 |
 | 2026-12-30 | 0.50 | §1.1: a stored session that cannot be refreshed now shows an error with "Try again" in place of `/login`; §2.3: what the user sees when Supabase Auth gives no answer (TASKS T-467, MEMORY D-356) |
+| 2026-12-30 | 0.51 | S-14: the push checkbox, the card "Push on your devices" with its states, and the list of devices (TASKS T-323, MEMORY D-379) |

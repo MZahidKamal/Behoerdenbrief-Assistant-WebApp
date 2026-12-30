@@ -5,6 +5,7 @@
 import { useMutation } from "@tanstack/react-query";
 
 import { endBrowserSession } from "@/lib/browser-logout";
+import { runDeviceLeaveTasks } from "@/lib/device-leave";
 import { noChangeMeta } from "@/lib/running-changes";
 import {
   rememberDeliberateLogout,
@@ -28,6 +29,7 @@ export function useLogOut() {
     meta: noChangeMeta,
     mutationFn: async (): Promise<void> => {
       rememberDeliberateLogout();
+      runDeviceLeaveTasks();
       try {
         await endBrowserSession();
       } catch (logoutError) {

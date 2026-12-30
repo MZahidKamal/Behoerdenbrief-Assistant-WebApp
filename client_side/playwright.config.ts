@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { inventedPublicKey } from "./tests/support/invented-push-key";
+
 /**
  * Playwright E2E tests of the logged-out pages (TASKS T-427). They run in
  * Chromium against a production build (`next build`, then `next start`) on
@@ -23,6 +25,7 @@ const endToEndBuildEnvironment = {
   NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:54398",
   // The shortest allowed time, so the polling tests stay fast.
   NEXT_PUBLIC_POLL_INTERVAL_MS: "1000",
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: inventedPublicKey,
   NEXT_TELEMETRY_DISABLED: "1",
 };
 

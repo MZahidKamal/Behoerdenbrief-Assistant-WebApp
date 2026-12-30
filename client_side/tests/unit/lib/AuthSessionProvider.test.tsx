@@ -15,6 +15,7 @@ import {
   AuthSessionProvider,
   useAuthSession,
 } from "@/lib/AuthSessionProvider";
+import { authRequestLimitInMilliseconds } from "@/lib/auth-request";
 import { endBrowserSession } from "@/lib/browser-logout";
 import { createQueryClient } from "@/lib/query-client";
 import { registerSessionDataCleanup } from "@/lib/session-data-cleanup";
@@ -553,6 +554,29 @@ describe("AuthSessionProvider and useAuthSession", () => {
 
     // Assert
     expect(unsubscribeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("test_auth_session_provider_leaves_no_timer_when_unmounted", () => {
+    // Arrange: find the time limit of the first load among all timers.
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
+    const { unmount } = renderAuthSessionHook();
+    const limitTimers = setTimeoutSpy.mock.results
+      .filter(
+        (_result, index) =>
+          setTimeoutSpy.mock.calls[index][1] === authRequestLimitInMilliseconds,
+      )
+      .map(({ value }) => value as unknown);
+
+    // Act
+    unmount();
+    const clearedTimers = clearTimeoutSpy.mock.calls.map(([timer]) => timer);
+    setTimeoutSpy.mockRestore();
+    clearTimeoutSpy.mockRestore();
+
+    // Assert
+    expect(limitTimers).toHaveLength(1);
+    expect(clearedTimers).toContain(limitTimers[0]);
   });
 
   it("test_use_auth_session_throws_when_used_outside_provider", () => {
