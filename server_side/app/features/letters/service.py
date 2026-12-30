@@ -199,7 +199,12 @@ async def upload_letter(
     checked_files = await asyncio.to_thread(check_uploaded_files, file_contents)
 
     saved_rows = await _save_letter_rows(
-        database_session, user_id, upload_key, checked_files, clock.now()
+        database_session,
+        user_id,
+        upload_key,
+        checked_files,
+        file_key_version=encryption_keys.current_version,
+        now=clock.now(),
     )
     if saved_rows is None:
         # Another request saved this key while the body arrived.
@@ -696,6 +701,8 @@ async def _save_letter_rows(
     user_id: UUID,
     upload_key: UUID,
     checked_files: Sequence[CheckedFile],
+    *,
+    file_key_version: int,
     now: datetime,
 ) -> tuple[UUID, list[str]] | None:
     # One short transaction: it locks the key and then the limit of the user
@@ -720,6 +727,7 @@ async def _save_letter_rows(
             storage_path=build_personal_file_path(
                 StorageBucket.LETTERS, user_id=user_id, letter_id=letter_id
             ),
+            file_key_version=file_key_version,
             content_type=LetterPageContentType(checked_file.file_type),
         )
         for checked_file in checked_files

@@ -11,7 +11,7 @@ This module must never import another feature: `letters/service.py` calls
 from collections.abc import Collection
 from uuid import UUID
 
-from sqlalchemy import ScalarSelect, Subquery, select
+from sqlalchemy import ScalarSelect, Select, Subquery, select
 
 from app.features.letters.models import Letter
 
@@ -31,6 +31,27 @@ def select_own_letter_id(letter_id: UUID, user_id: UUID) -> ScalarSelect[UUID]:
         select(Letter.id)
         .where(Letter.id == letter_id, Letter.user_id == user_id)
         .scalar_subquery()
+    )
+
+
+def select_letter_against_deletion(letter_id: UUID) -> Select[UUID]:
+    """Build the query that lets a deletion of a letter wait for the caller.
+
+    Only a deletion waits. Other changes of the letter go on. There is no user
+    in it: only the job for a new encryption key uses it, for all users.
+
+    Args:
+        letter_id: The letter.
+
+    Returns:
+        A query with a lock that lasts until the end of the transaction. It
+        finds nothing when the letter is gone.
+    """
+    return (
+        select(Letter.id)
+        .where(Letter.id == letter_id)
+        # `FOR KEY SHARE`
+        .with_for_update(read=True, key_share=True)
     )
 
 

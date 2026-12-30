@@ -21,6 +21,8 @@ from app.features.file_deletion.constants import (
     PENDING_FILES_LOCK_TIMEOUT,
     PENDING_FILES_PER_BATCH,
     PENDING_ROWS_KEPT_FOR,
+    REPLACED_FILE_KEPT_FOR,
+    SMALLEST_REST_TO_TAKE_BACK,
 )
 from app.features.file_deletion.repository import PendingFile
 from app.integrations.storage.base import (
@@ -52,6 +54,58 @@ async def add_pending_files(
     ):
         if storage_paths:
             await repository.add_pending_files(database_session, bucket, storage_paths)
+
+
+async def delete_file_later(
+    database_session: AsyncSession, bucket: StorageBucket, storage_path: str
+) -> None:
+    """Remember a file that goes away in one hour. The caller commits.
+
+    It has two uses (SECURITY §5.3). A replaced file stays for everybody who
+    still holds its path. And a new file is on the list before it is stored, so
+    it goes away by itself when the worker dies before a row names it.
+
+    Args:
+        database_session: The session of the caller.
+        bucket: The bucket of the file.
+        storage_path: The file.
+    """
+    await repository.add_file_to_delete_later(
+        database_session, bucket, storage_path, delay=REPLACED_FILE_KEPT_FOR
+    )
+
+
+async def keep_new_file(
+    database_session: AsyncSession, bucket: StorageBucket, storage_path: str
+) -> bool:
+    """Take a new file off the list, because a row names it now.
+
+    Args:
+        database_session: The session that also saves the path in its row.
+        bucket: The bucket of the file.
+        storage_path: The file from `delete_file_later`.
+
+    Returns:
+        `False` when the job may already delete the file. Then no row may name
+        it.
+    """
+    return await repository.take_back_file(
+        database_session, bucket, storage_path, smallest_rest=SMALLEST_REST_TO_TAKE_BACK
+    )
+
+
+async def drop_new_file(
+    database_session: AsyncSession, bucket: StorageBucket, storage_path: str
+) -> None:
+    """Let the next run of the job delete a new file that nobody needs.
+
+    Args:
+        database_session: The session of the caller.
+        bucket: The bucket of the file.
+        storage_path: The file from `delete_file_later`. When a row already
+            names it, it is not on the list any more, and nothing happens.
+    """
+    await repository.allow_deletion_now(database_session, bucket, storage_path)
 
 
 def send_deletion_after_commit(

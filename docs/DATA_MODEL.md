@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.52
+**Document Version:** 0.53
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -580,15 +580,17 @@ CHECK constraints of `letters` (T-212, MEMORY D-222):
 | `page_number` | integer | no | Order chosen by the user, 1–10; unique with `letter_id` |
 | `storage_path` | text | no | Encrypted image or PDF in the private bucket (SECURITY §5.2); unique, so two rows never share one file |
 | `content_type` | text | no | `image/jpeg`, `image/png`, `image/heic`, `application/pdf` |
+| `file_key_version` | integer | yes | Version of the key of the stored file, 1–255 (SECURITY §5.3, MEMORY D-374). Every new file sets it. NULL = unknown and counts as an old key. It always changes together with `storage_path` |
 | `created_at` | timestamptz | no | |
 
-CHECK constraints of `letter_pages` (T-213, MEMORY D-222):
+CHECK constraints of `letter_pages` (T-213, MEMORY D-222; T-349, MEMORY D-374):
 
 | Name | Rule |
 |---|---|
 | `ck_letter_pages_page_number_between_1_and_10` | `page_number BETWEEN 1 AND 10` |
 | `ck_letter_pages_content_type_allowed_values` | the four types |
 | `ck_letter_pages_storage_path_not_empty` | `storage_path <> ''` |
+| `ck_letter_pages_file_key_version_between_1_and_255` | `file_key_version BETWEEN 1 AND 255` (or NULL) |
 
 #### `letter_explanations`
 
@@ -968,7 +970,10 @@ One row per stored file whose own row is deleted, until the storage has deleted 
 | `bucket_name` | text | no | `letters`, `replies`, `sources`, `exports` |
 | `storage_path` | text | no | Path in the bucket, not empty; unique together with `bucket_name` |
 | `first_deleted_at` | timestamptz | yes | When the storage deleted the file for the first time. The row stays until it is 1 hour old and the file was deleted once more |
+| `not_before` | timestamptz | yes | The job leaves the file alone before this time. NULL = no waiting time, as for every deletion of a letter or an account. Only the change to a new encryption key sets it, to 1 hour (SECURITY §5.3, MEMORY D-374) |
 | `created_at` | timestamptz | no | Written in the transaction of the deletion |
+
+During the change to a new encryption key the table also holds the path of a new file **before** this file is stored. The row goes away in the transaction that gives the file its place in `letter_pages` or `reply_documents`; when the worker dies before that, the job deletes the file (MEMORY D-374). There is no index on `not_before`: the job reads the rows in the order of `created_at`, and the table is short.
 
 The table has no foreign key and no `updated_at`: the rows that it could name are gone.
 
@@ -1371,3 +1376,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-28 | 0.50 | §5: the `admin` feature reads through the services of the feature that owns the table (T-325, T-327, T-328, MEMORY D-370) |
 | 2026-12-29 | 0.51 | New table `data_export_files`; `data_exports` without `storage_path`, one open export per user, two new transitions to `expired` (§2 ERD text, §3.9, §4, §5, §7, §10, §11) (T-339 – T-341, MEMORY D-371); the drawing follows with K-117 |
 | 2026-12-29 | 0.52 | New table `pending_file_deletions` (§2 ERD text, §3.13, §4, §5, §7, §8, §10); `users.login_disabled_at` with its CHECK and index (§3.1, §7); §5: what an account deletion keeps; §11: `verified → deleted` (T-234, T-337, MEMORY D-373); the drawing follows with K-117 |
+| 2026-12-29 | 0.53 | New columns `letter_pages.file_key_version` with its CHECK (§3.5) and `pending_file_deletions.not_before` (§3.13) (T-349, MEMORY D-374). The drawing shows only keys, so it does not change |

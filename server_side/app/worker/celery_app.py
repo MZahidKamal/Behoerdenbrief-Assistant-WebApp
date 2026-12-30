@@ -46,6 +46,8 @@ TASK_MODULES = (
 RESTART_STUCK_WORK_TASK_NAME = (
     "app.worker.maintenance_tasks.restart_stuck_background_work"
 )
+# Beat never sends this one. The command `start_reencryption` does.
+REENCRYPT_TASK_NAME = "app.worker.maintenance_tasks.reencrypt_with_current_key"
 EXPIRE_TRIALS_TASK_NAME = "app.features.billing.tasks.expire_trials"
 RECRAWL_DUE_SOURCES_TASK_NAME = "app.features.knowledge.tasks.recrawl_due_sources"
 DELETE_UNUSED_SOURCE_FILES_TASK_NAME = (

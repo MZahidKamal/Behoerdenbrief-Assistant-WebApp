@@ -128,6 +128,17 @@ async def test_page_accepts_every_content_type(
     assert page.content_type == content_type
 
 
+@pytest.mark.parametrize("file_key_version", [None, 1, 255])
+async def test_page_accepts_an_unknown_and_every_real_key_version(
+    test_database_session: AsyncSession, file_key_version: int | None
+) -> None:
+    allure.dynamic.story("SECURITY §5.3")
+
+    page = await _add_page(test_database_session, file_key_version=file_key_version)
+
+    assert page.file_key_version == file_key_version
+
+
 async def test_allowed_content_types_match_the_constants(
     test_database_session: AsyncSession,
 ) -> None:
@@ -149,8 +160,10 @@ async def test_allowed_content_types_match_the_constants(
         ({"page_number": 11}, "page_number_between_1_and_10"),
         ({"content_type": "image/gif"}, "content_type_allowed_values"),
         ({"storage_path": ""}, "storage_path_not_empty"),
+        ({"file_key_version": 0}, "file_key_version_between_1_and_255"),
+        ({"file_key_version": 256}, "file_key_version_between_1_and_255"),
     ],
-    ids=["page_0", "page_11", "content_type", "storage_path"],
+    ids=["page_0", "page_11", "content_type", "storage_path", "key_0", "key_256"],
 )
 async def test_page_rejects_values_that_break_a_check(
     test_database_session: AsyncSession,

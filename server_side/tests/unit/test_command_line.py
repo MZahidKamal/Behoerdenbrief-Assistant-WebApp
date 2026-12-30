@@ -30,6 +30,7 @@ from app.initial_data_seed import (
     InitialTrialPlan,
     load_initial_data,
 )
+from app.worker.task_sender import CeleryTaskSender
 
 # Allure groups the results by feature. The commands belong to no feature.
 pytestmark = [allure.feature("server")]
@@ -403,6 +404,65 @@ def test_database_command_returns_1_when_settings_are_invalid(
     assert capsys.readouterr().err == (
         "Cannot read the settings: "
         "Missing or invalid settings: DATABASE_URL (required).\n"
+    )
+
+
+def test_start_reencryption_sends_one_task_without_arguments(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Arrange
+    sent_tasks: list[tuple[str, object]] = []
+
+    async def remember_task(
+        _sender: CeleryTaskSender, task_name: str, work_id: object = None
+    ) -> None:
+        sent_tasks.append((task_name, work_id))
+
+    monkeypatch.setattr(CeleryTaskSender, "send_task", remember_task)
+
+    # Act
+    exit_code = main(["start_reencryption"])
+
+    # Assert
+    assert exit_code == 0
+    assert sent_tasks == [
+        ("app.worker.maintenance_tasks.reencrypt_with_current_key", None)
+    ]
+    assert capsys.readouterr().out == (
+        "The re-encryption is in the queue. The worker logs the result.\n"
+    )
+
+
+def test_start_reencryption_returns_1_with_message_when_redis_is_down(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Act: the test settings name a port where nothing listens.
+    exit_code = main(["start_reencryption"])
+
+    # Assert: no address and no traceback.
+    output = capsys.readouterr()
+    assert exit_code == 1
+    assert output.out == ""
+    assert output.err == "Redis cannot be reached. Nothing was started.\n"
+
+
+def test_start_reencryption_returns_1_when_settings_are_invalid(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Arrange: the module of the worker reads the settings when it is imported.
+    def raise_invalid_settings_error() -> None:
+        raise InvalidSettingsError("Missing or invalid settings: REDIS_URL (required).")
+
+    monkeypatch.setattr(app.core.config, "get_settings", raise_invalid_settings_error)
+    monkeypatch.delitem(sys.modules, "app.worker.celery_app")
+
+    # Act
+    exit_code = main(["start_reencryption"])
+
+    # Assert
+    assert exit_code == 1
+    assert capsys.readouterr().err == (
+        "Cannot read the settings: Missing or invalid settings: REDIS_URL (required).\n"
     )
 
 

@@ -1138,3 +1138,17 @@ def test_tools_of_the_preview_show_no_key_in_their_repr(
     for part in (tools, tools.source_tools):
         assert "encryption_keys" not in repr(part)
         assert "build_embedding_model" not in repr(part)
+
+
+def test_the_preview_reads_as_many_chunks_as_its_own_setting_says(
+    preview_case: _PreviewCase,
+) -> None:
+    allure.dynamic.story("RAG §6")
+    settings = get_settings().model_copy(
+        update={"retrieval_top_k": 9, "tool_search_results_limit": 3}
+    )
+
+    tools = replies_tasks.build_reply_preview_tools(settings)
+
+    # Not the limit of the search tool in the chat.
+    assert tools.source_tools.chunk_count == 9

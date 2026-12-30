@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.55
+**Document Version:** 1.56
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -178,6 +178,7 @@ server_side/
 │   │   ├── letter_usage_limit.py     # LetterUsageLimit: how much AI work one letter may use, and its unit (§7.11)
 │   │   ├── security.py               # Supabase JWT verification, MFA level check, admin session age
 │   │   ├── encryption.py             # AES-256-GCM with key versions; identity HMAC (SECURITY §5)
+│   │   ├── key_rotation.py           # What a feature gives for the change of its files to a new encryption key (SECURITY §5.3)
 │   │   ├── file_storage.py           # Builds the path, encrypts and stores a personal file, reads it back; public source PDFs as they are (SECURITY §7)
 │   │   ├── uploaded_file_checks.py   # Size, real type and page count of uploaded files, with the position of the wrong file (SECURITY §8)
 │   │   ├── pdf_checks.py             # Refuses PDFs with dangerous parts and counts their pages, with limits for the work (SECURITY §8)
@@ -261,6 +262,11 @@ server_side/
 │   ├── mcp_server/                   # MCP server (PRD §6.11), no business logic of its own
 │   │   ├── server.py                 # FastMCP instance: public tools from tool_registry, authority catalog resource, explanation prompt
 │   │   └── access.py                 # Checks the MCP access token on HTTP requests through mcp_access.service; rate limit
+│   ├── key_rotation/                 # Change of all stored values and files to the current encryption key (§4.3, SECURITY §5.3)
+│   │   ├── columns.py                # Finds all encrypted columns in the table metadata; changes and counts their values in small batches
+│   │   ├── files.py                  # Changes and counts one file at a time: remember, store, compare, save, delete later
+│   │   ├── progress.py               # Position and numbers of a run; they travel in the message of the task
+│   │   └── service.py                # The steps of a run, and one short part of it
 │   ├── worker/
 │   │   ├── background_tasks.py       # create_background_task: retries, final failure, limits and log lines of every feature task (§7.9)
 │   │   ├── celery_app.py             # Celery app, Beat schedule, TASK_MODULES: the tasks.py files that the worker loads
@@ -330,6 +336,12 @@ The `file_deletion/` feature imports no other feature, so each of them can hand 
 | `notifications` | Deadline reminders, push subscriptions per device, email and push delivery | `send_due_reminders` (Beat) |
 | `admin` | Read-only views: transaction list (ID, authority, tokens, date), user overview (customer number, email, name, transaction and download counts, subscription status), billing overview (invoices, payment status, payment method type), aggregated statistics including knowledge-ingestion AI cost; admin audit log (every admin action, AD-13). Never any letter content or chat (PRD AD-06 to AD-10) | `purge_old_audit_logs` (Beat, 2 years) |
 | `mcp_access` | MCP access tokens per partner: create (shown once, stored only as a hash, optional expiry date), revoke, last use; token check for `mcp_server` | — |
+
+**The task `reencrypt_with_current_key`** belongs to no feature, because it changes the values of all of them. It is in `worker/maintenance_tasks.py`, its work is in `app/key_rotation/` (MEMORY D-374), and only the command `start_reencryption` starts it.
+- Columns: every column of the table metadata whose name ends with `_encrypted`, so a new table is covered by itself. The text of a reply document changes together with its PDF.
+- Files: `letters/key_rotation_service.py` and `replies/key_rotation_service.py` find a file, lock its row and save its new path. `key_rotation/` never knows a table of a feature.
+- One part works for about 60 seconds and then sends the next part with its position and its numbers, so letters do not wait behind it. The time limit of one part is 7 minutes. A temporary problem is tried again after about 10, 20 and 40 seconds at the same place. After that the run ends, and the command starts it again; only old values are changed.
+- The run changes everything first and then counts again from the beginning. Its last log line has the numbers and says if the old key can be removed.
 
 ## 5. Layers
 
@@ -657,7 +669,7 @@ Account: user confirms account deletion
 ```
 
 - Everything that saves new data of a user calls `keep_account_open` first in its transaction. So an upload, a new export or a new address either is saved before the deletion, which then deletes it, or it ends with `403 account_deleted` (MEMORY D-373).
-- `delete_pending_files` runs after each deletion and every hour. A row goes away only after the storage has deleted its file. A row is kept for at least 1 hour and its file is deleted once more then, because an upload that was still running can store it late. A missing file is no error. A failed upload hands over its files too.
+- `delete_pending_files` runs after each deletion and every hour. A row goes away only after the storage has deleted its file. A row is kept for at least 1 hour and its file is deleted once more then, because an upload that was still running can store it late. A missing file is no error. A failed upload hands over its files too. The change to a new encryption key hands over its old files with a waiting time of 1 hour (`not_before`), and the job leaves them alone until then (SECURITY §5.3).
 
 | What is down | What happens |
 |---|---|
@@ -1285,7 +1297,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Migrations | `alembic upgrade head` |
 | Seed data | `python -m app.command_line seed_initial_data` (DATA_MODEL §12) |
 | Missing trials | `python -m app.command_line start_missing_trials` (complete accounts without a trial get one; §7.6) |
-| Key rotation | `python -m app.command_line start_reencryption` (enqueues `reencrypt_with_current_key`) |
+| Key rotation | `python -m app.command_line start_reencryption` (enqueues `reencrypt_with_current_key`, §4.3). Only after two deploys, in the order of SECURITY §5.3. Exit code 1 when Redis cannot be reached; then nothing was started |
 | Re-index | `python -m app.command_line reindex_all_sources` (every source is embedded again, and this costs money; not on a live system before letters have their own worker or queue; RAG §10) |
 | RAG evaluation | `python -m app.command_line run_rag_evaluation --dataset <path>` (RAG §9) |
 | Admin role | `python -m app.command_line promote_user_to_admin --email <email>` |
@@ -1667,3 +1679,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-29 | 1.53 | §9.3: evidence of an E2E test that runs out of time (MEMORY D-164) |
 | 2026-12-29 | 1.54 | §7.4: how a letter and an account are deleted, and what happens when a service is down; §4.1, §4.3: feature `file_deletion`; §4.2: `account_deletion_service.py`; §7.10, §9.2: the two jobs (T-234, T-337, MEMORY D-373) |
 | 2026-12-29 | 1.55 | §7.2: how a preview starts; §7.11: the work on a preview, its time limit of 576 seconds, and the usage limit for a new try of a failed preview (T-249, T-250, T-252, MEMORY D-349) |
+| 2026-12-29 | 1.56 | §4.1: package `key_rotation/` and `core/key_rotation.py`; §4.3: the task `reencrypt_with_current_key`, its parts and times; §7.4: files with a waiting time; §12.2: the command (T-348, T-349, MEMORY D-374) |

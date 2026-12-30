@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.database import create_session_factory
-from app.core.encryption import DecryptionFailedError
+from app.core.encryption import DecryptionFailedError, EncryptionKeys
 from app.core.file_storage import read_encrypted_file
 from app.core.rate_limit import RateLimit
 from app.features.billing.constants import LimitScope
@@ -197,6 +197,37 @@ async def test_upload_letter_stores_every_file_encrypted_for_its_own_path(
             storage_adapter=storage_adapter,
             encryption_keys=keys,
         )
+
+
+async def test_upload_letter_saves_the_key_version_of_every_file(
+    access_level_application: FastAPI,
+    server_error_client: httpx.AsyncClient,
+    storage_adapter: ObservedStorageAdapter,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> None:
+    allure.dynamic.story("SECURITY §5.3")
+
+    # Arrange: a second key is current now.
+    _user_id, header = await save_letter_user(test_database_engine, signing_key)
+    old_keys = access_level_application.state.encryption_keys
+    access_level_application.state.encryption_keys = EncryptionKeys(
+        keys_by_version={**old_keys.keys_by_version, 7: bytes(range(50, 82))},
+        current_version=7,
+    )
+
+    # Act
+    response = await server_error_client.post(
+        LETTERS_ROUTE_PATH,
+        files=build_page_files(JPEG_START + b"one", JPEG_START + b"two"),
+        headers=with_upload_key(header),
+    )
+
+    # Assert
+    assert response.status_code == 202
+    saved_pages = await list_saved_pages(test_database_engine)
+    assert [saved_page.file_key_version for saved_page in saved_pages] == [7, 7]
+    assert {stored_bytes[0] for stored_bytes in storage_adapter.files.values()} == {7}
 
 
 async def test_upload_letter_never_writes_to_the_disk(

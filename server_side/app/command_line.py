@@ -289,7 +289,7 @@ def seed_initial_data(parsed_arguments: argparse.Namespace) -> int:
 
 
 def _add_no_arguments(parser: argparse.ArgumentParser) -> None:
-    # `start_missing_trials` and `reindex_all_sources` have no options.
+    # For the commands without options.
     pass
 
 
@@ -425,6 +425,39 @@ def run_reindex_all_sources(parsed_arguments: argparse.Namespace) -> int:
     return asyncio.run(_reindex_all_sources_with_new_engine(settings.database_url))
 
 
+def start_reencryption(parsed_arguments: argparse.Namespace) -> int:
+    """Send the task that gives all values and files the current key.
+
+    It only sends the task (SECURITY §5.3). The worker writes the result into
+    its log.
+
+    Args:
+        parsed_arguments: The read options. This command has none.
+
+    Returns:
+        0 when the task is in the queue; 1 when Redis cannot be reached, or
+        when a setting is missing or wrong.
+    """
+    # Import here, not at the top: listing the commands needs no settings.
+    from kombu.exceptions import OperationalError
+
+    try:
+        from app.worker.celery_app import REENCRYPT_TASK_NAME, celery_app
+        from app.worker.task_sender import CeleryTaskSender
+    except InvalidSettingsError as error:
+        print(f"Cannot read the settings: {error}", file=sys.stderr)
+        return 1
+
+    try:
+        asyncio.run(CeleryTaskSender(celery_app).send_task(REENCRYPT_TASK_NAME))
+    except OperationalError:
+        # Not the text of the error: it can show the address of Redis.
+        print("Redis cannot be reached. Nothing was started.", file=sys.stderr)
+        return 1
+    print("The re-encryption is in the queue. The worker logs the result.")
+    return 0
+
+
 # All real commands. Later tasks add one entry each.
 DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
     DeveloperCommand(
@@ -461,6 +494,15 @@ DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
         ),
         add_arguments=_add_no_arguments,
         run=run_reindex_all_sources,
+    ),
+    DeveloperCommand(
+        name="start_reencryption",
+        description=(
+            "Give all encrypted values and files the current key, in the "
+            "background. First read SECURITY §5.3."
+        ),
+        add_arguments=_add_no_arguments,
+        run=start_reencryption,
     ),
 )
 

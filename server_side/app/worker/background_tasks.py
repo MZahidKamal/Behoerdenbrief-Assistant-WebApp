@@ -150,7 +150,7 @@ def create_background_task(
             # This is the last place that sees the error, so every kind is
             # caught: the row must never stay open without a reason.
             if _is_temporary(error) and attempt <= len(retry_delays_seconds):
-                delay_seconds = _add_jitter(retry_delays_seconds[attempt - 1])
+                delay_seconds = add_jitter(retry_delays_seconds[attempt - 1])
                 logger.warning(
                     "A background task failed and will run again",
                     extra={
@@ -220,7 +220,15 @@ def _is_temporary(error: Exception) -> bool:
     return isinstance(error, TemporaryError) or is_lost_database_connection(error)
 
 
-def _add_jitter(delay_seconds: float) -> float:
+def add_jitter(delay_seconds: float) -> float:
+    """Change the delay before a retry by up to 20 percent.
+
+    Args:
+        delay_seconds: The planned delay.
+
+    Returns:
+        The delay for this retry.
+    """
     # The number is no secret, so a simple random number is enough.
     factor = random.uniform(1 - RETRY_JITTER_SHARE, 1 + RETRY_JITTER_SHARE)  # noqa: S311
     return round(delay_seconds * factor, 1)

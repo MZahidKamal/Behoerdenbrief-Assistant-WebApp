@@ -381,6 +381,43 @@ def decrypt_json_column_value(
     return decoded_value
 
 
+def reencrypt_column_value(
+    encrypted_value: bytes,
+    table_name: str,
+    column_name: str,
+    row_id: UUID,
+    encryption_keys: EncryptionKeys,
+) -> bytes:
+    """Encrypt the value of a column again, with the current key.
+
+    It works on the plain bytes and never reads them as text or JSON, so the
+    content stays the same byte for byte (SECURITY §5.3).
+
+    Args:
+        encrypted_value: The stored value.
+        table_name: The same table as for encryption.
+        column_name: The same column as for encryption.
+        row_id: The same row id as for encryption.
+        encryption_keys: The keys, with the old one of this value.
+
+    Returns:
+        The new value. It was opened again and compared with the old one.
+
+    Raises:
+        ValueError: The table or column name is empty or contains `|`.
+        DecryptionFailedError: The old value cannot be read, or the new one
+            does not give the same bytes.
+    """
+    plaintext = _decrypt_column_bytes(
+        encrypted_value, table_name, column_name, row_id, encryption_keys
+    )
+    associated_data = _build_column_associated_data(table_name, column_name, row_id)
+    new_value = encrypt_bytes(plaintext, associated_data, encryption_keys)
+    if decrypt_bytes(new_value, associated_data, encryption_keys) != plaintext:
+        raise DecryptionFailedError("The new value has other content.")
+    return new_value
+
+
 def encrypt_file_content(
     file_content: bytes,
     bucket_name: str,
@@ -441,6 +478,74 @@ def decrypt_file_content(
             extra={"bucket_name": bucket_name, "storage_path": storage_path},
         )
         raise
+
+
+def reencrypt_file_content(
+    encrypted_file_content: bytes,
+    bucket_name: str,
+    *,
+    old_path: str,
+    new_path: str,
+    encryption_keys: EncryptionKeys,
+) -> bytes:
+    """Encrypt a file again, with the current key and for its new path.
+
+    It logs nothing. The caller logs the row of the file and never its path.
+
+    Args:
+        encrypted_file_content: The bytes from storage.
+        bucket_name: The bucket of both paths.
+        old_path: The path that the file was encrypted for.
+        new_path: The path under which the result will be stored.
+        encryption_keys: The keys, with the old one of this file.
+
+    Returns:
+        The new encrypted content.
+
+    Raises:
+        ValueError: The bucket name is empty or contains `|`, or a path is
+            empty.
+        DecryptionFailedError: The file cannot be read.
+    """
+    plaintext = decrypt_bytes(
+        encrypted_file_content,
+        _build_file_associated_data(bucket_name, old_path),
+        encryption_keys,
+    )
+    return encrypt_file_content(plaintext, bucket_name, new_path, encryption_keys)
+
+
+def have_files_same_content(
+    encrypted_file_contents: Mapping[str, bytes],
+    bucket_name: str,
+    encryption_keys: EncryptionKeys,
+) -> bool:
+    """Tell whether encrypted files have the same plain content.
+
+    It logs nothing, like `reencrypt_file_content`.
+
+    Args:
+        encrypted_file_contents: The bytes from storage by their path.
+        bucket_name: The bucket of all paths.
+        encryption_keys: The keys; the version in each file picks the key.
+
+    Returns:
+        `True` when all contents are equal byte for byte.
+
+    Raises:
+        ValueError: The bucket name is empty or contains `|`, or a path is
+            empty.
+        DecryptionFailedError: A file cannot be read.
+    """
+    plaintexts = {
+        decrypt_bytes(
+            content,
+            _build_file_associated_data(bucket_name, storage_path),
+            encryption_keys,
+        )
+        for storage_path, content in encrypted_file_contents.items()
+    }
+    return len(plaintexts) <= 1
 
 
 def build_identity_hash(
