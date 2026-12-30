@@ -1,7 +1,8 @@
 """Unit tests for the app factory in `app/main.py`."""
 
+import logging
 from collections.abc import AsyncIterator, Iterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 import allure
 import pytest
@@ -14,6 +15,7 @@ from app.core.config import InvalidSettingsError, get_settings
 from app.core.date_and_time import SystemClock
 from app.core.download_tokens import RedisDownloadTokenStore
 from app.core.encryption import EncryptionKeys
+from app.core.error_reports import ErrorReportMiddleware
 from app.core.general_rate_limit_middleware import GeneralRateLimitMiddleware
 from app.core.logging import RequestIdMiddleware
 from app.core.rate_limit import RateLimiter, RedisRateLimitCounterStore
@@ -28,6 +30,7 @@ from app.integrations.leaked_passwords.have_i_been_pwned import (
 from app.integrations.storage.supabase import SupabaseStorageAdapter
 from app.main import create_app
 from app.mcp_server.browser_block import McpBrowserBlockMiddleware
+from tests.support.error_reports import build_settings_with_dsn
 from tests.support.fake_google_cloud import (
     FakeTransport,
     build_access,
@@ -371,11 +374,65 @@ def test_create_app_puts_browser_block_between_headers_and_cors() -> None:
         entry.cls for entry in create_app().user_middleware
     ]
 
-    # The first one is the outermost one.
-    assert middleware_classes[:3] == [
+    # The first one is the outermost one. The error reports are outside of all,
+    # so they also see an error in another middleware (SECURITY §15).
+    assert middleware_classes[:4] == [
+        ErrorReportMiddleware,
         SecurityHeadersMiddleware,
         McpBrowserBlockMiddleware,
         CORSMiddleware,
+    ]
+
+
+@pytest.mark.parametrize("closing_fails", [True, False])
+async def test_error_reports_run_only_between_start_and_stop_of_app(
+    monkeypatch: pytest.MonkeyPatch, *, closing_fails: bool
+) -> None:
+    allure.dynamic.story("SECURITY §15")
+
+    # Arrange: a DSN is set, and closing the database can fail.
+    monkeypatch.setattr(main_module, "get_settings", build_settings_with_dsn)
+    fake_engine = FailingFakeEngine() if closing_fails else FakeEngine()
+    monkeypatch.setattr(main_module, "create_database_engine", lambda _url: fake_engine)
+    app_logger = logging.getLogger("app")
+    handler_counts = [len(app_logger.handlers)]
+
+    # Act: building the app alone starts nothing, because commands do it too.
+    application = create_app()
+    handler_counts.append(len(app_logger.handlers))
+    with suppress(RuntimeError):
+        async with application.router.lifespan_context(application):
+            handler_counts.append(len(app_logger.handlers))
+    handler_counts.append(len(app_logger.handlers))
+
+    # Assert
+    handlers_before = handler_counts[0]
+    assert handler_counts == [
+        handlers_before,
+        handlers_before,
+        handlers_before + 1,
+        handlers_before,
+    ]
+
+
+async def test_app_warns_once_at_start_when_production_has_no_dsn(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    allure.dynamic.story("SECURITY §15")
+
+    # Arrange
+    settings = build_settings_with_dsn(app_env="production", sentry_dsn=None)
+    monkeypatch.setattr(main_module, "get_settings", lambda: settings)
+    application = create_app()
+
+    # Act
+    with caplog.at_level(logging.WARNING, logger="app"):
+        async with application.router.lifespan_context(application):
+            pass
+
+    # Assert
+    assert [record.getMessage() for record in caplog.records] == [
+        "Error reports are off, because SENTRY_DSN is not set"
     ]
 
 

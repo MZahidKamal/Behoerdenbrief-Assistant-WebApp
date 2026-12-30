@@ -8,6 +8,7 @@ file (ARCHITECTURE §11). Values are never written in the code.
 import base64
 import binascii
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -81,6 +82,15 @@ ALLOWED_GOOGLE_CLOUD_LOCATIONS = ("eu", "europe-west1", "europe-west3", "europe-
 # created with it.
 GOOGLE_CLOUD_CREDENTIALS_TYPE = "service_account"
 NEEDED_GOOGLE_CLOUD_CREDENTIALS_FIELDS = ("private_key", "client_email", "token_uri")
+
+# The address of a Sentry project in the EU region (MEMORY K-10). A project in
+# another region would take the error reports out of the EU, so it is refused.
+SENTRY_DSN_PATTERN = re.compile(
+    r"https://[0-9a-f]{32}@o[0-9]+\.ingest\.de\.sentry\.io/[0-9]+"
+)
+
+# A commit id of Git, short or complete.
+GIT_COMMIT_PATTERN = re.compile(r"[0-9a-f]{7,40}")
 
 
 class InvalidSettingsError(Exception):
@@ -378,6 +388,13 @@ class Settings(BaseSettings):
         vapid_private_key: The private key of the pair. Kept as a secret.
         vapid_subject: The contact for the push services: `mailto:` with an
             email address, or an `https://` address.
+        sentry_dsn: The address of the Sentry project for the error reports of
+            the API and the worker (SECURITY §15). Optional: when it is missing
+            or has only spaces, no report is ever sent. Only a project in the
+            EU region of Sentry is allowed. Kept as a secret.
+        render_git_commit: The commit that is running. The host Render sets
+            this variable itself. Optional: a value that is no commit id counts
+            as missing, because it only names the release in an error report.
     """
 
     model_config = SettingsConfigDict(
@@ -538,6 +555,9 @@ class Settings(BaseSettings):
     vapid_public_key: str | None = None
     vapid_private_key: SecretStr | None = None
     vapid_subject: SecretStr | None = Field(default=None, validate_default=True)
+    # `SecretStr` shows `**********` when printed, so no log line shows the DSN.
+    sentry_dsn: SecretStr | None = None
+    render_git_commit: str | None = None
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -1482,6 +1502,46 @@ class Settings(BaseSettings):
                 "together or not at all"
             )
         return subject
+
+    @field_validator("sentry_dsn")
+    @classmethod
+    def check_sentry_dsn(cls, sentry_dsn: SecretStr | None) -> SecretStr | None:
+        """Check that the DSN names a Sentry project in the EU.
+
+        Args:
+            sentry_dsn: The DSN as a secret, or `None` when it is not set.
+
+        Returns:
+            The same DSN, or `None` for a text with only spaces.
+
+        Raises:
+            ValueError: The DSN has a wrong form. The message never shows a part
+                of the value.
+        """
+        if sentry_dsn is None or not sentry_dsn.get_secret_value().strip():
+            return None
+        if SENTRY_DSN_PATTERN.fullmatch(sentry_dsn.get_secret_value()) is None:
+            raise ValueError(
+                "must look like https://<public key>@o<organisation number>"
+                ".ingest.de.sentry.io/<project number>"
+            )
+        return sentry_dsn
+
+    @field_validator("render_git_commit")
+    @classmethod
+    def ignore_wrong_git_commit(cls, git_commit: str | None) -> str | None:
+        """Use only a real commit id. Every other text counts as missing.
+
+        Args:
+            git_commit: The value that the host has set, or `None`.
+
+        Returns:
+            The commit id, or `None`. The release is only a help for reading a
+            report, so a strange value must not stop the start.
+        """
+        if git_commit is None or GIT_COMMIT_PATTERN.fullmatch(git_commit) is None:
+            return None
+        return git_commit
 
 
 def load_settings(environment_file: Path | None = DEFAULT_ENVIRONMENT_FILE) -> Settings:

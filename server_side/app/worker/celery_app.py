@@ -17,6 +17,7 @@ from app.core.config import InvalidSettingsError, Settings, get_settings
 from app.core.date_and_time import BERLIN_TIME_ZONE
 from app.features.file_deletion.constants import DELETE_PENDING_FILES_TASK_NAME
 from app.worker.task_base import register_worker_process_signals
+from app.worker.worker_error_reports import register_error_report_signals
 from app.worker.worker_logging import register_worker_logging_signals
 
 # Tasks and their results travel only as JSON. Pickle can run code that an
@@ -176,3 +177,5 @@ celery_app = create_celery_app(get_settings())
 # Celery sends these signals only where tasks run.
 register_worker_process_signals()
 register_worker_logging_signals()
+# After the runtime, so an error of the end of the runtime is still reported.
+register_error_report_signals()

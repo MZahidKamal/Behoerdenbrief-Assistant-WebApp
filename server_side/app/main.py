@@ -3,6 +3,7 @@
 Start it locally with `uv run uvicorn app.main:app --reload` (ARCHITECTURE §12).
 """
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -20,6 +21,12 @@ from app.core.database import create_database_engine, create_session_factory
 from app.core.date_and_time import SystemClock
 from app.core.download_tokens import RedisDownloadTokenStore
 from app.core.encryption import EncryptionKeys
+from app.core.error_reports import (
+    ErrorReportMiddleware,
+    start_error_reports,
+    stop_error_reports,
+    warn_when_error_reports_are_off,
+)
 from app.core.exceptions import register_exception_handlers
 from app.core.general_rate_limit_middleware import GeneralRateLimitMiddleware
 from app.core.letter_usage_limit import LetterUsageLimit
@@ -133,8 +140,14 @@ def create_app() -> FastAPI:
         Yields:
             Nothing. The app runs between start and stop.
         """
+        # The error reports start here and not in `create_app`, because commands
+        # such as the export of the API types also build the app.
+        start_error_reports(settings, part="api", clock=application.state.clock)
+        warn_when_error_reports_are_off(settings)
+
         # Each step runs even when the one before fails. The MCP server ends
-        # first, because its calls use the connections.
+        # first, because its calls use the connections. The error reports end
+        # last, so an error of the other steps is still reported.
         try:
             async with application.state.mcp_http_endpoint.run(
                 application.state.mcp_server_parts
@@ -147,7 +160,12 @@ def create_app() -> FastAPI:
                 try:
                     await redis_client.aclose()
                 finally:
-                    await close_google_cloud_clients()
+                    try:
+                        await close_google_cloud_clients()
+                    finally:
+                        # It waits a short time for the last reports, so it runs
+                        # in a thread and never blocks the event loop.
+                        await asyncio.to_thread(stop_error_reports)
 
     # The API documentation is a full map of all endpoints. It helps us while
     # we build, but in production it would only help an attacker, so there
@@ -297,6 +315,10 @@ def create_app() -> FastAPI:
         documentation_enabled=not is_production,
         frontend_base_url=settings.frontend_base_url,
     )
+
+    # Report every unexpected error (SECURITY §15). It is added last, so it is
+    # the outermost one and also sees an error in another middleware.
+    application.add_middleware(ErrorReportMiddleware)
 
     # Turn every error into one standard form: Problem Details (API_DESIGN §3).
     register_exception_handlers(application, settings)
