@@ -9,7 +9,7 @@
 import { RotateCw } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -55,6 +55,7 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
   const pathname = usePathname();
   const { status, hasLogoutFailed, retrySession } = useAuthSession();
   const [isRetryingSession, setIsRetryingSession] = useState(false);
+  const isRetryingSessionReference = useRef(false);
   const [sessionRetryCount, setSessionRetryCount] = useState(0);
   const ownAccountQuery = useOwnAccount();
   // Set during render when the status becomes `authenticated` (React's
@@ -124,11 +125,14 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
     : isLoadingAccount;
 
   async function refreshSessionAgain() {
-    if (isRetryingSession) {
+    // The state is one render late, so a second quick click would pass it.
+    if (isRetryingSessionReference.current) {
       return;
     }
+    isRetryingSessionReference.current = true;
     setIsRetryingSession(true);
     await retrySession();
+    isRetryingSessionReference.current = false;
     setIsRetryingSession(false);
     setSessionRetryCount((retryCount) => retryCount + 1);
   }

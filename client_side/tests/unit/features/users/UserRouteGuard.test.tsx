@@ -347,6 +347,21 @@ describe("UserRouteGuard", () => {
     expect(fakeApiClient.requestApi).not.toHaveBeenCalled();
   });
 
+  it("test_two_clicks_before_the_next_render_start_one_try", () => {
+    fakeLoginState.retrySession.mockReset();
+    fakeLoginState.retrySession.mockReturnValue(new Promise(() => undefined));
+    renderUserRouteGuard("session_unavailable", "/dashboard");
+    const retryButton = screen.getByRole("button", {
+      name: userRouteGuardTexts.retryButton,
+    });
+    // The button is not drawn as loading yet, so it does not block the second.
+    act(() => {
+      fireEvent.click(retryButton);
+      fireEvent.click(retryButton);
+    });
+    expect(fakeLoginState.retrySession).toHaveBeenCalledTimes(1);
+  });
+
   it("test_user_route_guard_retries_an_unavailable_session_once", async () => {
     // Arrange: the try does not end yet.
     let endTry = (): void => undefined;
