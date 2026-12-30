@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.47
+**Document Version:** 2.48
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -3443,6 +3443,7 @@ Total: 467 tasks.
   - Note: Decided by the reviewer: the status is set to `sent` after the provider has accepted the message, because a missed deadline is worse than a second message. To keep second messages rare: each reminder has its own short transaction; the row is claimed, so two workers never send it together; no lock is held while the provider is called; an idempotency key made from the reminder id is passed on where the provider supports one. Email and push are separate: when one of them was accepted, a retry never sends that one again. This task decides how this is stored; a new column is allowed (MEMORY D-228)
   - Note: The settings page `/notifications` (S-14) exists since T-322, so users already choose their days and the email switch. No reminder is sent before this task, also not by email (MEMORY D-354)
   - Note: How to use the adapter: `create_web_push_sender(settings, clock)` gives the sender, or `None` when the server has no VAPID keys; then skip push and send only the email. Call `send_message` for each row of `push_subscriptions` of the user, with a generic text, a time to live and an urgency. Delete the row only after `SUBSCRIPTION_GONE`. After `TEMPORARY_PROBLEM` try again later, and wait for `retry_after` when it is there. After `REFUSED` keep the row and do not repeat. After `ACCEPTED` set `last_successful_push_at`; this also counts as a use for the limit of 10 browsers. Never hold a lock or a transaction during the call, and never log the address. With a new VAPID key pair the services answer `REFUSED` for every old row, not "gone" (MEMORY D-377)
+  - Note: The sender never raises an error for a broken address or key of one subscription; it gives `REFUSED`. The job must still handle each reminder on its own, so an unexpected error in one reminder never stops the others. A test proves this with a sender that raises. This task also adds a step to the job `docker` of the CI that imports the real sender in the built image: today nothing imports `http_ece` at the start, so a missing package would not be seen (MEMORY D-377)
 
 - [x] **T-322** · Frontend: reminder settings
   - Part: frontend
@@ -4248,3 +4249,4 @@ Total: 467 tasks.
 | 2026-12-30 | 2.45 | T-467 done (MEMORY D-356); Note of T-382 corrected |
 | 2026-12-30 | 2.46 | T-397 done (MEMORY D-375); Notes in T-089, T-090 and T-103 (never offer the account of another person) and T-379 (contact address for a blocked person); the change to a new encryption key reads in windows (MEMORY D-376) |
 | 2026-12-30 | 2.47 | T-319 and T-320 done, with http-ece in place of pywebpush (MEMORY D-377); new Notes in T-321 (how to use the adapter) and T-323 (logout, the public key); T-338: the push subscriptions are done |
+| 2026-12-30 | 2.48 | New Note in T-321: each reminder on its own, and a CI step that imports the real push sender in the built image |

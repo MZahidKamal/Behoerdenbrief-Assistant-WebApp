@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.71
+**Document Version:** 2.72
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -1257,7 +1257,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - The list, checked on 2026-12-30 on pages of the vendors: `fcm.googleapis.com` (developer.chrome.com/blog/web-push-interop-wins), `updates.push.services.mozilla.com` (mozilla-services.github.io/autopush-rs), `*.push.apple.com` (webkit.org/blog/12945 and 13878; it covers `web.push.apple.com`), `*.notify.windows.com` (learn.microsoft.com, "firewall-allowlist-config" of the Windows notifications).
 - Decision (reviewer), subscriptions: at most 10 browsers for each user, the oldest goes; a shared browser moves only with both keys the same; with other keys the answer is that of a wrong address; push off gives `503`; `DELETE /me` and the export know the table.
 - Decision (reviewer), settings: all three VAPID values or none. The command `create_vapid_keys` prints a pair and saves nothing.
-- Chosen in the work, spelling: only the one form that a browser writes. Also `:443`, capital letters and a dot at the end are refused, and `httpx` must read the same address.
+- Chosen in the work, spelling: only the one form that a browser writes. Also `:443`, capital letters and a dot at the end are refused, and `httpx` must read the same address. No part of the host may start with `xn--`: httpx raises an error for a broken one, and no push service uses such a name. As a second protection, the sender turns every such error of one address into `REFUSED`, so one user can never stop the messages to others.
 - Chosen in the work, IP addresses: the check of the crawler (D-221) is not used. An attacker cannot change the DNS of these names, and TLS checks the name before any data goes out.
 - Chosen in the work, message: spaces up to 2,048 bytes, because http-ece cannot fill up `aes128gcm` itself. The body has 2,151 bytes; Mozilla may allow only 2,744 for some Android devices. The token is valid for 1 hour, and the body of an answer is never read.
 - Chosen in the work, locks: the row of the user, an advisory lock for the address, then the rows by their id; the new row comes last. So no request at the same moment gives a `500`.
@@ -3491,3 +3491,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-30 | 2.69 | D-356: requests to Supabase Auth have a time limit, and a cut-off refresh logs nobody out (T-467); correction in D-355; K-131 (no Logout button beside "Try again") |
 | 2026-12-30 | 2.70 | D-375: a checked person may register with the identity of another account (T-397); D-376: the change to a new key reads each table in windows (known limit of D-374 solved) |
 | 2026-12-30 | 2.71 | D-377: Web Push with http-ece in place of pywebpush, and the push subscriptions (T-319, T-320); D-378: a lost race for one account gives the normal `409`; pointers in D-198 and in the first choice of pywebpush, one line in D-375 |
+| 2026-12-30 | 2.72 | D-377: no `xn--` in the host of a push address, and an address that httpx cannot read is only a result |
