@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.75
+**Document Version:** 2.77
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -1364,6 +1364,26 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: a browser has only one subscription, whoever is logged in, and the next person never agreed to messages.
 - Alternatives (all not chosen): send the subscription again for the next user (the first plan); wait for the push service at the logout (it could take longer than 3 seconds); remove push at every end of a session (the user would lose it after 30 days without a word).
 - Details: `features/notifications/push-device.ts`, `push-device-mark.ts`, `push-browser.ts`, `lib/device-leave.ts`; `tests/e2e/push-devices.spec.ts`; SCREENS S-14; SECURITY §4.2, §14a; ARCHITECTURE §7.5; MEMORY D-149, D-354, D-355, D-377
+
+#### D-380 · 2026-12-30 · T-368: Sentry for the API and the worker, with an allow list
+- Status: pending. Source of the decisions: the reviewer.
+- Decision, allow list: the event of the package is thrown away, and a new one is built from named fields (SECURITY §15). When this fails, nothing is sent, and one `WARNING` line gives only the type of the error.
+- Decision, second barrier: no collection by the package, no tracing, profiling, logs, metrics, session pings or client reports; no automatic integration.
+- Decision, what is reported: unexpected errors of requests, tasks after their last try, own lines of level `ERROR` and higher; one report for one error. Not: `AppException`, validation errors, retries, cancelled requests.
+- Decision, limits: 20 reports per minute and process, 5 of one kind (type and place); one log line per minute gives the number of the others. A dead Sentry costs at most 2 seconds at the stop.
+- Decision, DSN: optional; blank means off, and production then writes one `WARNING` at the start. A wrong one stops the start without showing the value.
+- Decision, package: `sentry-sdk==3.1.0` (MIT), without extras. With its default settings it sent the body, the token, local variables and the text of the error (trial of the reviewer).
+- Chosen in the work, the list of integrations is empty: `ErrorReportMiddleware` (outermost), the signal `task_failure` and a log handler on `app` report the errors. So no other library is patched.
+- Chosen in the work, an own `Client` and never `sentry_sdk.init()`: only `init()` prints the hints for coding tools, and no other code can send through our client.
+- Chosen in the work, `data_collection`: version 3 replaced the old options with this table. It ignores a wrong name silently and reads `cookies=False` as "on". The tests check the result, and one test lists all 61 options of the version. Some options have no test of their own (accepted by the reviewer), because the allow list drops what they could add and no integration is active.
+- Decision (reviewer), pending: only a DSN of the EU region is accepted (K-10).
+- Decision (reviewer), pending: the release is the short `RENDER_GIT_COMMIT` of the host.
+- Chosen in the work, the minute of the limit moves with the time, so there is no border with twice the number. The wait at the stop is 1 second.
+- Proven in a real prefork worker on Linux without a network: the reports leave from the child process, also for async code. The stop took 4 to 5 seconds without a DSN and 5 to 6 with a Sentry that hangs.
+- Known limits: a child that is killed (hard time limit, memory) sends nothing, because the main process has no reporter; the same is true for Beat. An error raised while a reported error is handled gets no report of its own. An `ERROR` line and a `raise` at most 9 lines below it in the same function count as one error, also when a later `ERROR` line names this error and no older error is behind it. Each call that an AI provider refuses has its own report. A crash at the start gives none.
+- Reason: a list of things to remove is not safe, because the next version of the package can add a new field.
+- Alternatives (all not chosen): remove fields from the event of the package; the integrations for FastAPI, Celery and logging (they collect requests, SQL and arguments); Sentry in the main process of the worker.
+- Details: `core/sentry.py`, `core/error_reports.py`, `core/error_report_event.py`, `core/error_report_limit.py`, `worker/worker_error_reports.py`; SECURITY §15; MEMORY D-302, D-343, D-370, D-372
 
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
@@ -3253,6 +3273,8 @@ Status: `open` until checked; then `done` with result and date.
 | K-131 | The page with the error of the route guard and "Try again" (status `session_unavailable`, D-356) has no Logout button. On a shared computer a user cannot log out there while Supabase Auth is silent | Open. It does not block T-467 (reviewer, 2026-12-30) |
 | K-132 | Push devices page: "Remove" does nothing and shows nothing while another action runs (`removeDevice` in `usePushDevice.ts` ignores the click). No data risk | Open, low priority. Planned: show the button as disabled, in the next package that changes this card, at the latest in the design round (reviewer, 2026-12-30) |
 | K-133 | The local MCP command can lose the token row of a cancelled search: a client ends the process 2 seconds after it has closed the input, and saving can take up to 10 seconds (D-276, D-278) | Accepted (reviewer, 2026-12-30). Production never runs this command, and over HTTP the tokens are saved |
+| K-134 | At the border of two minutes, one MCP access token can send up to 60 requests to `/mcp` in a short moment, because the limit of 30 per minute uses fixed windows (D-180, D-277) | Accepted (reviewer, 2026-12-30). The day limit of 1,000 requests counts them all |
+| K-135 | Some expected failures write an `ERROR` line, so each gives an error report that is only noise (D-380): a web page that is gone, a PDF that cannot be read and a letter that is not usable (`worker/background_tasks.py`), and a tool that ends by its time limit or a busy provider (`llm/tool_calling.py`, `mcp_server/tool_calls.py`) | Open, low priority. Decided (reviewer, 2026-12-30): these become `WARNING`, all other `ERROR` lines stay. Done in the next package that changes `background_tasks.py` or the crawler, at the latest before the launch (T-382) |
 
 ## 4. Models and Evaluation Results
 
@@ -3586,3 +3608,5 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-30 | 2.73 | D-379: push on the devices; the app removes a subscription when another user logs in and never moves it by itself (T-323) |
 | 2026-12-30 | 2.74 | D-275, D-276: the MCP server, its catalog, prompt and local command (T-284, T-285, T-288, T-289, T-294); K-24, K-25, K-26 done; D-034: no FastMCP; D-165: E2E tests wait for the saved state; new K-132 ("Remove" of a push device) |
 | 2026-12-30 | 2.75 | D-277: the MCP server over HTTP, its checks and limits; D-278: the rows of the MCP tool calls (T-290 – T-293, T-296, T-297); new K-133 (lost token row of the local command) |
+| 2026-12-30 | 2.76 | D-380: Sentry for the API and the worker with an allow list (T-368, pending); new K-134 (`/mcp` at the border of two minutes) |
+| 2026-12-30 | 2.77 | D-380: when a log line and an error count as one, and no report of a crash at the start; new K-135 (`ERROR` lines that become `WARNING`) |

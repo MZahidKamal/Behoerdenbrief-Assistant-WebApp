@@ -476,6 +476,9 @@ def _log_failed_call(prompt_step: PromptStep, call: _FailedCall) -> None:
     logger.log(
         logging.ERROR if is_our_mistake else logging.WARNING,
         "A call of an AI model failed",
+        # The line counts for `generate_answer`, which raises the error of the
+        # step. So the error reports see that both are one failure.
+        stacklevel=2,
         extra={
             "prompt_step": prompt_step.value,
             "failure": call.failure.value,

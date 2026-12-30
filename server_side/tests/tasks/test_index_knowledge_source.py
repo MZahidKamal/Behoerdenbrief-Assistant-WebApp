@@ -51,6 +51,7 @@ from app.integrations.embeddings.base import (
 )
 from app.integrations.embeddings.fake import FakeEmbeddingProvider, count_fake_tokens
 from app.integrations.malware_scanner.base import MalwareScanResult
+from tests.support.error_reports import run_error_reports
 from tests.support.knowledge_ingestion import (
     FAKE_MODEL_NAME,
     FAKE_PROVIDER_NAME,
@@ -1086,6 +1087,49 @@ def test_source_fails_and_the_log_names_the_setting_without_a_provider(
         if "setting_problem" in vars(record)
     ]
     assert setting_problems == ["Missing settings: LLM_PROVIDER."]
+
+
+def test_source_without_a_provider_gives_exactly_one_error_report(
+    world: IngestionWorld,
+) -> None:
+    allure.dynamic.story("SECURITY §15")
+
+    # Arrange
+    world.has_provider = False
+    source_id = add_source(world, "text", text_content=PAGE_TEXT)
+
+    # Act: the service writes an `ERROR` line, and the end of the task another.
+    with run_error_reports("worker") as transport:
+        run_indexing(source_id)
+
+    # Assert
+    messages = [event["logentry"]["message"] for event in transport.read_events()]
+    assert messages == ["No embedding model for a knowledge source"]
+
+
+def test_two_errors_of_one_indexing_give_two_error_reports(
+    world: IngestionWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story("SECURITY §15")
+
+    # Arrange: the source has no provider, and then its failure is not saved.
+    async def fail_to_save(*_arguments: object, **_options: object) -> None:
+        raise LookupError("Invented problem")
+
+    world.has_provider = False
+    source_id = add_source(world, "text", text_content=PAGE_TEXT)
+    monkeypatch.setattr(tasks, "finish_failed_source", fail_to_save)
+
+    # Act
+    with run_error_reports("worker") as transport:
+        run_indexing(source_id)
+
+    # Assert
+    messages = [event["logentry"]["message"] for event in transport.read_events()]
+    assert messages == [
+        "No embedding model for a knowledge source",
+        "The failure of a background task could not be saved",
+    ]
 
 
 # Logs.

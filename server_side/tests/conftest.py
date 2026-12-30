@@ -86,6 +86,11 @@ TEST_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_invented_test_key"
 os.environ["SUPABASE_SECRET_KEY"] = TEST_SUPABASE_SECRET_KEY
 os.environ["SUPABASE_PUBLISHABLE_KEY"] = TEST_SUPABASE_PUBLISHABLE_KEY
 
+# SENTRY_DSN is optional, and no test may ever send a report. Only spaces mean
+# "off". An empty text would not be enough: then a value from a local `.env`
+# file would be used.
+os.environ["SENTRY_DSN"] = " "
+
 # These imports come after the settings above (APP_ENV must be set first).
 from app.core.config import load_settings  # noqa: E402
 from app.core.database import (  # noqa: E402

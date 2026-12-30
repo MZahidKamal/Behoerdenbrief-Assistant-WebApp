@@ -24,6 +24,7 @@ from app.core.database import (
 from app.core.date_and_time import Clock
 from app.core.download_tokens import DownloadTokenStore
 from app.core.encryption import EncryptionKeys
+from app.core.error_reports import remember_current_user
 from app.core.letter_usage_limit import LetterUsageLimit
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import RateLimitGroups
@@ -590,6 +591,9 @@ async def get_current_user(
     ):
         _log_refused_request("The user has 2FA, but the session has no 2FA step.")
         raise MfaRequiredError()
+
+    # An error report of this request may name the account id (MEMORY D-302).
+    remember_current_user(user.id)
 
     # Only an account that passed every check above gets here. The write is
     # part of the request's transaction, so it is undone if the request
