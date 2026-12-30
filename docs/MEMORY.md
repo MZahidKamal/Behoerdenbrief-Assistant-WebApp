@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.67
+**Document Version:** 2.68
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -2922,6 +2922,8 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (reviewer), refused removal: when the browser storage refuses, the error text of the logout shows and the page works again.
 - Decision (reviewer), running save: after a real end nothing waits for a save. After `403 mfa_required` the app waits at most 10 seconds for running changes, and a letter upload may finish. No change is sent twice by itself. The login page says that the last change may not be saved; the address carries only the fixed value `change_unconfirmed`.
 - Decision (reviewer), Cancel in the 2FA step: after an error the button works again and `logout.errorText` shows.
+- Decision (reviewer), one decision about the page load: at the end of a session the provider decides one time whether `/login` loads, and stores the page of the end (`sessionEndPage`). The ban on a new session and `ExpiredSessionHandler` both follow it. Before, each read the address itself, and a change to `/login` between them could leave a page that refused every login.
+- Decision (reviewer), oldest browsers: Safari 16.4, Chrome 111 and Firefox 111, the list of Next.js 16. App code does not use `Promise.withResolvers` (Safari 17.4, Chrome 119, Firefox 121): with it no letter could be sent there. The ESLint rule `no-restricted-properties` refuses it outside the tests; no polyfill and no new package.
 - Own choice, removal: `lib/session-storage.ts` is the storage of auth-js, given with its public options `storage` and `storageKey`. After an end the page refuses to save a session, because a late password login or 2FA check has no protection in auth-js. A test compares the key with the default key of the library.
 - Own choice, status: `logging_out` holds from the click until the end. The provider counts the ends, so two quick changes of the status cannot hide one.
 - Own choice, limit: the 3 seconds count from the click, for the refresh and the request together.
@@ -3403,3 +3405,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-29 | 2.65 | D-349: the worker writes the preview, and the user can start it (T-249, T-250, T-252); D-346: its one exception; K-126: hiding the page of the reply chat is not enough before the launch |
 | 2026-12-29 | 2.66 | D-374: all stored values and files get the current encryption key (T-348, T-349); K-129: files exist twice for one to two hours then |
 | 2026-12-30 | 2.67 | D-355: a logout acts at once and never leaves a page waiting (T-464); corrections in D-234, D-237 and D-351 |
+| 2026-12-30 | 2.68 | D-355: one decision about the page load at the end of a session, and the oldest browsers of the app code with their ESLint rule |
