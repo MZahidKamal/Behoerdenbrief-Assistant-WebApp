@@ -28,6 +28,7 @@ from app.core.database import (
 from app.features.billing.models import Invoice, Subscription
 from app.features.letters import export_service as letters_export_service
 from app.features.letters.models import Letter, LetterPage
+from app.features.notifications.models import PushSubscription
 from app.features.replies.export_service import read_reply_for_export
 from app.features.transactions.models import Transaction
 from app.features.users import (
@@ -66,6 +67,10 @@ from tests.support.data_exports import (
 )
 from tests.support.encrypted_account_rows import TEST_ENCRYPTION_KEYS
 from tests.support.knowledge_requests import wait_until_a_statement_waits
+from tests.support.push_subscription_rows import (
+    build_browser_target,
+    build_push_subscription,
+)
 from tests.support.worker_runtime import use_own_session
 
 pytestmark = [allure.feature("users")]
@@ -133,7 +138,22 @@ def _run_once_after_upload(world: DataExportWorld, step: Any) -> None:
 def test_the_export_has_every_value_of_the_account(world: DataExportWorld) -> None:
     """The JSON files are the same as the invented account, field by field."""
     user_id = save_complete_account(world)
-    save_foreign_account(world)
+    foreign_user_id = save_foreign_account(world)
+    target = build_browser_target("own")
+    foreign_target = build_browser_target("foreign")
+
+    async def save_devices(session: AsyncSession) -> None:
+        session.add_all(
+            [
+                build_push_subscription(
+                    user_id, target, last_successful_push_at=EXPORT_TIME
+                ),
+                build_push_subscription(foreign_user_id, foreign_target),
+            ]
+        )
+        await session.flush()
+
+    world.use_database(save_devices)
     export_id = world.add_export(user_id)
 
     world.run_export(export_id)
@@ -141,6 +161,17 @@ def test_the_export_has_every_value_of_the_account(world: DataExportWorld) -> No
     parts = world.open_parts(export_id)
     assert len(parts) == 1
     part = parts[0]
+    # Whoever finds the file must not be able to use the subscription.
+    all_content = b"".join(part.values())
+    is_hidden = [
+        value.encode() not in all_content
+        for value in (
+            target.endpoint_url,
+            target.public_key,
+            target.authentication_secret,
+        )
+    ]
+    assert is_hidden == [True, True, True]
     assert list(part) == [
         f"{LAST_FOLDER}/letter.json",
         "letters/letter-006-2026-12-06/letter.json",
@@ -162,13 +193,22 @@ def test_the_export_has_every_value_of_the_account(world: DataExportWorld) -> No
         "README.txt",
     ]
 
-    async def read_rows(session: AsyncSession) -> tuple[User, Transaction]:
+    async def read_rows(
+        session: AsyncSession,
+    ) -> tuple[User, Transaction, PushSubscription]:
         transactions = await session.scalars(
             select(Transaction).where(Transaction.user_id == user_id)
         )
-        return await session.get_one(User, user_id), transactions.one()
+        devices = await session.scalars(
+            select(PushSubscription).where(PushSubscription.user_id == user_id)
+        )
+        return (
+            await session.get_one(User, user_id),
+            transactions.one(),
+            devices.one(),
+        )
 
-    user, transaction = world.use_database(read_rows)
+    user, transaction, device = world.use_database(read_rows)
     assert _read_json(part, "account.json") == {
         "customer_number": user.customer_number,
         "email": "juergen.gross@example.test",
@@ -184,6 +224,14 @@ def test_the_export_has_every_value_of_the_account(world: DataExportWorld) -> No
             "reminder_email_enabled": user.reminder_email_enabled,
             "reminder_push_enabled": user.reminder_push_enabled,
             "reminder_days_before_deadline": list(user.reminder_days_before_deadline),
+            "push_devices": [
+                {
+                    "device_description": "Firefox on Android",
+                    "created_at": _show_time(device.created_at),
+                    "updated_at": _show_time(device.updated_at),
+                    "last_successful_push_at": _show_time(EXPORT_TIME),
+                }
+            ],
         },
         "account_status": user.account_status,
         "disclaimer_accepted_at": _show_time(user.disclaimer_accepted_at),

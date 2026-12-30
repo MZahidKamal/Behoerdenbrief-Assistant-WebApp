@@ -28,6 +28,7 @@ from app.core.security import (
 )
 from app.features.file_deletion import service as file_deletion_service
 from app.features.letters import service as letters_service
+from app.features.notifications import push_subscription_service
 from app.features.users import data_export_service, repository
 from app.features.users.constants import (
     LOGINS_DISABLED_PER_RUN,
@@ -100,6 +101,10 @@ async def delete_account(
 
     await repository.set_account_deleted(database_session, user_id, clock.now())
     await letters_service.delete_all_letters_of_user(database_session, user_id)
+    # No device of the user may get a message any more.
+    await push_subscription_service.delete_all_push_subscriptions_of_user(
+        database_session, user_id
+    )
 
     # The callbacks run in this order. The login comes first, because a slow
     # storage must not hold it up.

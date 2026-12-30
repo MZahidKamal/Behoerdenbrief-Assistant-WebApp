@@ -706,7 +706,9 @@ def require_open_account[AccountType: (LockedAccount, LockedNotificationSettings
     return account
 
 
-async def keep_account_open(database_session: AsyncSession, user_id: UUID) -> None:
+async def keep_account_open(
+    database_session: AsyncSession, user_id: UUID, *, is_shared: bool = True
+) -> None:
     """Make sure that nobody deletes the account until the commit.
 
     Everything that saves new personal data of a user calls it first. So a
@@ -716,13 +718,15 @@ async def keep_account_open(database_session: AsyncSession, user_id: UUID) -> No
     Args:
         database_session: The session that also saves the new rows.
         user_id: The id of the account.
+        is_shared: `False` when a limit for each user counts rows: then only one
+            such transaction of the user runs at a time.
 
     Raises:
         InvalidTokenError: The account is gone since the check of the token.
         AccountDeletedError: The account was deleted since then.
     """
     require_open_account(
-        await repository.lock_account(database_session, user_id, is_shared=True)
+        await repository.lock_account(database_session, user_id, is_shared=is_shared)
     )
 
 

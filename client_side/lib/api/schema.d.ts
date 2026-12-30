@@ -397,6 +397,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/push-subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Push Subscriptions
+         * @description List the browsers that get push messages (API_DESIGN §4.3).
+         *
+         *     Access: User, also with a read-only account. The answer never shows the
+         *     address or the keys of a browser.
+         *
+         *     Args:
+         *         current_user: The account and its checked token.
+         *         database_session: The session of this request.
+         *
+         *     Returns:
+         *         At most 10 subscriptions, the newest first.
+         */
+        get: operations["list_push_subscriptions"];
+        put?: never;
+        /**
+         * Save Push Subscription
+         * @description Save the browser of the user for push messages (API_DESIGN §4.3).
+         *
+         *     Access: User, also with a read-only account. The same browser again gives
+         *     `200` and saves its new values. An 11th browser replaces the one that was
+         *     saved or used longest ago. Without the keys for push on the server the
+         *     answer is `503`.
+         *
+         *     Args:
+         *         push_subscription_request: The checked body.
+         *         current_user: The account and its checked token.
+         *         database_session: The session of this request; it commits at the end.
+         *         response: Gets the status `200` when the browser was saved before.
+         *
+         *     Returns:
+         *         The subscription without its address and keys.
+         *
+         *     Raises:
+         *         RequestValidationError: The address cannot be used (`422`).
+         */
+        post: operations["save_push_subscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/push-subscriptions/{push_subscription_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Push Subscription
+         * @description Turn push messages off for one browser (API_DESIGN §4.3).
+         *
+         *     Access: User, also with a read-only account. The id of another user's
+         *     browser gives `404`.
+         *
+         *     Args:
+         *         push_subscription_id: The subscription.
+         *         current_user: The account and its checked token.
+         *         database_session: The session of this request; it commits at the end.
+         */
+        delete: operations["delete_push_subscription"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/authorities": {
         parameters: {
             query?: never;
@@ -2877,6 +2956,62 @@ export interface components {
             chat_message_limit_per_letter: number;
         };
         /**
+         * PushSubscriptionListResponse
+         * @description The browsers of the user that get push messages, the newest first.
+         *
+         *     Attributes:
+         *         items: At most 10 subscriptions.
+         */
+        PushSubscriptionListResponse: {
+            /** Items */
+            items: components["schemas"]["PushSubscriptionResponse"][];
+        };
+        /**
+         * PushSubscriptionRequest
+         * @description The body of `POST /api/v1/me/push-subscriptions`.
+         *
+         *     An unknown field is refused. The browser gives the first three values.
+         *
+         *     Attributes:
+         *         endpoint_url: The address at the push service of the browser.
+         *         public_key: The key `p256dh` of the browser: base64url without `=`.
+         *         authentication_secret: The key `auth` of the browser, in the same form.
+         *         device_description: The browser and the device, at most 200 characters.
+         */
+        PushSubscriptionRequest: {
+            /** Endpoint Url */
+            endpoint_url: string;
+            /** Public Key */
+            public_key: string;
+            /** Authentication Secret */
+            authentication_secret: string;
+            /** Device Description */
+            device_description?: string | null;
+        };
+        /**
+         * PushSubscriptionResponse
+         * @description One browser of the user. It never shows the address or a key.
+         *
+         *     Attributes:
+         *         id: The subscription id.
+         *         device_description: The browser and the device, or `null`.
+         *         created_at: When the user turned push on in this browser.
+         */
+        PushSubscriptionResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Device Description */
+            device_description: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
          * RegistrationRequest
          * @description The body of `POST /api/v1/registrations` (API_DESIGN §4.2).
          *
@@ -3747,6 +3882,97 @@ export interface operations {
                         code: string;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_push_subscriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSubscriptionListResponse"];
+                };
+            };
+        };
+    };
+    save_push_subscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscriptionRequest"];
+            };
+        };
+        responses: {
+            /** @description The subscription existed and has the new values */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSubscriptionResponse"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSubscriptionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_push_subscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                push_subscription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

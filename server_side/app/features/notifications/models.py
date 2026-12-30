@@ -1,4 +1,4 @@
-"""Database table of the `notifications` feature (DATA_MODEL §3.7)."""
+"""Database tables of the `notifications` feature (DATA_MODEL §3.1, §3.7)."""
 
 from datetime import date, datetime
 from uuid import UUID
@@ -8,6 +8,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     FetchedValue,
+    ForeignKey,
     ForeignKeyConstraint,
     Index,
     Text,
@@ -75,6 +76,60 @@ class Reminder(Base):
         DateTime(timezone=True), server_default=text("now()")
     )
     # The trigger `set_updated_at_on_reminders` sets this value on every update.
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("now()"),
+        server_onupdate=FetchedValue(),
+    )
+
+
+class PushSubscription(Base):
+    """One browser of a user that gets push messages (DATA_MODEL §3.1).
+
+    The address and the secret of the browser are as good as passwords: never
+    log them and never show them to anybody (MEMORY D-377).
+    """
+
+    __tablename__ = "push_subscriptions"
+    __table_args__ = (
+        CheckConstraint(
+            "char_length(endpoint_url) <= 2000", name="endpoint_url_length"
+        ),
+        # The lengths of 65 and 16 bytes as base64url.
+        CheckConstraint("char_length(public_key) = 87", name="public_key_length"),
+        CheckConstraint(
+            "char_length(authentication_secret) = 22",
+            name="authentication_secret_length",
+        ),
+        CheckConstraint(
+            "char_length(device_description) BETWEEN 1 AND 200",
+            name="device_description_length",
+        ),
+    )
+
+    # `eager_defaults`: INSERT and UPDATE read the database values back at once.
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    # Unique: a browser belongs to one user at a time.
+    endpoint_url: Mapped[str] = mapped_column(Text, unique=True)
+    public_key: Mapped[str] = mapped_column(Text)
+    authentication_secret: Mapped[str] = mapped_column(Text)
+    device_description: Mapped[str | None] = mapped_column(Text)
+    last_successful_push_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    # The trigger `set_updated_at_on_push_subscriptions` sets this value on every
+    # update. So it is also the last time of a save or of a sent message, and
+    # the limit of the devices uses it.
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=text("now()"),
