@@ -1,5 +1,6 @@
 """Unit tests for the log formats and setup in `app/core/logging.py`."""
 
+import io
 import json
 import logging
 import sys
@@ -439,6 +440,43 @@ def test_configure_logging_hides_values_when_pypdf_warns_about_a_file(
     assert page_count == 1
     assert "The check is done" in output
     assert "Invented text" not in output
+
+
+def test_configure_logging_hides_errors_of_the_mcp_library(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    allure.dynamic.story("SECURITY §15")
+
+    # Arrange: the library repeats broken messages and logs whole tracebacks.
+    configure_logging(Settings(app_env="production", log_level="DEBUG"))
+
+    # Act
+    logging.getLogger("mcp.server.lowlevel.server").error("Invented input")
+    logging.getLogger("app.test").info("The call is done")
+
+    # Assert
+    output = capsys.readouterr().out
+    assert "The call is done" in output
+    assert "Invented input" not in output
+
+
+def test_configure_logging_writes_only_to_the_given_stream(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    allure.dynamic.story("ARCHITECTURE §7.12")
+
+    # Arrange
+    log_stream = io.StringIO()
+    configure_logging(
+        Settings(app_env="development", log_level="INFO"), log_stream=log_stream
+    )
+
+    # Act
+    logging.getLogger("app.test").info("Invented line")
+
+    # Assert
+    assert "Invented line" in log_stream.getvalue()
+    assert capsys.readouterr().out == ""
 
 
 def test_configure_logging_hides_bytes_when_the_form_parser_warns(

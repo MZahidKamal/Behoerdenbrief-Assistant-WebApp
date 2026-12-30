@@ -64,7 +64,10 @@ def _read_table_report(module_name: str) -> dict[str, list[str]]:
     return table_report
 
 
-@pytest.mark.parametrize("module_name", ["app.worker.celery_app", "app.main"])
+@pytest.mark.parametrize(
+    "module_name",
+    ["app.worker.celery_app", "app.main", "app.mcp_server.local_command"],
+)
 def test_start_module_alone_knows_all_tables(module_name: str) -> None:
     allure.dynamic.story(DATABASE_MODELS_STORY)
 

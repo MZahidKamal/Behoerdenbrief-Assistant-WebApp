@@ -198,7 +198,7 @@ async def get_active_authority_details(
         raise AuthorityNotFoundError
     searchable_sources = await list_searchable_sources(
         database_session,
-        authority_id=authority_id,
+        authority_ids=[authority_id],
         embedding_model_name=embedding_model_name,
         now=now,
     )
@@ -206,8 +206,45 @@ async def get_active_authority_details(
         display_name=authority.display_name,
         alternative_names=tuple(authority.alternative_names),
         description=authority.description,
-        searchable_sources=tuple(searchable_sources),
+        searchable_sources=searchable_sources[authority_id],
     )
+
+
+@dataclass(frozen=True, kw_only=True)
+class AuthorityWithSources:
+    """One active authority of the catalog for MCP clients (RAG §7.10)."""
+
+    authority: ActiveAuthority
+    searchable_sources: tuple[SearchableSource, ...]
+
+
+async def list_active_authorities_with_sources(
+    database_session: AsyncSession, *, embedding_model_name: str, now: datetime
+) -> list[AuthorityWithSources]:
+    """Return all active authorities, each with its searchable sources (RAG §7.10).
+
+    Args:
+        database_session: The session of the caller.
+        embedding_model_name: The full name of the current embedding model.
+        now: The current time, for the age of web pages.
+
+    Returns:
+        The active authorities in list order. One without a searchable source
+        is there too, with no source.
+    """
+    active_authorities = await list_active_authorities(database_session)
+    searchable_sources = await list_searchable_sources(
+        database_session,
+        authority_ids=[authority.id for authority in active_authorities],
+        embedding_model_name=embedding_model_name,
+        now=now,
+    )
+    return [
+        AuthorityWithSources(
+            authority=authority, searchable_sources=searchable_sources[authority.id]
+        )
+        for authority in active_authorities
+    ]
 
 
 @dataclass(frozen=True, kw_only=True)

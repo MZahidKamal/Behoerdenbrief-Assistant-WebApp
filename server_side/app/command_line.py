@@ -592,6 +592,46 @@ def create_vapid_keys(parsed_arguments: argparse.Namespace) -> int:
     return 0
 
 
+def run_mcp_server_local(parsed_arguments: argparse.Namespace) -> int:
+    """Serve one local MCP client over standard input and output.
+
+    The client starts this command by itself. Nothing here may print to standard
+    output, because it belongs to the protocol (ARCHITECTURE §7.12).
+
+    Args:
+        parsed_arguments: The read options. This command has none.
+
+    Returns:
+        0 when the client has closed the connection; 1 in production, or when a
+        setting is missing or wrong.
+    """
+    from app.core.config import get_settings
+
+    try:
+        settings = get_settings()
+    except InvalidSettingsError as error:
+        print(f"Cannot read the settings: {error}", file=sys.stderr)
+        return 1
+
+    # There is no access token over stdio. So this comes before everything
+    # else, also before any database connection (SECURITY §10a.2).
+    if settings.app_env == "production":
+        print(
+            "The local MCP server does not start in production, because it has "
+            "no access token.",
+            file=sys.stderr,
+        )
+        return 1
+
+    # Only now, because these modules load the whole AI part of the app.
+    from app.core.logging import configure_logging
+    from app.mcp_server.local_command import serve_local_mcp_client
+
+    configure_logging(settings, log_stream=sys.stderr)
+    asyncio.run(serve_local_mcp_client(settings))
+    return 0
+
+
 # All real commands. Later tasks add one entry each.
 DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
     DeveloperCommand(
@@ -652,6 +692,15 @@ DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
         description="Print a new key pair for Web Push, one time. It saves nothing.",
         add_arguments=_add_no_arguments,
         run=create_vapid_keys,
+    ),
+    DeveloperCommand(
+        name="run_mcp_server_local",
+        description=(
+            "Serve one local MCP client over standard input and output. The client "
+            "starts it. Only for development: it refuses to start in production."
+        ),
+        add_arguments=_add_no_arguments,
+        run=run_mcp_server_local,
     ),
 )
 

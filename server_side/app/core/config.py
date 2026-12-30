@@ -354,6 +354,8 @@ class Settings(BaseSettings):
         prompt_version_reply_preview: The same for the Bengali reply preview.
         prompt_version_reply_chat_answer: The same for the reply chat.
         prompt_version_german_letter: The same for the German letter.
+        prompt_version_mcp_explain_official_topic: The same for the prompt that
+            the MCP server offers to its clients (RAG §7.10).
         reply_chat_history_messages: How many earlier messages of a chat the
             model reads (RAG §7.3). Optional, the default is 10. From 1 to 50.
         letter_usage_limit_units: How much AI work one letter may use before
@@ -513,6 +515,9 @@ class Settings(BaseSettings):
         default=2, ge=1, validate_default=True
     )
     prompt_version_german_letter: int = Field(default=2, ge=1, validate_default=True)
+    prompt_version_mcp_explain_official_topic: int = Field(
+        default=1, ge=1, validate_default=True
+    )
     # Every message of the history is paid again with each new question.
     reply_chat_history_messages: int = Field(default=10, ge=1, le=50)
     # Both defaults are estimates until the real cost is measured (T-330). With 0,
@@ -1357,6 +1362,7 @@ class Settings(BaseSettings):
         "prompt_version_reply_preview",
         "prompt_version_reply_chat_answer",
         "prompt_version_german_letter",
+        "prompt_version_mcp_explain_official_topic",
     )
     @classmethod
     def check_prompt_version(
