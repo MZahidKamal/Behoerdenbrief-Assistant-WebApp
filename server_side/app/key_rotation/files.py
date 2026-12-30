@@ -31,7 +31,7 @@ from app.core.file_storage import (
     reencrypt_stored_file,
     store_reencrypted_file,
 )
-from app.core.key_rotation import OldFile, RotatedFiles, RowWithFile
+from app.core.key_rotation import FoundFile, RotatedFiles, RowWithFile
 from app.core.repeated_save import save_in_own_transaction
 from app.features.file_deletion import service as file_deletion_service
 from app.integrations.storage.base import (
@@ -66,21 +66,23 @@ async def change_next_file(
 
     Args:
         files: The files of one table.
-        after_id: The row before.
+        after_id: The `last_id` of the step before.
         tools: The outside parts.
 
     Returns:
-        One changed file, or none when it is in use, cannot be read, or was
-        changed or deleted meanwhile. The count at the end of the run finds
-        every file that is left.
+        One changed file, or none when the window has no old file, or when the
+        file is in use, cannot be read, or was changed or deleted meanwhile. The
+        count at the end of the run finds every file that is left.
 
     Raises:
         StorageUnavailableError: The storage is down. The row is unchanged.
         SaveFailedError: The database is down.
     """
-    old_file = await _find_next(files, after_id, tools)
+    found = await _find_next(files, after_id, tools)
+    old_file = found.old_file
     if old_file is None:
-        return StepResult()
+        # The next step looks behind this window. Without a row it is the end.
+        return StepResult(last_id=found.last_id)
     old_row = old_file.row
     if old_file.is_in_use:
         return StepResult(last_id=old_row.row_id)
@@ -131,28 +133,29 @@ async def count_next_file(
 
     Args:
         files: The files of one table.
-        after_id: The row before.
+        after_id: The `last_id` of the step before.
         tools: The outside parts.
 
     Returns:
-        One readable or one unreadable old file, or nothing at the end.
+        One readable or one unreadable old file, or none when the window has no
+        old file.
 
     Raises:
         StorageUnavailableError: The storage is down.
         SaveFailedError: The database is down.
     """
-    old_file = await _find_next(files, after_id, tools)
+    found = await _find_next(files, after_id, tools)
+    old_file = found.old_file
     if old_file is None:
-        return StepResult()
-    last_id = old_file.row.row_id
+        return StepResult(last_id=found.last_id)
     if old_file.is_in_use or await _reencrypt(files, old_file.row, tools) is not None:
-        return StepResult(last_id=last_id, still_old_count=1)
-    return StepResult(last_id=last_id, unreadable_count=1)
+        return StepResult(last_id=found.last_id, still_old_count=1)
+    return StepResult(last_id=found.last_id, unreadable_count=1)
 
 
 async def _find_next(
     files: RotatedFiles, after_id: UUID | None, tools: FileTools
-) -> OldFile | None:
+) -> FoundFile:
     return await save_in_own_transaction(
         tools.session_factory,
         lambda session: files.find_next(

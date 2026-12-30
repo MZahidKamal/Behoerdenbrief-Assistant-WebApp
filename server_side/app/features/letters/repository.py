@@ -15,7 +15,7 @@ from sqlalchemy import ColumnElement, and_, delete, func, not_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.key_rotation import OldFile, RowWithFile
+from app.core.key_rotation import FoundFile, OldFile, RowWithFile, find_window_end
 from app.features.letters.constants import (
     LONGEST_UPLOAD_DURATION,
     LetterKind,
@@ -520,8 +520,8 @@ async def find_letter_with_page_of_user(
 
 async def find_page_with_old_key(
     database_session: AsyncSession, current_key_version: int, after_id: UUID | None
-) -> OldFile | None:
-    """Find the next page whose file has another key than the current one.
+) -> FoundFile:
+    """Look in the next window for a page whose file has another key.
 
     There is no user in the query: only the job for a new encryption key calls
     it, and it needs the pages of all users.
@@ -529,12 +529,15 @@ async def find_page_with_old_key(
     Args:
         database_session: The session of the job.
         current_key_version: The version of the current key.
-        after_id: The page before, or `None` for the first one.
+        after_id: The `last_id` of the search before, or `None`.
 
     Returns:
         The page. It is in use while its upload can still run, because a failed
         upload deletes only the paths that it knows.
     """
+    window_end = await find_window_end(database_session, LetterPage.id, after_id)
+    if window_end is None:
+        return FoundFile()
     statement = (
         select(
             LetterPage.id,
@@ -544,8 +547,11 @@ async def find_page_with_old_key(
             ),
         )
         .join(Letter, Letter.id == LetterPage.letter_id)
-        # An unknown version counts as old too.
-        .where(LetterPage.file_key_version.is_distinct_from(current_key_version))
+        .where(
+            LetterPage.id <= window_end,
+            # An unknown version counts as old too.
+            LetterPage.file_key_version.is_distinct_from(current_key_version),
+        )
         .order_by(LetterPage.id)
         .limit(1)
     )
@@ -553,9 +559,12 @@ async def find_page_with_old_key(
         statement = statement.where(LetterPage.id > after_id)
     row = (await database_session.execute(statement)).one_or_none()
     if row is None:
-        return None
-    return OldFile(
-        row=RowWithFile(row_id=row[0], storage_path=row[1]), is_in_use=row[2]
+        return FoundFile(last_id=window_end)
+    return FoundFile(
+        last_id=row[0],
+        old_file=OldFile(
+            row=RowWithFile(row_id=row[0], storage_path=row[1]), is_in_use=row[2]
+        ),
     )
 
 

@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.56
+**Document Version:** 1.57
 **Status:** Draft
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
@@ -341,6 +341,7 @@ The `file_deletion/` feature imports no other feature, so each of them can hand 
 - Columns: every column of the table metadata whose name ends with `_encrypted`, so a new table is covered by itself. The text of a reply document changes together with its PDF.
 - Files: `letters/key_rotation_service.py` and `replies/key_rotation_service.py` find a file, lock its row and save its new path. `key_rotation/` never knows a table of a feature.
 - One part works for about 60 seconds and then sends the next part with its position and its numbers, so letters do not wait behind it. The time limit of one part is 7 minutes. A temporary problem is tried again after about 10, 20 and 40 seconds at the same place. After that the run ends, and the command starts it again; only old values are changed.
+- Each search looks at the next 500 rows of a table only, in the order of the id. So no statement reads a whole large table, and a very large table cannot stop the run (MEMORY D-376).
 - The run changes everything first and then counts again from the beginning. Its last log line has the numbers and says if the old key can be removed.
 
 ## 5. Layers
@@ -755,7 +756,8 @@ Inactivity:  Beat (daily) → send_inactivity_warnings (30 and 7 days before 3 y
              → delete_inactive_accounts → same as account deletion (7.4)
 Retention:   Beat (daily) → purge_expired_identity_data (after invoice retention: delete
              email, name, date of birth; keep identity_hash), purge_old_audit_logs (2 years),
-             delete_expired_data_exports, delete old Stripe events (1 year)
+             delete_expired_data_exports (first it deletes the used and ended permissions of
+             allow_shared_identity, 7.8), delete old Stripe events (1 year)
 Deletion:    Beat (hourly) → delete_pending_files; Beat (every 10 minutes)
              → disable_logins_of_deleted_accounts (both: 7.4)
 ```
@@ -814,6 +816,8 @@ Admin role:
 ```
 
 Duplicate check and status changes happen only in the backend. Only an HMAC of the normalised name and date of birth is stored, in `users.identity_hash` (SECURITY §5.4, MEMORY D-042).
+
+**False match (T-397, MEMORY D-375):** two real people can have the same name and date of birth. The blocked person writes to us, the developer checks the case outside the app and runs `allow_shared_identity --email <email>`. Then this email can register one time in the next 14 days. In step 2b the open permission takes the place of the `409`; an email that is already used stays refused. The permission is used up in the transaction that saves the account, so a registration that fails leaves it open. The new account is a new person with the normal trial. The answers never show that permissions exist.
 
 ### 7.9 Task and status model
 
@@ -1301,6 +1305,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Re-index | `python -m app.command_line reindex_all_sources` (every source is embedded again, and this costs money; not on a live system before letters have their own worker or queue; RAG §10) |
 | RAG evaluation | `python -m app.command_line run_rag_evaluation --dataset <path>` (RAG §9) |
 | Admin role | `python -m app.command_line promote_user_to_admin --email <email>` |
+| False identity match | `python -m app.command_line allow_shared_identity --email <email>` (§7.8, SECURITY §5.4). First check the case by hand. A second call renews the permission. Exit code 1 when the email is not valid or has an account; then nothing was changed. No output shows the email |
 | OpenAPI export | `python -m app.command_line export_openapi_schema` (writes `client_side/lib/api/openapi.json` for type generation, RULES §5) |
 
 **`server_side/clamav/Dockerfile`** (the malware scanner; MEMORY D-214)
@@ -1680,3 +1685,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-29 | 1.54 | §7.4: how a letter and an account are deleted, and what happens when a service is down; §4.1, §4.3: feature `file_deletion`; §4.2: `account_deletion_service.py`; §7.10, §9.2: the two jobs (T-234, T-337, MEMORY D-373) |
 | 2026-12-29 | 1.55 | §7.2: how a preview starts; §7.11: the work on a preview, its time limit of 576 seconds, and the usage limit for a new try of a failed preview (T-249, T-250, T-252, MEMORY D-349) |
 | 2026-12-29 | 1.56 | §4.1: package `key_rotation/` and `core/key_rotation.py`; §4.3: the task `reencrypt_with_current_key`, its parts and times; §7.4: files with a waiting time; §12.2: the command (T-348, T-349, MEMORY D-374) |
+| 2026-12-30 | 1.57 | §7.8, §7.10, §12.2: help path for a false identity match with the command `allow_shared_identity` (T-397, MEMORY D-375); §4.3: the change to a new encryption key reads each table in windows (MEMORY D-376) |

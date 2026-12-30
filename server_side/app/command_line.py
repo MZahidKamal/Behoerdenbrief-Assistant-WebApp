@@ -212,6 +212,113 @@ def promote_user_to_admin(parsed_arguments: argparse.Namespace) -> int:
     )
 
 
+def _add_allow_shared_identity_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--email", required=True, help="The email that the person will register with."
+    )
+
+
+async def allow_shared_identity_for_email(
+    database_session: AsyncSession, email: str, now: datetime
+) -> int:
+    """Let one email register with the identity of another account (PRD A-07).
+
+    For a real other person with the same name and date of birth. No message
+    shows the email or tells anything about the other account (MEMORY D-375).
+
+    Args:
+        database_session: The session to read and write with.
+        email: The email, as typed.
+        now: The current time. The permission starts then.
+
+    Returns:
+        0 when the permission is saved or renewed; 1 when the email is not
+        valid or has an account already.
+    """
+    # Import here, not at the top: listing the commands needs no settings.
+    from pydantic import TypeAdapter, ValidationError
+
+    from app.features.users.constants import SHARED_IDENTITY_PERMISSION_LIFETIME
+    from app.features.users.repository import (
+        get_user_by_email,
+        save_shared_identity_permission,
+    )
+    from app.features.users.schemas import EmailAddress
+
+    # The same form as in the registration, or the two would not match. The
+    # text of the error can show the email.
+    try:
+        checked_email: str = TypeAdapter(EmailAddress).validate_python(email)
+    except ValidationError:
+        print("The email address is not valid. Nothing was changed.", file=sys.stderr)
+        return 1
+    lowercase_email = checked_email.lower()
+
+    # Save first, then look for an account. A registration that uses the
+    # permission at this moment holds its lock, so its account is found.
+    await save_shared_identity_permission(
+        database_session, lowercase_email, now + SHARED_IDENTITY_PERMISSION_LIFETIME
+    )
+    if await get_user_by_email(database_session, lowercase_email) is not None:
+        await database_session.rollback()
+        print(
+            "An account with this email exists already. Nothing was changed.",
+            file=sys.stderr,
+        )
+        return 1
+    await database_session.commit()
+    print(
+        "The permission is saved. This email can register one time in the next "
+        f"{SHARED_IDENTITY_PERMISSION_LIFETIME.days} days, also when the name and "
+        "the date of birth belong to another account."
+    )
+    return 0
+
+
+async def _allow_shared_identity_with_new_engine(
+    database_url: SecretStr, email: str
+) -> int:
+    from app.core.database import create_database_engine, create_session_factory
+    from app.core.date_and_time import SystemClock
+
+    database_engine = create_database_engine(database_url)
+    try:
+        async with create_session_factory(database_engine)() as database_session:
+            return await allow_shared_identity_for_email(
+                database_session, email, SystemClock().now()
+            )
+    finally:
+        # Close the pooled connections before `asyncio.run` ends its loop.
+        await database_engine.dispose()
+
+
+def allow_shared_identity(parsed_arguments: argparse.Namespace) -> int:
+    """Save a permission in the database of the settings.
+
+    Args:
+        parsed_arguments: The read options; `email` is the email.
+
+    Returns:
+        0 when the permission is saved; 1 when a setting is missing or wrong,
+        the email is not valid, or it has an account already.
+    """
+    from app.core.config import get_settings
+
+    # Without correct settings there is no database address. Show the short
+    # message (it never contains values), not a long traceback.
+    try:
+        settings = get_settings()
+    except InvalidSettingsError as error:
+        print(f"Cannot read the settings: {error}", file=sys.stderr)
+        return 1
+
+    return asyncio.run(
+        _allow_shared_identity_with_new_engine(
+            settings.database_url, parsed_arguments.email
+        )
+    )
+
+
 def _add_seed_initial_data_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--seed-file",
@@ -471,6 +578,15 @@ DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
         description="Give an active account the admin role (by its email).",
         add_arguments=_add_promote_user_to_admin_arguments,
         run=promote_user_to_admin,
+    ),
+    DeveloperCommand(
+        name="allow_shared_identity",
+        description=(
+            "Let an email register one time with the name and the date of birth "
+            "of another account. First check the case by hand (SECURITY §5.4)."
+        ),
+        add_arguments=_add_allow_shared_identity_arguments,
+        run=allow_shared_identity,
     ),
     DeveloperCommand(
         name="seed_initial_data",

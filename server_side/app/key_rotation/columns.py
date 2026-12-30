@@ -4,7 +4,7 @@ The columns come from the table models, so a new table is covered by itself.
 """
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 from uuid import UUID
@@ -20,7 +20,7 @@ from app.core.encryption import (
     EncryptionKeys,
     reencrypt_column_value,
 )
-from app.core.key_rotation import has_other_key_version
+from app.core.key_rotation import find_window_end, has_other_key_version
 from app.core.repeated_save import save_in_own_transaction
 from app.key_rotation.progress import StepResult
 
@@ -89,7 +89,7 @@ async def change_next_rows(
 
     Args:
         encrypted_table: The table.
-        after_id: The last row of the batch before.
+        after_id: The `last_id` of the step before.
         session_factory: Gives the short session.
         encryption_keys: The keys, with the old ones.
 
@@ -99,8 +99,11 @@ async def change_next_rows(
     """
 
     async def change(session: AsyncSession) -> StepResult:
+        window_end = await find_window_end(session, encrypted_table.id_column, after_id)
+        if window_end is None:
+            return StepResult()
         statement = _select_old_rows(
-            encrypted_table, after_id, encryption_keys.current_version
+            encrypted_table, after_id, window_end, encryption_keys.current_version
         )
         rows = (
             # `FOR NO KEY UPDATE SKIP LOCKED`
@@ -109,9 +112,7 @@ async def change_next_rows(
             )
         ).all()
         changed_count = 0
-        last_id: UUID | None = None
         for row in rows:
-            last_id = row[0]
             new_values, _unreadable_count = await asyncio.to_thread(
                 _reencrypt_row, encrypted_table, row._mapping, encryption_keys
             )
@@ -122,7 +123,10 @@ async def change_next_rows(
                     .values(new_values)
                 )
                 changed_count += len(new_values)
-        return StepResult(last_id=last_id, changed_count=changed_count)
+        return StepResult(
+            last_id=_get_last_id([row[0] for row in rows], window_end),
+            changed_count=changed_count,
+        )
 
     return await save_in_own_transaction(session_factory, change)
 
@@ -138,7 +142,7 @@ async def count_next_rows(
 
     Args:
         encrypted_table: The table.
-        after_id: The last row of the batch before.
+        after_id: The `last_id` of the step before.
         session_factory: Gives the short session.
         encryption_keys: The keys, with the old ones.
 
@@ -146,42 +150,62 @@ async def count_next_rows(
         How many old values can be read, and how many cannot.
     """
 
-    async def read(session: AsyncSession) -> list[Mapping[Any, Any]]:
+    async def read(
+        session: AsyncSession,
+    ) -> tuple[UUID | None, list[Mapping[Any, Any]]]:
+        window_end = await find_window_end(session, encrypted_table.id_column, after_id)
+        if window_end is None:
+            return None, []
         rows = await session.execute(
-            _select_old_rows(encrypted_table, after_id, encryption_keys.current_version)
+            _select_old_rows(
+                encrypted_table, after_id, window_end, encryption_keys.current_version
+            )
         )
-        return [row._mapping for row in rows]
+        return window_end, [row._mapping for row in rows]
 
-    rows = await save_in_own_transaction(session_factory, read)
+    window_end, rows = await save_in_own_transaction(session_factory, read)
+    if window_end is None:
+        return StepResult()
     still_old_count = 0
     unreadable_count = 0
-    last_id: UUID | None = None
     for row in rows:
-        last_id = row[encrypted_table.id_column]
         new_values, unreadable_values = await asyncio.to_thread(
             _reencrypt_row, encrypted_table, row, encryption_keys
         )
         still_old_count += len(new_values)
         unreadable_count += unreadable_values
     return StepResult(
-        last_id=last_id,
+        last_id=_get_last_id(
+            [row[encrypted_table.id_column] for row in rows], window_end
+        ),
         still_old_count=still_old_count,
         unreadable_count=unreadable_count,
     )
 
 
+def _get_last_id(old_row_ids: Sequence[UUID], window_end: UUID) -> UUID:
+    # A full batch can leave old rows behind it in the same window.
+    if len(old_row_ids) == ROWS_PER_BATCH:
+        return old_row_ids[-1]
+    return window_end
+
+
 def _select_old_rows(
-    encrypted_table: EncryptedTable, after_id: UUID | None, current_version: int
+    encrypted_table: EncryptedTable,
+    after_id: UUID | None,
+    window_end: UUID,
+    current_version: int,
 ) -> Any:
     statement = (
         select(encrypted_table.id_column, *encrypted_table.columns)
         .where(
+            encrypted_table.id_column <= window_end,
             or_(
                 *(
                     has_other_key_version(column, current_version)
                     for column in encrypted_table.columns
                 )
-            )
+            ),
         )
         .order_by(encrypted_table.id_column)
         .limit(ROWS_PER_BATCH)

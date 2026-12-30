@@ -1,9 +1,9 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.53
+**Document Version:** 0.54
 **Status:** Draft
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 
 > This document answers **what is stored in the database and how**.
 > Product rules: PRD.md · Flows, layers and configuration: ARCHITECTURE.md · Encryption method, keys and GDPR: SECURITY.md · Chunking and embedding model: RAG.md
@@ -83,8 +83,12 @@ erDiagram
     users {
         uuid id PK "= auth.users.id"
         text customer_number UK
-        text identity_hash UK
+        text identity_hash UK "only without identity_distinguisher"
         uuid previous_user_id FK
+    }
+    shared_identity_permissions {
+        uuid id PK
+        text email UK
     }
     authorities {
         uuid id PK
@@ -224,7 +228,8 @@ One row per account. `id` equals the Supabase Auth user id (`auth.users.id`).
 | `first_name_encrypted` | bytea | yes | First name (required while not purged) |
 | `last_name_encrypted` | bytea | yes | Last name (required while not purged) |
 | `date_of_birth_encrypted` | bytea | yes | Date of birth (required while not purged) |
-| `identity_hash` | text | yes | HMAC of normalised first name + last name + date of birth; unique; used only for the duplicate check (ARCHITECTURE §7.8); `NULL` only on a purged account whose identity moved to a new account |
+| `identity_hash` | text | yes | HMAC of normalised first name + last name + date of birth; unique among the accounts without `identity_distinguisher`; used only for the duplicate check (ARCHITECTURE §7.8); `NULL` only on a purged account whose identity moved to a new account |
+| `identity_distinguisher` | uuid | yes | Random value of a second real person with the same name and date of birth, set only with a permission (`shared_identity_permissions`). Such an account may have the hash of another account. It goes when the hash goes or changes (MEMORY D-375) |
 | `previous_user_id` | uuid | yes | → `users.id`; the purged account of the same person (set when a purged identity registers again); such an account gets **no trial** |
 | `address_line_encrypted` | bytea | yes | Street and house number; filled at profile completion |
 | `postal_code_encrypted` | bytea | yes | Postal code |
@@ -255,6 +260,7 @@ CHECK constraints of `users` (T-073, MEMORY D-174):
 | `ck_users_email_length` | `char_length(email) <= 254` |
 | `ck_users_identity_data_present_when_not_purged` | `account_status = 'purged'`, or `email`, `first_name_encrypted`, `last_name_encrypted` and `date_of_birth_encrypted` are not `NULL` |
 | `ck_users_identity_hash_present_when_not_purged` | `account_status = 'purged' OR identity_hash IS NOT NULL` |
+| `ck_users_identity_distinguisher_only_with_hash` | `identity_distinguisher IS NULL OR identity_hash IS NOT NULL` |
 | `ck_users_previous_user_not_self` | `previous_user_id <> id` |
 | `ck_users_account_status_allowed_values` | the five status values |
 | `ck_users_role_allowed_values` | `user`, `admin` |
@@ -299,6 +305,25 @@ CHECK constraints of `reactivation_codes` (T-399, MEMORY D-196):
 | `ck_reactivation_codes_code_hash_format` | `code_hash ~ '^[0-9a-f]{64}$'` |
 | `ck_reactivation_codes_failed_attempt_count_not_negative` | `failed_attempt_count >= 0` |
 | `ck_reactivation_codes_expires_after_created` | `expires_at > created_at` |
+
+#### `shared_identity_permissions`
+
+A permission of the developer: one email may register one time with the name and date of birth of another account (MEMORY D-375). It has no `user_id`, because the person has no account yet, and it says nothing about the other account. One row per email; a new permission renews the row.
+
+| Column | Type | Null | Description |
+|---|---|---|---|
+| `id` | uuid | no | Primary key |
+| `email` | text | no | The email that may register; lowercase; unique |
+| `expires_at` | timestamptz | no | 14 days after the command |
+| `used_at` | timestamptz | yes | Set in the transaction that creates the account |
+| `created_at`, `updated_at` | timestamptz | no | |
+
+CHECK constraints of `shared_identity_permissions` (T-397, MEMORY D-375):
+
+| Name | Rule |
+|---|---|
+| `ck_shared_identity_permissions_email_lowercase` | `email = lower(email)` |
+| `ck_shared_identity_permissions_email_length` | `char_length(email) <= 254` |
 
 ### 3.2 Feature `authorities`
 
@@ -1027,8 +1052,9 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 
 | Rule (PRD reference) | Enforced by |
 |---|---|
-| One account per person: `identity_hash` is unique (A-07) | Unique constraint; duplicate check in `users.service` |
-| Changing first name, last name or date of birth recomputes `identity_hash` and runs the duplicate check again; a match blocks the change | `users.service` |
+| One account per person: `identity_hash` is unique for accounts without `identity_distinguisher` (A-07) | Partial unique index; duplicate check in `users.service`, which looks at all accounts with the hash |
+| A second real person with the same name and date of birth registers only with an open permission for the email. The permission is used up in the transaction of the new account, which gets the same hash and a random `identity_distinguisher` (MEMORY D-375) | `users.service`; developer command `allow_shared_identity` |
+| Changing first name, last name or date of birth recomputes `identity_hash` and runs the duplicate check again; a match blocks the change, except when the own account has this hash already (another spelling). A different hash clears `identity_distinguisher` | `users.service` |
 | The duplicate check never returns an email address (A-07) | `users.service`; API tests |
 | Trial starts only after profile completion and only once per account (A-09, B-01) | Partial unique index: one `subscriptions` row with `is_trial = true` per `user_id`; `billing.service` |
 | An account with `previous_user_id`, or with any subscription row, never gets a trial | `billing.service` |
@@ -1062,8 +1088,8 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Admin audit log rows (T-111) and Stripe events (T-203) are never changed, at any age | The shared trigger function `reject_update()` rejects every `UPDATE` on `admin_audit_logs` and `stripe_events` |
 | Retention rules (SECURITY §16.4): inactivity deletion after 3 years without login with two warnings; identity data purged after `identity_data_retained_until`; data exports expire after 7 days | Scheduled jobs in `users` and maintenance tasks |
 | One open data export per user; an export never becomes `ready` when one of its letters was deleted meanwhile; a deletion of a letter or an account ends all exports of the user in the same transaction (PRD H-04, MEMORY D-371) | Partial unique index; `users.data_export_build_service` locks the letters (`FOR KEY SHARE`), then the exports; `end_all_exports_of_user` |
-| Purging identity data sets `account_status = purged`, clears email, name and date of birth, keeps `identity_hash`, deletes the Supabase Auth user | `users.service` |
-| Registration matching a **purged** account: a new account is created without trial; the `identity_hash` moves from the purged row to the new row (purged row: `NULL`), and the new row stores `previous_user_id` | `users.service` (one database transaction) |
+| Purging identity data sets `account_status = purged`, clears email, name and date of birth, keeps `identity_hash` and its `identity_distinguisher`, deletes the Supabase Auth user | `users.service` |
+| Registration matching only **purged** accounts: a new account is created without trial; the `identity_hash` moves from the purged row to the new row (purged row: `NULL`), and the new row stores `previous_user_id` | `users.service` (one database transaction) |
 | A token usage belongs to a transaction, except `knowledge_ingestion` and `mcp_query`, which never have one (MCP searches are linked to the MCP access token when there is one) | `CHECK ((transaction_id IS NULL) = (operation_type IN ('knowledge_ingestion', 'mcp_query')))` |
 | Every model call and every embedding call writes one `token_usages` row in the same database transaction as its result (RULES §6) | `transactions.service.record_token_usage` (T-146): one insert with a flush, never a commit. When the caller rolls back, the row is lost although the call cost money; T-219 decides how the cost of failed attempts is kept (MEMORY D-216). Two writers use a short transaction of their own instead: the search tool (D-333) and the tool-calling loop (D-343) |
 | Every admin action is written to `admin_audit_logs` in the same database transaction (AD-13) | `admin.service.record_admin_action`, called by the services of admin routes: it adds the row and flushes it in the caller's session and never commits, so the caller's commit saves both and its rollback removes both (T-112) |
@@ -1131,7 +1157,8 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 
 | Table | Columns | Purpose |
 |---|---|---|
-| `users` | `identity_hash` (unique); `previous_user_id` | Duplicate check; trial rule |
+| `users` | `identity_hash` (unique, partial, `WHERE identity_distinguisher IS NULL`); `identity_hash`; `previous_user_id` | One account per person; duplicate check over all accounts; trial rule |
+| `shared_identity_permissions` | `email` (unique) | One permission per email |
 | `users` | `customer_number` (unique), `stripe_customer_id` (unique) | Lookup |
 | `users` | `email` (unique); `last_login_at`; `identity_data_retained_until` (partial, `WHERE account_status = 'deleted'`) | Admin search and sync; inactivity job; purge job |
 | `users` | `deleted_at` (partial, `WHERE account_status = 'deleted' AND login_disabled_at IS NULL`) | Job that disables logins |
@@ -1191,6 +1218,7 @@ The frontend never accesses the database (ARCHITECTURE §1). RLS is a second lin
 | `reminders` (T-316) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; the trigger uses the shared function `reject_update()`, so there is no new function; RLS is enabled, not forced (MEMORY D-228) |
 | `plans`, `plan_prices`, `subscriptions`, `invoices`, `stripe_events` (T-202, T-203) | Rights on the tables are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-223) |
 | `pending_file_deletions` (T-234) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-373) |
+| `shared_identity_permissions` (T-397) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-375) |
 | Backend access | The backend (API and worker) connects through `DATABASE_URL` with a dedicated server-side database role that is not subject to these restrictions; the exact role setup is confirmed in Supabase docs |
 | Authorization | Which user may see which row is decided in the service layer (every query filters by the current user); covered by API tests (other user's resource → 404) |
 
@@ -1223,6 +1251,7 @@ One SQLAlchemy model class per table, in the owning feature's `models.py` (ARCHI
 | Table | Model class | File |
 |---|---|---|
 | `users` | `User` | `features/users/models.py` |
+| `shared_identity_permissions` | `SharedIdentityPermission` | `features/users/models.py` |
 | `data_exports` | `DataExport` | `features/users/models.py` |
 | `data_export_files` | `DataExportFile` | `features/users/models.py` |
 | `pending_file_deletions` | `PendingFileDeletion` | `features/file_deletion/models.py` |
@@ -1377,3 +1406,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-29 | 0.51 | New table `data_export_files`; `data_exports` without `storage_path`, one open export per user, two new transitions to `expired` (§2 ERD text, §3.9, §4, §5, §7, §10, §11) (T-339 – T-341, MEMORY D-371); the drawing follows with K-117 |
 | 2026-12-29 | 0.52 | New table `pending_file_deletions` (§2 ERD text, §3.13, §4, §5, §7, §8, §10); `users.login_disabled_at` with its CHECK and index (§3.1, §7); §5: what an account deletion keeps; §11: `verified → deleted` (T-234, T-337, MEMORY D-373); the drawing follows with K-117 |
 | 2026-12-29 | 0.53 | New columns `letter_pages.file_key_version` with its CHECK (§3.5) and `pending_file_deletions.not_before` (§3.13) (T-349, MEMORY D-374). The drawing shows only keys, so it does not change |
+| 2026-12-30 | 0.54 | New table `shared_identity_permissions` (§2 ERD text, §3.1, §7, §8, §10); `users.identity_distinguisher` with its CHECK; `identity_hash` is unique only without it (§3.1, §5, §7) (T-397, MEMORY D-375); the drawing follows with K-117 |

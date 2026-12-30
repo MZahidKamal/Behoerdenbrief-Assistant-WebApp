@@ -5,6 +5,7 @@ is invented.
 """
 
 import logging
+from contextlib import suppress
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
@@ -293,6 +294,28 @@ async def test_change_own_identity_raises_when_other_status_has_identity(
         await _change(fake, _first_name_change("Karim"))
 
     assert fake.recorded_operations == []
+
+
+@pytest.mark.parametrize("is_own_account_first", [True, False])
+async def test_a_new_spelling_is_saved_when_two_people_share_the_identity(
+    *, is_own_account_first: bool
+) -> None:
+    allure.dynamic.story("MEMORY D-375")
+    shared_hash = _expected_hash(*STORED_PARTS)
+    stored_users = [
+        build_user(id=OWN_USER_ID, identity_hash=shared_hash),
+        build_user(identity_hash=shared_hash),
+    ]
+    if not is_own_account_first:
+        stored_users.reverse()
+    fake = _build_fake(stored_users)
+
+    saved_name = None
+    with suppress(PossibleExistingAccountError):
+        saved_name = (await _change(fake, _first_name_change("RAHIM"))).first_name
+
+    assert saved_name == "RAHIM"
+    assert await _read_written_hash(fake) == shared_hash
 
 
 async def test_change_own_identity_writes_when_only_own_account_matches() -> None:

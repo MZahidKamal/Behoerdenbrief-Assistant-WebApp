@@ -7,7 +7,7 @@ and the keys are test ones. All keys and texts are invented (RULES §10.2).
 import json
 import logging
 from typing import Any, Final
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from pydantic import SecretStr
@@ -17,7 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.encryption import DecryptionFailedError, EncryptionKeys, decrypt_bytes
 from app.integrations.storage.base import StorageBucket
 from app.worker import maintenance_tasks
-from tests.support.data_exports import DataExportWorld
+from tests.factories.replies import build_reply_document
+from tests.support.data_exports import DataExportWorld, encrypt_text
 from tests.support.encrypted_account_rows import FIRST_TEST_KEY
 
 SECOND_TEST_KEY: Final = bytes(range(100, 132))
@@ -233,6 +234,36 @@ def install_key_rotation_world(
         world.remember_message,
     )
     return world
+
+
+def save_document(world: KeyRotationWorld, letter_id: UUID) -> UUID:
+    """Save a ready draft of a reply with its PDF, with the first key.
+
+    Args:
+        world: The parts with the database and the storage.
+        letter_id: The letter.
+
+    Returns:
+        The id of the document.
+    """
+    document_id = uuid4()
+
+    async def save(session: AsyncSession) -> None:
+        document = build_reply_document(
+            letter_id,
+            id=document_id,
+            german_text_encrypted=encrypt_text(
+                "reply_documents", "german_text_encrypted", document_id, "Entwurf"
+            ),
+        )
+        session.add(document)
+        assert document.pdf_storage_path is not None
+        await world.store_file(
+            StorageBucket.REPLIES, document.pdf_storage_path, b"%PDF"
+        )
+
+    world.use_database(save)
+    return document_id
 
 
 def read_final_numbers(

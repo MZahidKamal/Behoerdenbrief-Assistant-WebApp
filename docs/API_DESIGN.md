@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.66
+**Document Version:** 0.67
 **Status:** Draft
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -436,8 +436,8 @@ Errors:
 
 | Status | `code` | When |
 |---|---|---|
-| 409 | `possible_existing_account` | Normalised name + date of birth match an account that is not deleted, or the email is already used. General message only (PRD A-07) |
-| 409 | `reactivation_available` | Match with a **deleted** account; the frontend offers reactivation (`POST /api/v1/reactivations`) |
+| 409 | `possible_existing_account` | Normalised name + date of birth match an account that is not deleted, or the email is already used. General message only (PRD A-07). With an open permission of the developer for this email, a match gives `201` instead; a used email stays refused, and no answer shows that permissions exist (ARCHITECTURE §7.8, MEMORY D-375) |
+| 409 | `reactivation_available` | Match with a **deleted** account; the frontend offers reactivation (`POST /api/v1/reactivations`). When several accounts match, the one with this email decides; without such an account, only when all of them are deleted |
 | 422 | `validation_failed` | Field errors, including `password_too_short`, `consent_required`, `minimum_age_not_met` |
 | 422 | `password_rejected` | Password found in leaked-password lists or rejected by Supabase Auth |
 | 503 | `service_unavailable` | Supabase Auth cannot be reached, is too slow or fails; nothing is stored, and the user can try again later (MEMORY D-187) |
@@ -540,7 +540,7 @@ Access: User. Request (any subset):
 
 - `address_line`, `postal_code` and `city` are sent **together** (all three or none); when only part is sent, each missing one gets the field error `required`. The age check runs first (MEMORY D-199).
 - When a `verified` account saves the address: `account_status` becomes `active`, `profile_completed_at` is set (an existing value is kept), and only when `profile_completed_at` was empty the free trial starts, in the same transaction (T-205; PRD A-09). An account with `previous_user_id` gets no trial, and without an active trial plan nobody does; the profile is saved in both cases (DATA_MODEL §5). An `active` account only gets the new address. A changed identity is checked and written before the address, so a `409` writes no address (MEMORY D-199).
-- Changing name or date of birth repeats the duplicate check (DATA_MODEL §5). The new identity is the sent values plus the stored ones. A match with the own account is allowed, so a new spelling of the same name is still saved; a match with any other account, whatever its status, gives `409 possible_existing_account` (MEMORY D-198).
+- Changing name or date of birth repeats the duplicate check (DATA_MODEL §5). The new identity is the sent values plus the stored ones. A match with the own account is allowed, so a new spelling of the same name is still saved, also when a second person shares the identity with a permission (MEMORY D-375); a match with only other accounts, whatever their status, gives `409 possible_existing_account` (MEMORY D-198).
 - A field that is not sent keeps its value; a sent `null` gives field error `invalid_format`. An empty body `{}` changes nothing and returns `200`.
 - A new `date_of_birth` must be at least 18 years ago on today's date in Berlin (§1.12; field error `minimum_age_not_met`).
 - The email address cannot be changed (not in PRD).
@@ -1657,3 +1657,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-29 | 0.64 | §4.3: a data export has one or more ZIP files (`parts`), the download token needs a `part_number`, an open export is given back, `404`, what counts for the limit; §1.8: new file name (T-339 – T-341, MEMORY D-371) |
 | 2026-12-29 | 0.65 | §4.3: access, rate limit, all answers and the exact body of `DELETE /me`; §4.5: `DELETE /letters/{letter_id}` ends the data exports, one `404`, how long an old page token works (T-234, T-337, MEMORY D-373) |
 | 2026-12-29 | 0.66 | §4.6: `POST …/reply/preview` with its rate limit, the order of its checks, a letter without a text and `403 letter_usage_limit_reached` for a new try; §3.4: retry of a preview (T-249, T-250, T-252, MEMORY D-349) |
+| 2026-12-30 | 0.67 | §4.2: a permission for a false identity match, and which `409` code comes with several matches; §4.3: a new spelling when two people share an identity (T-397, MEMORY D-375) |

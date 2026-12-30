@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.45
+**Document Version:** 2.46
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -1120,6 +1120,7 @@ Total: 467 tasks.
   - Depends on: T-086, T-399, T-270
   - Read: API_DESIGN §4.2; MEMORY D-195
   - Learn: Recovering deleted accounts
+  - Note: Two real people can have the same name and date of birth, and so the same `identity_hash` (T-397, MEMORY D-375). Find the account by its email, never by name and date of birth alone. The account of one person is never offered to the other one, and no answer or email tells that the other one exists
 
 - [ ] **T-090** · `POST /reactivations/verify`
   - Part: backend
@@ -1128,6 +1129,7 @@ Total: 467 tasks.
   - Read: API_DESIGN §4.2; DATA_MODEL §11; MEMORY D-195
   - Learn: Status transitions as rules
   - Note: From T-337 (MEMORY D-373). In one transaction: lock the row of the user with `lock_account(…, is_shared=False)`, enable the user in Supabase Auth first, then set `verified` and empty `login_disabled_at` (a CHECK refuses an open account with a value there). The lock stays until the commit, so the job `disable_logins_of_deleted_accounts` skips this row and can never disable the user again. Sessions that could not be ended at the deletion must end here too. A trial that was running can be used until its old end; no new trial (PRD A-10).
+  - Note: From T-397 (MEMORY D-375). The code opens only the account of the email it was sent to. Test it with two deleted accounts that have the same `identity_hash`: each code opens only its own account, and `identity_distinguisher` stays
 
 - [x] **T-091** · `GET /me`
   - Part: backend
@@ -1242,6 +1244,7 @@ Total: 467 tasks.
   - Depends on: T-100, T-090
   - Read: PRD A-10; SCREENS S-05, S-07
   - Learn: Guiding users through an error state
+  - Note: `reactivation_available` can also come when only the name and the date of birth match, so the deleted account can belong to another person (T-397, MEMORY D-375). The page asks for the email of the old account and never says that the account is the one of this person. It also needs a way for a person who never had an account (the contact address of T-379)
 
 - [x] **T-104** · Frontend: route protection
   - Part: frontend
@@ -3491,13 +3494,14 @@ Total: 467 tasks.
   - Read: API_DESIGN §5.7; PRD AD-08
   - Learn: Privacy-aware admin queries
 
-- [ ] **T-397** · Help path for a person blocked by a false identity match
+- [x] **T-397** · Help path for a person blocked by a false identity match
   - Part: backend
   - Done when: A real new person whose name and date of birth match another account has a help path, decided and built (for example a contact address in the `409` message and a manual check by an admin); the docs and tests are updated
   - Depends on: T-085, T-110, T-327
   - Read: API_DESIGN §4.2; PRD A-07; MEMORY D-123, D-189
   - Learn: Manual review path for a blocked registration
-  - Open question: A real new person whose name and date of birth match another account (for example a common name with a 01.01 birth date) stays blocked, and the docs give no help path. Decide a help path (for example a contact address in the 409 message and a manual check) in this task.
+  - Open question: A real new person whose name and date of birth match another account (for example a common name with a 01.01 birth date) stays blocked, and the docs give no help path. Decide a help path (for example a contact address in the 409 message and a manual check) in this task. **Answered in MEMORY D-375.**
+  - Note: The developer checks the case by hand and runs `allow_shared_identity --email <email>`; then this email can register one time in 14 days (ARCHITECTURE §7.8). No page and no new endpoint. The contact address comes with T-379; Notes in T-089, T-090 and T-103. The same package lets the change to a new encryption key read each table in windows (MEMORY D-376)
 
 - [x] **T-328** · `GET /admin/invoices`
   - Part: backend
@@ -3949,6 +3953,7 @@ Total: 467 tasks.
   - Depends on: T-373, T-047
   - Read: PRD L-01, §10; SECURITY §16; SCREENS S-02
   - Learn: Required legal pages for a German web service
+  - Note: The Impressum gives the first contact address of the app. Then add one sentence with this address near the text of `409 possible_existing_account` on the registration page, in Bengali and English, for a person who never had an account (T-397, MEMORY D-375). The sentence is always there and never says that another account exists. Also write down how the developer checks such a case
 
 - [ ] **T-459** · Frontend: landing page S-01
   - Part: frontend
@@ -4237,3 +4242,4 @@ Total: 467 tasks.
 | 2026-12-29 | 2.43 | T-348 and T-349 done (one package, MEMORY D-374); Notes in T-134, T-135, T-219 and T-264 (set the key version of a new file, check the old path) |
 | 2026-12-30 | 2.44 | T-464 done (MEMORY D-355); new task T-467 (requests to Supabase Auth have a time limit, high risk, before the launch) in M05, linked in the launch checklist T-382; 467 tasks |
 | 2026-12-30 | 2.45 | T-467 done (MEMORY D-356); Note of T-382 corrected |
+| 2026-12-30 | 2.46 | T-397 done (MEMORY D-375); Notes in T-089, T-090 and T-103 (never offer the account of another person) and T-379 (contact address for a blocked person); the change to a new encryption key reads in windows (MEMORY D-376) |

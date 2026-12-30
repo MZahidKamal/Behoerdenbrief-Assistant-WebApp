@@ -46,6 +46,10 @@ LAST_ACTIVITY_UPDATE_INTERVAL: Final = timedelta(days=1)
 # A person must be at least this old to register (PRD A-01, API_DESIGN §1.12).
 MINIMUM_AGE_IN_YEARS: Final = 18
 
+# How long a person can use the permission of `allow_shared_identity` (MEMORY
+# D-375).
+SHARED_IDENTITY_PERMISSION_LIFETIME: Final = timedelta(days=14)
+
 # These accounts get `403 account_deleted` (API_DESIGN §2.2).
 DELETED_ACCOUNT_STATUSES: Final = (AccountStatus.DELETED, AccountStatus.PURGED)
 
@@ -86,6 +90,9 @@ class RegistrationRefusalReason(StrEnum):
 
     IDENTITY_MATCHES_ACCOUNT = "identity_matches_account"
     IDENTITY_MATCHES_DELETED_ACCOUNT = "identity_matches_deleted_account"
+    # The permission for this email was there at the start, but another request
+    # has used it, or its time has ended, before the account was saved.
+    SHARED_IDENTITY_PERMISSION_IS_GONE = "shared_identity_permission_is_gone"
     EMAIL_IS_USED = "email_is_used"
     # Supabase Auth refuses the sign-up because it already has a user with
     # this email (EmailAlreadyRegisteredError, MEMORY D-183).

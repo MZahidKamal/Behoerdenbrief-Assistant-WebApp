@@ -142,8 +142,8 @@ def _reencrypt_and_send_next_part(
         if retry_number >= len(DEFAULT_RETRY_DELAYS_SECONDS):
             raise result.temporary_error
         logger.warning(
-            "The storage or the database is down. The change to the current "
-            "encryption key will go on later.",
+            "A part of the change to the current encryption key had a temporary "
+            "problem. It will go on later.",
             extra={"error_type": type(result.temporary_error).__name__},
         )
         # With the new place, so the work of this part is not done twice.

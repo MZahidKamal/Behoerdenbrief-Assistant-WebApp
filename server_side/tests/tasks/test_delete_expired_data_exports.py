@@ -7,10 +7,12 @@ from uuid import UUID
 import allure
 import pytest
 from pydantic import SecretStr
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.users import data_export_service, tasks
 from app.features.users.constants import DataExportStatus
+from app.features.users.models import SharedIdentityPermission
 from app.integrations.storage.base import StorageBucket
 from app.worker.task_base import run_async
 from tests.factories.data_exports import build_data_export_file
@@ -164,6 +166,49 @@ def test_a_file_that_is_gone_already_is_no_problem(world: DataExportWorld) -> No
     tasks.delete_expired_data_exports()
 
     assert _read_status(world, export_id) == ("expired", 0)
+
+
+@story("MEMORY D-375")
+def test_the_job_deletes_ended_permissions_also_when_the_exports_fail(
+    world: DataExportWorld,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A problem with the exports never keeps an email longer."""
+
+    async def save_permissions(session: AsyncSession) -> None:
+        later = EXPORT_TIME + timedelta(seconds=1)
+        session.add_all(
+            [
+                SharedIdentityPermission(email="open@example.test", expires_at=later),
+                SharedIdentityPermission(
+                    email="over@example.test", expires_at=EXPORT_TIME
+                ),
+                SharedIdentityPermission(
+                    email="used@example.test", expires_at=later, used_at=EXPORT_TIME
+                ),
+            ]
+        )
+
+    async def list_emails(session: AsyncSession) -> list[str]:
+        return list(await session.scalars(select(SharedIdentityPermission.email)))
+
+    async def fail(*_arguments: object, **_options: object) -> int:
+        raise RuntimeError("An invented problem.")
+
+    world.use_database(save_permissions)
+    monkeypatch.setattr(data_export_service, "delete_expired_data_exports", fail)
+
+    with (
+        caplog.at_level(logging.INFO, logger="app"),
+        pytest.raises(RuntimeError, match="An invented problem"),
+    ):
+        tasks.delete_expired_data_exports()
+
+    assert world.use_database(list_emails) == ["open@example.test"]
+    counts = [vars(record).get("permission_count") for record in caplog.records]
+    assert 2 in counts
+    assert "@example.test" not in " ".join(str(vars(row)) for row in caplog.records)
 
 
 def _end_all_exports(world: DataExportWorld, user_id: UUID) -> None:

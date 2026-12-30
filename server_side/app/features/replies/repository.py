@@ -22,7 +22,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from app.core.key_rotation import OldFile, RowWithFile, has_other_key_version
+from app.core.key_rotation import (
+    FoundFile,
+    OldFile,
+    RowWithFile,
+    find_window_end,
+    has_other_key_version,
+)
 from app.features.replies.constants import (
     ChatKind,
     ChatMessageStatus,
@@ -423,8 +429,8 @@ async def list_pdf_paths(
 
 async def find_document_with_old_key(
     database_session: AsyncSession, current_key_version: int, after_id: UUID | None
-) -> OldFile | None:
-    """Find the next document whose text and PDF have another key.
+) -> FoundFile:
+    """Look in the next window for a document whose text and PDF have another key.
 
     Both always change together, so the version in the text is also the one of
     the PDF (MEMORY D-336). There is no user in the query: only the job for a
@@ -433,11 +439,14 @@ async def find_document_with_old_key(
     Args:
         database_session: The session of the job.
         current_key_version: The version of the current key.
-        after_id: The document before, or `None` for the first one.
+        after_id: The `last_id` of the search before, or `None`.
 
     Returns:
         The document. It is in use while a new text is being generated.
     """
+    window_end = await find_window_end(database_session, ReplyDocument.id, after_id)
+    if window_end is None:
+        return FoundFile()
     statement = (
         select(
             ReplyDocument.id,
@@ -446,9 +455,10 @@ async def find_document_with_old_key(
             _is_document_in_use(),
         )
         .where(
+            ReplyDocument.id <= window_end,
             has_other_key_version(
                 ReplyDocument.german_text_encrypted, current_key_version
-            )
+            ),
         )
         .order_by(ReplyDocument.id)
         .limit(1)
@@ -457,15 +467,13 @@ async def find_document_with_old_key(
         statement = statement.where(ReplyDocument.id > after_id)
     row = (await database_session.execute(statement)).one_or_none()
     if row is None:
-        return None
-    return OldFile(
-        row=RowWithFile(
-            row_id=row[0],
-            text_encrypted=row[1],
-            storage_path=row[2],  # type: ignore[arg-type]  # A text has a PDF (CHECK).
-        ),
-        is_in_use=row[3],
+        return FoundFile(last_id=window_end)
+    old_row = RowWithFile(
+        row_id=row[0],
+        text_encrypted=row[1],
+        storage_path=row[2],  # type: ignore[arg-type]  # A text has a PDF (CHECK).
     )
+    return FoundFile(last_id=row[0], old_file=OldFile(row=old_row, is_in_use=row[3]))
 
 
 async def find_letter_id_of_document(

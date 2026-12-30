@@ -5,7 +5,7 @@ database. Every name, date and email is invented.
 """
 
 import logging
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import allure
@@ -41,6 +41,7 @@ DUPLICATE_CHECK_STORY = "PRD A-07"
 REACTIVATION_STORY = "PRD A-10"
 LOGGING_STORY = "RULES §8"
 ERROR_CODES_STORY = "API_DESIGN §4.2"
+SHARED_IDENTITY_STORY = "MEMORY D-375"
 
 # 32 bytes, like the real key; only for these tests.
 IDENTITY_HASH_KEY = SecretBytes(bytes([9]) * 32)
@@ -55,6 +56,10 @@ REGISTRATION_IDENTITY = UserIdentity(
 OTHER_EMAIL = "other@example.com"
 # The hash of a person who is not the one who registers.
 OTHER_IDENTITY_HASH = "0" * 64
+
+REGISTRATION_TIME = datetime(2026, 12, 30, 9, 0, tzinfo=UTC)
+# The permission of the developer for the email of the registration.
+OPEN_PERMISSION = {REGISTRATION_EMAIL: REGISTRATION_TIME + timedelta(seconds=1)}
 
 # mypy checks that the real module matches the protocol (PEP 544), as the
 # real caller passes it (RULES §4.1).
@@ -87,15 +92,19 @@ def _build_stored_user(
 
 
 async def _decide(
-    stored_users: list[User], email: str = REGISTRATION_EMAIL
+    stored_users: list[User],
+    email: str = REGISTRATION_EMAIL,
+    *,
+    permissions: dict[str, datetime] | None = None,
 ) -> RegistrationDecision:
     # The session is never used: the fake repository needs no database.
     return await decide_registration(
         AsyncSession(),
         email,
         REGISTRATION_IDENTITY,
-        users_repository=FakeUsersRepository(stored_users),
+        users_repository=FakeUsersRepository(stored_users, permissions=permissions),
         identity_hash_key=IDENTITY_HASH_KEY,
+        now=REGISTRATION_TIME,
     )
 
 
@@ -283,6 +292,142 @@ async def test_decide_registration_refuses_email_when_purged_identity_matches() 
 
     # Assert
     assert type(raised_error.value) is PossibleExistingAccountError
+
+
+@pytest.mark.parametrize(
+    "account_status",
+    [status for status in AccountStatus if status != AccountStatus.PURGED],
+)
+async def test_an_open_permission_lets_a_person_share_an_identity(
+    account_status: AccountStatus,
+) -> None:
+    allure.dynamic.story(SHARED_IDENTITY_STORY)
+    stored_users = [
+        _build_stored_user(account_status, identity_hash=REGISTRATION_IDENTITY_HASH)
+    ]
+
+    decision = await _decide(
+        stored_users, "Rahim@Example.com", permissions=OPEN_PERMISSION
+    )
+
+    # The person is somebody else, so no old account is theirs.
+    assert decision == RegistrationDecision(
+        email=REGISTRATION_EMAIL,
+        identity_hash=REGISTRATION_IDENTITY_HASH,
+        previous_user_id=None,
+        needs_shared_identity_permission=True,
+    )
+
+
+@pytest.mark.parametrize(
+    "permissions",
+    [
+        {REGISTRATION_EMAIL: REGISTRATION_TIME},
+        {OTHER_EMAIL: REGISTRATION_TIME + timedelta(days=1)},
+    ],
+    ids=["over", "of_another_email"],
+)
+async def test_a_wrong_permission_does_not_help(
+    permissions: dict[str, datetime],
+) -> None:
+    allure.dynamic.story(SHARED_IDENTITY_STORY)
+    stored_users = [
+        _build_stored_user(
+            AccountStatus.ACTIVE, identity_hash=REGISTRATION_IDENTITY_HASH
+        )
+    ]
+
+    with pytest.raises(AppException) as raised_error:
+        await _decide(stored_users, permissions=permissions)
+
+    assert type(raised_error.value) is PossibleExistingAccountError
+
+
+async def test_a_permission_is_not_needed_without_a_match() -> None:
+    allure.dynamic.story(SHARED_IDENTITY_STORY)
+
+    decision = await _decide([], permissions=OPEN_PERMISSION)
+
+    assert decision.needs_shared_identity_permission is False
+
+
+async def test_a_purged_match_keeps_its_rule_with_a_permission() -> None:
+    allure.dynamic.story(SHARED_IDENTITY_STORY)
+    purged_user = _build_stored_user(
+        AccountStatus.PURGED, identity_hash=REGISTRATION_IDENTITY_HASH, email=None
+    )
+
+    decision = await _decide([purged_user], permissions=OPEN_PERMISSION)
+
+    # No trial, and the permission stays open.
+    assert decision.previous_user_id == purged_user.id
+    assert decision.needs_shared_identity_permission is False
+
+
+async def test_a_used_email_stays_refused_with_a_permission() -> None:
+    allure.dynamic.story(SHARED_IDENTITY_STORY)
+    stored_users = [
+        _build_stored_user(
+            AccountStatus.ACTIVE, identity_hash=REGISTRATION_IDENTITY_HASH
+        ),
+        _build_stored_user(AccountStatus.ACTIVE, email=REGISTRATION_EMAIL),
+    ]
+
+    with pytest.raises(AppException) as raised_error:
+        await _decide(stored_users, permissions=OPEN_PERMISSION)
+
+    assert type(raised_error.value) is PossibleExistingAccountError
+
+
+@pytest.mark.parametrize("is_purged_first", [True, False])
+async def test_one_open_account_blocks_beside_a_purged_one(
+    *, is_purged_first: bool
+) -> None:
+    allure.dynamic.story(SHARED_IDENTITY_STORY)
+    stored_users = [
+        _build_stored_user(
+            AccountStatus.PURGED, identity_hash=REGISTRATION_IDENTITY_HASH, email=None
+        ),
+        _build_stored_user(
+            AccountStatus.ACTIVE, identity_hash=REGISTRATION_IDENTITY_HASH
+        ),
+    ]
+    if not is_purged_first:
+        stored_users.reverse()
+
+    with pytest.raises(AppException) as raised_error:
+        await _decide(stored_users)
+
+    assert type(raised_error.value) is PossibleExistingAccountError
+
+
+@pytest.mark.parametrize(
+    ("deleted_email", "active_email", "expected_error"),
+    [
+        (REGISTRATION_EMAIL, OTHER_EMAIL, ReactivationAvailableError),
+        (OTHER_EMAIL, REGISTRATION_EMAIL, PossibleExistingAccountError),
+        (OTHER_EMAIL, "third@example.com", PossibleExistingAccountError),
+    ],
+    ids=["own_is_deleted", "own_is_active", "own_is_unknown"],
+)
+async def test_the_own_email_decides_between_two_people_with_one_identity(
+    deleted_email: str, active_email: str, expected_error: type[AppException]
+) -> None:
+    allure.dynamic.story(SHARED_IDENTITY_STORY)
+    stored_users = [
+        _build_stored_user(
+            status, identity_hash=REGISTRATION_IDENTITY_HASH, email=email
+        )
+        for status, email in (
+            (AccountStatus.DELETED, deleted_email),
+            (AccountStatus.ACTIVE, active_email),
+        )
+    ]
+
+    with pytest.raises(AppException) as raised_error:
+        await _decide(stored_users)
+
+    assert type(raised_error.value) is expected_error
 
 
 @pytest.mark.parametrize(
