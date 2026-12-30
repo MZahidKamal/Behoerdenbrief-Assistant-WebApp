@@ -129,6 +129,24 @@ ARCHITECTURE §12.4.
    of all missing or wrong ones (MEMORY D-372). After a change, start
    `npm run dev` again, or run `docker compose up -d client`.
 
+9. Optional, only for push messages. Create a key pair once:
+
+   ```powershell
+   uv run --directory server_side python -m app.command_line create_vapid_keys
+   ```
+
+   The command prints the pair and saves nothing. The private key is a secret:
+   run it only in your own terminal and never share the output. Then:
+
+   - `server_side/.env`: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and
+     `VAPID_SUBJECT`, your contact in the form `mailto:name@example.com`. Set all
+     three or none. With only one or two of them, or with a pair that does not
+     fit, the app does not start.
+   - `client_side/.env.local`: `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, the same public
+     key.
+
+   Without these keys everything else works, and push is off (MEMORY D-377).
+
 ### Every day
 
 ```powershell

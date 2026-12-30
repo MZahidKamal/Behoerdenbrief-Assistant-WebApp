@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.79
+**Document Version:** 0.80
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -29,7 +29,7 @@
 | **Personal data** | First and last name, date of birth, address, email; from the user's letters: reference numbers, receiver, and contact details of authority staff (officer name, phone, email) | `users`, `letter_header_versions`, `case_reference_numbers`, `case_contact_versions` | Application encryption (email excepted, needed for login and lookup); owner-only; admin sees only customer number, email and name (AD-08) |
 | **Identity hash** | HMAC of normalised name + date of birth | `users.identity_hash` | Keyed HMAC (§5.4); not reversible without the key |
 | **Billing data** | Stripe customer/subscription ids, payment method type, invoices | `users`, `subscriptions`, `invoices` | No card or bank data stored (§14); admin read-only |
-| **Operational data** | Transactions, token usage, tool-call log, audit log, push endpoints | `transactions`, `token_usages`, `llm_tool_calls`, `admin_audit_logs`, `push_subscriptions` | No letter content, tool input or tool result inside; push keys owner-only |
+| **Operational data** | Transactions, token usage, tool-call log, audit log, push endpoints | `transactions`, `token_usages`, `llm_tool_calls`, `admin_audit_logs`, `push_subscriptions` | No letter content, tool input or tool result inside; the address and the keys of a push subscription are as good as secrets: never in an answer, a data export, an error or a log (MEMORY D-377) |
 | **MCP access tokens** | Tokens of external partners | `mcp_access_tokens` | Only the SHA-256 hash stored; the token is shown once (§10a) |
 | **Public data** | Official knowledge sources and chunks | `knowledge_*` | Not personal; integrity protected by admin-only write access |
 
@@ -404,6 +404,7 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 | Input validation | Every request body validated by Pydantic schemas; unknown fields rejected |
 | Addresses that our server opens | An admin saves the address of a web page, and the worker opens it later. Such an address must never lead into our own network, for example to Redis (server-side request forgery). Two checks: (1) when it is saved, `core/public_web_address.py` accepts only `https` and a public host name. It refuses a user name, a port, an IP address in any form, a host without a dot or with a dot at the end, `localhost`, `.local`, `.internal` and control characters (T-171). (2) A normal name can still lead to an internal IP address, so the crawler checks every resolved IP address before each request, also for robots.txt, each redirect and each linked PDF. One address that is not public refuses the host; an IPv6 address with an IPv4 address inside (mapped, NAT64, 6to4, Teredo) is never public (T-175). Check and crawler use the same parser, `httpx.URL`, so they never read two different hosts in one address (MEMORY D-219) |
 | Requests of the crawler | It connects to exactly the checked IP address; the name goes only into the `Host` header and the certificate check, so a changed answer of the name service has no effect. No proxy or other value from the environment, no cookies, no login data, no `Referer`, a new connection for each request. Redirects: at most 5, only `https`, only the same site, all checks again. The size is counted while reading (robots.txt 500 KiB, HTML 5 MB, PDF 10 MB), and a packed answer is refused. Time limits: `CRAWLER_TIMEOUT_SECONDS` for one request, 10 minutes for a crawl. The crawler does not scan a file. It hands the page over first and looks for links in it only when the caller asks for the next document, so the caller has scanned the page before (T-186, §8). Logs hold only host, status and reason (MEMORY D-221) |
+| Requests to push services | The browser of a user gives the address, so a user can send any text. `integrations/web_push/push_service_address.py` allows only `https`, no port, no user name, no IP address, and only these hosts: `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` and `*.notify.windows.com`. Only the one spelling that a browser writes is allowed. The same check runs when the address is saved and again before each message. The check of the IP address (row above) is not needed here: only the four companies can change the DNS of these names, and TLS checks the certificate for the name before any data goes out. No redirect is followed, no proxy or other value of the environment is used, the whole request ends after 10 seconds, and the body of an answer is never read. An address with other keys that belongs to another account gets the answer of a wrong address. Known limit: who already knows a secret address can learn from this that it is saved here (MEMORY D-377) |
 | Error responses | Uniform error format (API_DESIGN.md) with an error code; no stack traces, SQL or internal ids of other users |
 | API documentation | `/docs` and `/openapi.json` disabled in production; ReDoc (`/redoc`) disabled everywhere (MEMORY D-109) |
 | Caching | `Cache-Control: no-store` on every API response; the PWA service worker never caches API requests (API_DESIGN §1.3) |
@@ -438,6 +439,7 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 | Rule | Detail |
 |---|---|
 | Reminder content | **Generic text only**, e.g. "A deadline for one of your letters is in 3 days" plus a link to the app; no authority name, letter subject, amount or deadline details (lock screens and shared inboxes) |
+| Push messages | Encrypted for the one browser, so the push service cannot read the text; every message has the same length. On a shared device the subscription moves to the next user, and the user before gets nothing there any more (MEMORY D-377) |
 | Trial, inactivity and account emails | No letter content |
 | "Email me" | The German reply PDF is sent only to the user's own verified email address, on the user's explicit action; email transport uses TLS through Mailjet. Email is less protected than the app; the user is told this before sending |
 | Links | Links in emails and notifications open the app, which requires login; they never contain tokens or ids that grant access on their own. A notification click opens only a path of the app itself: the service worker turns any other origin into `/` (MEMORY D-149) |
@@ -626,3 +628,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-30 | 0.77 | §4.2: a logout acts at once and ends after 3 seconds, also with an old token and without a network; no late answer brings a session back; one more case of the known limit (T-464, MEMORY D-355) |
 | 2026-12-30 | 0.78 | §4.2: requests to Supabase Auth end after 10 seconds, what does not end a session, and no request without a token (T-467, MEMORY D-356) |
 | 2026-12-30 | 0.79 | §5.4, §16.4: the permission for a false identity match and how long it is kept (T-397, MEMORY D-375); §5.3: the way back to an older key (MEMORY D-376) |
+| 2026-12-30 | 0.80 | §12: requests to push services; §2, §14a: the address and the keys of a push subscription, encrypted messages, shared devices (T-319, T-320, MEMORY D-377) |

@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.70
+**Document Version:** 2.71
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -248,7 +248,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Status: Supabase region part superseded by D-037 and D-054; Render region part superseded by D-054
 
 #### D-026 · 2026-11-19 · Email and push
-- Decision: Mailjet for app emails and as custom SMTP for Supabase Auth; Web Push with VAPID through pywebpush.
+- Decision: Mailjet for app emails and as custom SMTP for Supabase Auth; Web Push with VAPID through pywebpush (since D-377 with http-ece, PyJWT and httpx).
 - Reason: One email provider for all mails; push from our own backend without a third-party push account.
 - Alternatives: Not compared in detail.
 - Details: ARCHITECTURE §3, §7.5
@@ -707,7 +707,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: API_DESIGN §2.2, §4.3; TASKS T-091, T-203, T-206; MEMORY D-120, D-178, D-185
 
 #### D-198 · 2026-12-13 · Own identity change: `PATCH /me` for name and date of birth
-- Decision: `PATCH /api/v1/me` (T-092) has the access level User and takes only `first_name`, `last_name` and `date_of_birth` (`OwnIdentityChangeRequest`, all optional, `extra="forbid"`); T-093 adds the address. A missing field keeps its stored value; a sent `null` gives the field error `invalid_format`; an empty body returns `200` with no write and no duplicate check. A new date of birth gets the 18-year check of the registration in the router (`_require_minimum_age`, `minimum_age_not_met`). The service `change_own_identity` reads the row again, merges the sent and the stored values with `is not None`, and builds the hash with the same helper as the registration. A match with the own row is allowed and the new spelling is still written; a match with any other row, in any status, gives `409 possible_existing_account` (never `reactivation_available`) and one INFO line "A profile change was refused." with only `refusal_reason`. A race on the unique `identity_hash` is not caught (rollback and `500`, as in D-186 and D-187). `_build_own_account` builds the answer of `GET /me` and `PATCH /me`. Tests: `FakeUsersRepository` is extended; the HMAC oracle `build_expected_identity_hash` is in `tests/support/identity_hashes.py`; the T-091 API helpers moved to `tests/support/own_account_requests.py` with the new `request_own_account_change`; `get_service_log_records` moved to `tests/support/service_log_records.py` and is used by the registration service tests and the new tests (the 5 other unit test files: K-61); each API test uses its own unique last name.
+- Decision: `PATCH /api/v1/me` (T-092) has the access level User and takes only `first_name`, `last_name` and `date_of_birth` (`OwnIdentityChangeRequest`, all optional, `extra="forbid"`); T-093 adds the address. A missing field keeps its stored value; a sent `null` gives the field error `invalid_format`; an empty body returns `200` with no write and no duplicate check. A new date of birth gets the 18-year check of the registration in the router (`_require_minimum_age`, `minimum_age_not_met`). The service `change_own_identity` reads the row again, merges the sent and the stored values with `is not None`, and builds the hash with the same helper as the registration. A match with the own row is allowed and the new spelling is still written; a match with any other row, in any status, gives `409 possible_existing_account` (never `reactivation_available`) and one INFO line "A profile change was refused." with only `refusal_reason`. A race on the unique `identity_hash` is not caught (rollback and `500`, as in D-186 and D-187); since D-378 it gives the normal `409`. `_build_own_account` builds the answer of `GET /me` and `PATCH /me`. Tests: `FakeUsersRepository` is extended; the HMAC oracle `build_expected_identity_hash` is in `tests/support/identity_hashes.py`; the T-091 API helpers moved to `tests/support/own_account_requests.py` with the new `request_own_account_change`; `get_service_log_records` moved to `tests/support/service_log_records.py` and is used by the registration service tests and the new tests (the 5 other unit test files: K-61); each API test uses its own unique last name.
 - Reason: Developer decision in the T-092 planning (answers to Q1 to Q11 and Q13 to Q17: Q10 B, Q16 B, all others A; the `is not None` merge; the PATCH request helper in `tests/support/`). DATA_MODEL §5: changing name or date of birth repeats the duplicate check. API_DESIGN §1.12: the name rules and the 18-year limit. MEMORY D-178: shared test helpers go to `tests/support/`, with no copies. `identity_hash` is unique, and the cleanup of the test database between tests is not proven.
 - Alternatives (all not chosen): Q1: all 6 fields now with the address refused until T-093; Q2: null counts as missing; Q3: 422 for an empty body; Q4: no age check; Q5: a purged match takes over the hash like registration; Q6: skip the write when the hash is unchanged; Q7: no log line; Q8: feat/T-092-patch-me-identity; Q9: catching IntegrityError in the service and answering 409 possible_existing_account; Q10: a new FakeOwnIdentityRepository in tests/support/; Q11: required; Q13: the app's build_identity_hash; Q14: new, different helpers; Q15: U8 gets its own filter; Q16: switch all 5 files in T-092; Q17: prove the cleanup and keep fixed identities; merge: `or`; PATCH request helper: keep it in the test file.
 - Details: API_DESIGN §1.12, §4.3; DATA_MODEL §5; TASKS T-092, T-093; MEMORY D-178, D-186, D-187, D-189, D-197, K-60, K-61
@@ -1231,6 +1231,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Chosen in the work, same moment: the command saves first and then looks for an account. So it waits for a registration that uses the permission. The registration uses the permission after the outside calls, because the row stays locked until the commit.
 - Chosen in the work, deletion: the daily job `delete_expired_data_exports` first deletes used and ended permissions. They are not part of `DELETE /me` or the data export: they belong to an email before an account exists, hold only this email, and are gone after days.
 - Chosen in the work, migration: the downgrade stops when two accounts share a hash. It never chooses an account. The operator then leaves the database at this version and corrects the problem with a new migration. Only when the older version is really needed, the operator first solves each case by hand: one of the two accounts must be purged and its hash emptied, because an open account always needs its hash. There is no script for it.
+- Two purged accounts with one hash: the one without a distinguisher counts as the old account and gives up its hash. `previous_user_id` is used for two things only: no second free trial, and the empty hash of this row. No answer of the API shows it (tested with D-378).
 - Known limits: when the first person changes the name and later wants the old one back, the second person's account blocks it. When a permitted person registers again after the purge while the other account is open, a new permission is needed, and the app then gives a new trial.
 - Reason: Two real people can have the same name and date of birth, and without this way the second one can never use the app. The developer sees more of the case than the app can.
 - Alternatives (all not chosen): second account: the distinguisher inside the HMAC input, as first proposed (when the first person changes the name, no row has the normal hash any more, so the second person or a third one could get a new account and a new trial); permission: a page for admins, or a flag on the other account.
@@ -1249,6 +1250,37 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: The known limit of D-374: the last search of a step read a whole table in one statement.
 - Alternatives (all not chosen): windows: a fixed range of id values (random ids make its size unknown), `OFFSET` (reads all rows before it), an index on the first byte of each encrypted column (one more index for each column, for a job that runs very rarely).
 - Details: SECURITY §5.3; ARCHITECTURE §4.3; `test_reencryption.py`, `test_reencryption_windows.py`; TASKS T-348, T-349; MEMORY D-374
+
+#### D-377 · 2026-12-30 · T-319, T-320: Web Push with our own small adapter, and the push subscriptions
+- Decision (reviewer), package: `http-ece` 1.2.3 encrypts, PyJWT signs, httpx sends. It replaces pywebpush, which brings ten new packages. Checked by D-153: from 2026-12-17, MIT, needs only `cryptography`, the whole code read, pip-audit clean.
+- Decision (reviewer), address: only `https` and the known push services, no port, user name or IP address; the same check when saving and before each sending; no redirect, no proxy, a short time limit.
+- The list, checked on 2026-12-30 on pages of the vendors: `fcm.googleapis.com` (developer.chrome.com/blog/web-push-interop-wins), `updates.push.services.mozilla.com` (mozilla-services.github.io/autopush-rs), `*.push.apple.com` (webkit.org/blog/12945 and 13878; it covers `web.push.apple.com`), `*.notify.windows.com` (learn.microsoft.com, "firewall-allowlist-config" of the Windows notifications).
+- Decision (reviewer), subscriptions: at most 10 browsers for each user, the oldest goes; a shared browser moves only with both keys the same; with other keys the answer is that of a wrong address; push off gives `503`; `DELETE /me` and the export know the table.
+- Decision (reviewer), settings: all three VAPID values or none. The command `create_vapid_keys` prints a pair and saves nothing.
+- Chosen in the work, spelling: only the one form that a browser writes. Also `:443`, capital letters and a dot at the end are refused, and `httpx` must read the same address.
+- Chosen in the work, IP addresses: the check of the crawler (D-221) is not used. An attacker cannot change the DNS of these names, and TLS checks the name before any data goes out.
+- Chosen in the work, message: spaces up to 2,048 bytes, because http-ece cannot fill up `aes128gcm` itself. The body has 2,151 bytes; Mozilla may allow only 2,744 for some Android devices. The token is valid for 1 hour, and the body of an answer is never read.
+- Chosen in the work, locks: the row of the user, an advisory lock for the address, then the rows by their id; the new row comes last. So no request at the same moment gives a `500`.
+- Chosen in the work, oldest: `updated_at`, which every save and every sent message sets.
+- Chosen in the work, storage: address and keys as plain text. The address must be unique, and without our private key nobody can send with them.
+- Known limits: who knows a secret address can learn that it is saved here. With a new VAPID pair, old subscriptions answer "refused" and not "gone".
+- Reason: Our server sends requests to an address that a user gives us, so the list is short and every other address is refused.
+- Alternatives (all not chosen): package: pywebpush, or our own encryption; address: every public host with the check of the crawler; refusal: `409` for a known address (it would say that the address is saved here); limit: refuse the 11th browser; one lock for the whole table.
+- Details: API_DESIGN §1.12, §3.3, §4.3; DATA_MODEL §3.1, §5; ARCHITECTURE §7.4, §7.5, §11.1, §12.2, §12.4; SECURITY §2, §12, §14a; migration `a7c3e95d1b48`; `tests/unit/integrations/web_push/`, `test_push_subscriptions.py`, `test_push_subscription_races.py`; TASKS T-319 – T-323, T-338; MEMORY D-153, D-221, D-228, D-354, D-371, D-373
+
+#### D-378 · 2026-12-30 · A lost race for one account gives the normal `409`
+- Decision (reviewer): exactly the named rules that a lost race can break become `409 possible_existing_account`. Every other error of the database stays an error.
+- Shown first with a real test on the old code: two registrations with the same email get the same user id from Supabase Auth (K-55), and the second one broke `pk_users` and got a `500`. The same email with another id broke `uq_users_email`, and the same person with another email broke `uq_users_identity_hash`. `PATCH /me` had the same problem with the identity.
+- So the primary key belongs to the list of `POST /registrations`: `pk_users`, `uq_users_email`, `uq_users_identity_hash`. `PATCH /me` has only `uq_users_identity_hash`, because it writes neither the id nor the email.
+- Chosen in the work, name of the rule: only from the field of its own that Postgres sends, never from the text of the error. The text holds the email that a user typed, so a user could write the name of a rule into it.
+- Chosen in the work, place: the repository turns the rule into `AccountTakenError`, and the service turns this into the normal answer with the log reason `another_request_was_faster`. The new error does not carry the error of the database.
+- The answer is word for word the normal one. Nobody can see that a request lost a race.
+- When the first request fails, the second one waits and then wins with `201`.
+- A lost registration leaves the permission of D-375 open, because the whole transaction goes back.
+- Known limit, not new: a lost request with another email leaves a login without an account in Supabase Auth, as every registration that fails after this step (D-187). A new try with the same email gets the same user id (K-55).
+- Reason: One account per person was always safe, but the second person saw an error of the server in place of the normal answer.
+- Alternatives (all not chosen): search the text of the error; turn every `IntegrityError` into `409` (it would hide real mistakes); a lock before the check (one more lock for a rare case); a savepoint around the INSERT (nothing after it is needed).
+- Details: `core/database.py` (`get_broken_constraint_name`), `users/repository.py`, `users/service.py`; `test_lost_identity_races.py`, `test_database.py`; MEMORY K-55, D-186, D-187, D-198, D-375
 
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
@@ -3458,3 +3490,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-30 | 2.68 | D-355: one decision about the page load at the end of a session, and the oldest browsers of the app code with their ESLint rule |
 | 2026-12-30 | 2.69 | D-356: requests to Supabase Auth have a time limit, and a cut-off refresh logs nobody out (T-467); correction in D-355; K-131 (no Logout button beside "Try again") |
 | 2026-12-30 | 2.70 | D-375: a checked person may register with the identity of another account (T-397); D-376: the change to a new key reads each table in windows (known limit of D-374 solved) |
+| 2026-12-30 | 2.71 | D-377: Web Push with http-ece in place of pywebpush, and the push subscriptions (T-319, T-320); D-378: a lost race for one account gives the normal `409`; pointers in D-198 and in the first choice of pywebpush, one line in D-375 |

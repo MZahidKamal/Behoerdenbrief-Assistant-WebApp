@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.54
+**Document Version:** 0.55
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -271,18 +271,20 @@ CHECK constraints of `users` (T-073, MEMORY D-174):
 
 #### `push_subscriptions`
 
-One row per device that allowed push notifications (owned by feature `notifications`).
+One row per device that allowed push notifications (owned by feature `notifications`). At most 10 rows per user; the service keeps the limit under the lock of the user row (MEMORY D-377).
 
 | Column | Type | Null | Description |
 |---|---|---|---|
 | `id` | uuid | no | Primary key |
 | `user_id` | uuid | no | → `users.id` |
-| `endpoint_url` | text | no | Push service endpoint; unique |
-| `public_key` | text | no | Browser's public key (p256dh) |
-| `authentication_secret` | text | no | Browser's auth secret |
-| `device_description` | text | yes | Browser and device, for the user's own overview |
+| `endpoint_url` | text | no | Push service endpoint; unique; at most 2,000 characters. As good as a secret: never in an answer, an export or a log |
+| `public_key` | text | no | Browser's public key (p256dh), 87 characters of base64url |
+| `authentication_secret` | text | no | Browser's auth secret, 22 characters of base64url |
+| `device_description` | text | yes | Browser and device, for the user's own overview; 1 to 200 characters |
 | `last_successful_push_at` | timestamptz | yes | |
-| `created_at`, `updated_at` | timestamptz | no | |
+| `created_at`, `updated_at` | timestamptz | no | `updated_at` is also the last save or the last sent message; the limit replaces the oldest one |
+
+CHECK constraints: `ck_push_subscriptions_endpoint_url_length`, `ck_push_subscriptions_public_key_length`, `ck_push_subscriptions_authentication_secret_length` and `ck_push_subscriptions_device_description_length`, each for the length in the table above.
 
 #### `reactivation_codes`
 
@@ -1120,7 +1122,7 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | A confirmed header version (PRD C-01, C-02) updates the cases in one transaction: the `case_reference_numbers` and `case_contact_versions` rows of the same letter are deleted, the `letter_cases` links of the letter are rebuilt, new rows are inserted from the version, and cases without a link from an uploaded letter are deleted (their composed-letter links go with them by `CASCADE`). Composed letters never change cases and never keep a case alive | `cases.service` |
 | Current values of a case: rows ordered by `source_letter_date` descending, then the `confirmed_at` of their header version; the first contact row and the first number row of each kind are current, the others are history. A later correction of an old letter keeps the place given by its letter date | `cases.service` |
 | Deleting a letter (PRD H-04) removes its header versions, translation, chats, links and case rows (`CASCADE`); then cases without a link from an uploaded letter are deleted in the same transaction; the links of their composed letters go with them (`CASCADE` on `letter_cases.case_id`), and the composed letters keep their header versions | `letters.service` |
-| Account deletion is a soft delete: `account_status = deleted`, `deleted_at` set; letters (with their header versions, translations and chats), cases, address and push subscriptions deleted (cases and push subscriptions with T-338); email, name, date of birth, `identity_hash`, transactions, token usages, subscriptions and invoices kept (H-05). A test names every table as deleted or kept, with the reason | `users.account_deletion_service` |
+| Account deletion is a soft delete: `account_status = deleted`, `deleted_at` set; letters (with their header versions, translations and chats), cases, address and push subscriptions deleted (cases with T-338); email, name, date of birth, `identity_hash`, transactions, token usages, subscriptions and invoices kept (H-05). A test names every table as deleted or kept, with the reason | `users.account_deletion_service` |
 | A deleted account can be reactivated without a new trial (A-10) | `users.service`; trial index above |
 | Admin views never read encrypted letter, header, translation, explanation, preview, chat, reply, case or contact columns (AD-10) | The `admin` feature reads through the services of the feature that owns the table (ARCHITECTURE §4.2). These services have their own read functions for admins, with an explicit list of columns; API tests |
 | Admin user overview shows customer number, email and name (AD-08) | `admin` feature (name decrypted only for this view) |
@@ -1407,3 +1409,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-29 | 0.52 | New table `pending_file_deletions` (§2 ERD text, §3.13, §4, §5, §7, §8, §10); `users.login_disabled_at` with its CHECK and index (§3.1, §7); §5: what an account deletion keeps; §11: `verified → deleted` (T-234, T-337, MEMORY D-373); the drawing follows with K-117 |
 | 2026-12-29 | 0.53 | New columns `letter_pages.file_key_version` with its CHECK (§3.5) and `pending_file_deletions.not_before` (§3.13) (T-349, MEMORY D-374). The drawing shows only keys, so it does not change |
 | 2026-12-30 | 0.54 | New table `shared_identity_permissions` (§2 ERD text, §3.1, §7, §8, §10); `users.identity_distinguisher` with its CHECK; `identity_hash` is unique only without it (§3.1, §5, §7) (T-397, MEMORY D-375); the drawing follows with K-117 |
+| 2026-12-30 | 0.55 | §3.1: `push_subscriptions` is built, with its lengths, its CHECKs and the limit of 10 rows per user; §5: the account deletion removes them (T-320, MEMORY D-377) |
