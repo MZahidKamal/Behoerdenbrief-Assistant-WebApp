@@ -337,6 +337,51 @@ def test_promote_user_to_admin_stops_with_exit_code_2_when_email_is_missing(
     assert exit_information.value.code == 2
 
 
+def test_main_lists_allow_shared_identity(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main([]) == 0
+    assert "allow_shared_identity" in capsys.readouterr().out
+
+
+def test_allow_shared_identity_returns_1_when_settings_are_missing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def raise_invalid_settings_error() -> None:
+        raise InvalidSettingsError("DATABASE_URL (required).")
+
+    monkeypatch.setattr(app.core.config, "get_settings", raise_invalid_settings_error)
+
+    exit_code = main(["allow_shared_identity", "--email", TYPED_EMAIL])
+
+    captured_output = capsys.readouterr()
+    assert exit_code == 1
+    assert captured_output.err == (
+        "Cannot read the settings: DATABASE_URL (required).\n"
+    )
+    assert captured_output.out == ""
+
+
+def test_allow_shared_identity_passes_database_url_and_email_to_runner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    received_arguments: list[object] = []
+
+    async def record_runner_arguments(database_url: SecretStr, email: str) -> int:
+        received_arguments.extend([database_url, email])
+        return 7
+
+    monkeypatch.setattr(app.core.config, "get_settings", _return_fake_settings)
+    monkeypatch.setattr(
+        app.command_line,
+        "_allow_shared_identity_with_new_engine",
+        record_runner_arguments,
+    )
+
+    exit_code = main(["allow_shared_identity", "--email", TYPED_EMAIL])
+
+    assert exit_code == 7
+    assert received_arguments == [FAKE_DATABASE_URL, TYPED_EMAIL]
+
+
 # The commands without options that change rows of the database.
 DATABASE_COMMAND_NAMES = ["start_missing_trials", "reindex_all_sources"]
 

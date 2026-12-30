@@ -14,7 +14,11 @@ from app.core.background_work import BackgroundWorkKind
 from app.core.config import Settings, get_settings
 from app.core.date_and_time import SystemClock
 from app.core.encryption import EncryptionKeys
-from app.features.users import account_deletion_service, data_export_service
+from app.features.users import (
+    account_deletion_service,
+    data_export_service,
+    repository,
+)
 from app.features.users.constants import (
     DATA_EXPORT_TIMEOUT_SECONDS,
     EXPORT_USER_DATA_TASK_NAME,
@@ -36,6 +40,9 @@ from app.worker.celery_app import (
     celery_app,
 )
 from app.worker.task_base import get_worker_session_factory, run_async
+
+# One short statement. Together with the exports it stays under the time limit.
+DELETE_PERMISSIONS_TIMEOUT_SECONDS = 30.0
 
 # Enough to delete the files of many exports, also when the storage is slow.
 DELETE_EXPORTS_TIMEOUT_SECONDS = 4 * 60.0
@@ -109,6 +116,12 @@ export_user_data_task = create_background_task(
 )
 
 
+async def _delete_ended_permissions(database_session: AsyncSession) -> int:
+    return await repository.delete_ended_shared_identity_permissions(
+        database_session, SystemClock().now()
+    )
+
+
 async def _delete_expired_data_exports(database_session: AsyncSession) -> int:
     return await data_export_service.delete_expired_data_exports(
         database_session,
@@ -124,7 +137,19 @@ async def _delete_expired_data_exports(database_session: AsyncSession) -> int:
     time_limit=DELETE_EXPORTS_TIME_LIMIT_SECONDS,
 )
 def delete_expired_data_exports() -> None:
-    """Delete the files of the data exports that are over (PRD H-06)."""
+    """Delete old data exports and old permissions of the users feature.
+
+    The files of the exports that are over (PRD H-06), and the permissions of
+    `allow_shared_identity` that are used or over (MEMORY D-375). The
+    permissions go first, so a storage that is down does not keep them.
+    """
+    permission_count = run_async(
+        _delete_ended_permissions, timeout_seconds=DELETE_PERMISSIONS_TIMEOUT_SECONDS
+    )
+    logger.info(
+        "The old permissions for a shared identity are deleted",
+        extra={"permission_count": permission_count},
+    )
     cleaned_count = run_async(
         _delete_expired_data_exports, timeout_seconds=DELETE_EXPORTS_TIMEOUT_SECONDS
     )

@@ -28,7 +28,7 @@ from app.features.users.repository import (
     get_reactivation_code_by_user_id,
     get_user_by_email,
     get_user_by_id,
-    get_user_by_identity_hash,
+    list_users_by_identity_hash,
     replace_reactivation_code,
     update_account_status,
     update_last_login_at,
@@ -205,30 +205,35 @@ async def test_get_user_by_id_returns_none_when_row_does_not_exist(
     assert loaded_user is None
 
 
-async def test_get_user_by_identity_hash_returns_user_when_hash_is_stored(
+async def test_list_users_by_identity_hash_returns_every_account_with_the_hash(
     test_database_session: AsyncSession,
 ) -> None:
     allure.dynamic.story(DUPLICATE_CHECK_STORY)
 
-    # Arrange: two accounts, so the query must pick the right one.
-    wanted_user = build_user(identity_hash=WANTED_IDENTITY_HASH)
-    wanted_user_id = wanted_user.id
-    test_database_session.add_all([wanted_user, build_user()])
-    await test_database_session.commit()
+    # Arrange: the account with a distinguisher is older, and still comes last.
+    permitted_user = build_user(
+        identity_hash=WANTED_IDENTITY_HASH,
+        identity_distinguisher=uuid4(),
+        created_at=NOW - timedelta(days=9),
+    )
+    first_user = build_user(identity_hash=WANTED_IDENTITY_HASH, created_at=NOW)
+    wanted_ids = [first_user.id, permitted_user.id]
+    # No commit: two accounts with one hash would stop a later downgrade test.
+    test_database_session.add_all([permitted_user, first_user, build_user()])
+    await test_database_session.flush()
     # Forget the saved objects, so the query really reads the row.
     test_database_session.expunge_all()
 
     # Act
-    loaded_user = await get_user_by_identity_hash(
+    loaded_users = await list_users_by_identity_hash(
         test_database_session, WANTED_IDENTITY_HASH
     )
 
     # Assert
-    assert loaded_user is not None
-    assert loaded_user.id == wanted_user_id
+    assert [user.id for user in loaded_users] == wanted_ids
 
 
-async def test_get_user_by_identity_hash_returns_none_when_hash_is_unknown(
+async def test_list_users_by_identity_hash_returns_nothing_for_an_unknown_hash(
     test_database_session: AsyncSession,
 ) -> None:
     allure.dynamic.story(DUPLICATE_CHECK_STORY)
@@ -238,12 +243,12 @@ async def test_get_user_by_identity_hash_returns_none_when_hash_is_unknown(
     await test_database_session.commit()
 
     # Act
-    loaded_user = await get_user_by_identity_hash(
+    loaded_users = await list_users_by_identity_hash(
         test_database_session, WANTED_IDENTITY_HASH
     )
 
     # Assert
-    assert loaded_user is None
+    assert loaded_users == []
 
 
 async def test_get_user_by_email_returns_user_when_email_is_stored(
@@ -372,8 +377,9 @@ async def test_clear_identity_hash_sets_null_when_account_is_purged(
 ) -> None:
     allure.dynamic.story(PURGE_STORY)
 
-    # Arrange
+    # Arrange: also with a distinguisher, which belongs to the hash (D-375).
     purged_user = _build_purged_user_with_hash()
+    purged_user.identity_distinguisher = uuid4()
     purged_user_id = purged_user.id
     test_database_session.add(purged_user)
     await test_database_session.commit()
@@ -386,6 +392,7 @@ async def test_clear_identity_hash_sets_null_when_account_is_purged(
     stored_user = await _read_stored_user(test_database_session, purged_user_id)
     assert stored_user is not None
     assert stored_user.identity_hash is None
+    assert stored_user.identity_distinguisher is None
 
 
 async def test_clear_identity_hash_keeps_hash_when_account_is_not_purged(

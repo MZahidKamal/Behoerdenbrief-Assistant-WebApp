@@ -6,6 +6,8 @@ and the keys are test ones. Every check opens the values and files itself.
 
 import asyncio
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -18,8 +20,13 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import repeated_save
 from app.core.config import get_settings
-from app.core.database import create_database_engine, create_session_factory
+from app.core.database import (
+    create_database_engine,
+    create_session_factory,
+    open_own_transaction,
+)
 from app.core.encryption import EncryptionKeys, encrypt_bytes
 from app.features.file_deletion import service as file_deletion_service
 from app.features.file_deletion import tasks as file_deletion_tasks
@@ -58,6 +65,7 @@ from tests.support.key_rotation import (
     KeyRotationWorld,
     install_key_rotation_world,
     read_final_numbers,
+    save_document,
 )
 from tests.support.manual_clock import ManualClock
 from tests.support.recorded_task_sender import RecordedTaskSender
@@ -279,6 +287,30 @@ def test_values_of_two_old_keys_get_the_third_one(world: KeyRotationWorld) -> No
     assert world.open_everything(only_third_key) == contents
 
 
+def test_the_way_back_to_an_older_key_changes_higher_versions(
+    world: KeyRotationWorld, caplog: pytest.LogCaptureFixture
+) -> None:
+    allure.dynamic.story(ROTATION_STORY)
+
+    # Arrange: everything has key 2, and then key 1 is the current one again.
+    _save_everything(world)
+    contents = world.open_everything(ONLY_OLD_KEY)
+    world.run_all_parts()
+    world.encryption_keys = replace(world.encryption_keys, current_version=1)
+    caplog.clear()
+
+    # Act
+    with caplog.at_level(logging.INFO, logger="app"):
+        world.run_all_parts()
+
+    # Assert
+    assert world.open_everything(ONLY_OLD_KEY) == contents
+    assert read_final_numbers(caplog)[1:] == (0, 0, "yes")
+    assert world.read_rows("SELECT DISTINCT file_key_version FROM letter_pages") == [
+        (1,)
+    ]
+
+
 def test_short_parts_give_the_same_result(
     world: KeyRotationWorld,
     monkeypatch: pytest.MonkeyPatch,
@@ -420,7 +452,7 @@ def test_an_unreadable_document_is_counted_once_with_its_column(
     allure.dynamic.story("MEMORY D-336")
 
     # Arrange: only the text or only the PDF is broken.
-    document_id = _add_document(world, _save_page(world))
+    document_id = save_document(world, _save_page(world))
     old_path = world.read_file_paths()[
         "reply_documents", "pdf_storage_path", document_id
     ]
@@ -520,6 +552,16 @@ def test_a_storage_that_is_down_stops_the_run_and_loses_nothing(
         ("WARNING", "StorageUnavailableError"),
         ("ERROR", "StorageUnavailableError"),
     ]
+    # It says only what is known: the storage is not always the reason.
+    assert {
+        record.getMessage()
+        for record in caplog.records
+        if record.name == maintenance_tasks.__name__
+        and record.levelno == logging.WARNING
+    } == {
+        "A part of the change to the current encryption key had a temporary "
+        "problem. It will go on later."
+    }
     assert world.waiting_messages == []
     assert world.open_everything(world.encryption_keys) == contents
 
@@ -549,6 +591,81 @@ def test_a_short_outage_goes_on_at_the_same_place(
 
     # Assert: the 3 values from before the outage are still in the number.
     assert read_final_numbers(caplog) == (4, 0, 0, "yes")
+
+
+@pytest.mark.parametrize("function_name", ["count_next_rows", "count_next_file"])
+@pytest.mark.parametrize(
+    ("limit", "expected_lines"),
+    [
+        (
+            "own",
+            [("WARNING", "SaveFailedError")] * 3 + [("ERROR", "SaveFailedError")],
+        ),
+        ("database", [("ERROR", "DBAPIError")]),
+    ],
+)
+def test_a_count_over_its_time_limit_never_says_yes(
+    limit: str,
+    expected_lines: list[tuple[str, str]],
+    function_name: str,
+    world: KeyRotationWorld,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allure.dynamic.story(ROTATION_STORY)
+
+    # Arrange: only the statements of this count are too slow. All values have
+    # the new key by then, so a run that ends in a wrong way would say "yes".
+    _save_page(world)
+    is_count_running = False
+    count = getattr(rotation_service, function_name)
+
+    async def count_slowly(*arguments: Any, **named_arguments: Any) -> StepResult:
+        nonlocal is_count_running
+        is_count_running = True
+        try:
+            result: StepResult = await count(*arguments, **named_arguments)
+        finally:
+            is_count_running = False
+        return result
+
+    @asynccontextmanager
+    async def open_slow_transaction(
+        *arguments: Any, **named_arguments: Any
+    ) -> AsyncIterator[AsyncSession]:
+        async with open_own_transaction(*arguments, **named_arguments) as session:
+            if is_count_running:
+                if limit == "database":
+                    await session.execute(text("SET LOCAL statement_timeout = '200ms'"))
+                await session.execute(text("SELECT pg_sleep(30)"))
+            yield session
+
+    # Act
+    with monkeypatch.context() as patch, caplog.at_level(logging.INFO, logger="app"):
+        patch.setattr(rotation_service, function_name, count_slowly)
+        patch.setattr(repeated_save, "open_own_transaction", open_slow_transaction)
+        # Long enough for the fast statements before the count.
+        patch.setattr(repeated_save, "SAVE_TRY_SECONDS", 2.0)
+        patch.setattr(repeated_save, "SAVE_PAUSES_SECONDS", ())
+        world.run_all_parts()
+
+    # Assert
+    lines = [
+        (record.levelname, vars(record).get("error_type"))
+        for record in caplog.records
+        if record.name == maintenance_tasks.__name__
+    ]
+    assert lines == expected_lines
+    assert not any(
+        "old_key_can_be_removed" in vars(record) for record in caplog.records
+    )
+    assert world.waiting_messages == []
+
+    # The next run finds that everything is done.
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="app"):
+        world.run_all_parts()
+    assert read_final_numbers(caplog) == (0, 0, 0, "yes")
 
 
 def test_an_unexpected_error_shows_only_its_type(
@@ -746,7 +863,7 @@ def test_a_deletion_while_the_file_is_stored_leaves_no_file(
         letter_id = _save_page(world)
     else:
         letter_id = save_letter_with_pages(world, save_empty_account(world), {})
-        _add_document(world, letter_id)
+        save_document(world, letter_id)
     [(user_id,)] = world.read_rows("SELECT id FROM users")
 
     async def delete_letter() -> None:
@@ -868,7 +985,7 @@ def test_a_deletion_and_the_new_path_wait_for_each_other(
 
     # Arrange
     letter_id = _save_page(world)
-    document_id = _add_document(world, letter_id)
+    document_id = save_document(world, letter_id)
     [(user_id,)] = world.read_rows("SELECT id FROM users")
     [(page_id,)] = world.read_rows("SELECT id FROM letter_pages")
     files = LETTER_PAGE_FILES if file_kind == "page" else REPLY_DOCUMENT_FILES
@@ -1048,7 +1165,7 @@ def test_a_draft_that_is_generated_again_must_wait(
     allure.dynamic.story("MEMORY D-336")
 
     # Arrange: before the job looks at the draft, or while the PDF is stored.
-    document_id = _add_document(world, _save_page(world))
+    document_id = save_document(world, _save_page(world))
     set_status = (
         "UPDATE reply_documents SET generation_status = :status, "
         "error_code = CASE WHEN :status = 'failed' THEN 'internal_error' END"
@@ -1084,28 +1201,6 @@ def test_a_draft_that_is_generated_again_must_wait(
     )
     _run_deletion_after(world, timedelta(minutes=61))
     _assert_only_named_files_are_stored(world)
-
-
-def _add_document(world: KeyRotationWorld, letter_id: UUID) -> UUID:
-    # A ready draft with its PDF.
-    document_id = uuid4()
-
-    async def save(session: AsyncSession) -> None:
-        document = build_reply_document(
-            letter_id,
-            id=document_id,
-            german_text_encrypted=encrypt_text(
-                "reply_documents", "german_text_encrypted", document_id, "Entwurf"
-            ),
-        )
-        session.add(document)
-        assert document.pdf_storage_path is not None
-        await world.store_file(
-            StorageBucket.REPLIES, document.pdf_storage_path, b"%PDF"
-        )
-
-    world.use_database(save)
-    return document_id
 
 
 async def _change_one_page(_session: AsyncSession) -> StepResult:

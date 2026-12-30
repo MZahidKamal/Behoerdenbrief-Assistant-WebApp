@@ -47,6 +47,9 @@ TABLES_LEFT_OUT: Final = {
     "llm_tool_calls": "Internal work of the AI, without a text of the user.",
     "admin_audit_logs": "Actions of the admins.",
     "mcp_access_tokens": "Only admins have them, and they are secrets.",
+    "shared_identity_permissions": (
+        "Only the email, which is in the export, and it is there for days."
+    ),
 }
 
 
@@ -58,7 +61,7 @@ def _list_tables_with_personal_data() -> set[str]:
         name
         for name, table in tables.items()
         if any(
-            column.name == "letter_id" or column.name.endswith("user_id")
+            column.name in ("letter_id", "email") or column.name.endswith("user_id")
             for column in table.columns
         )
     }

@@ -17,10 +17,12 @@ from typing import Final
 from uuid import UUID
 
 from sqlalchemy import (
+    ColumnElement,
     Text,
     Uuid,
     cast,
     column,
+    delete,
     exists,
     func,
     or_,
@@ -37,7 +39,11 @@ from app.core.encryption import (
     encrypt_text_column_value,
 )
 from app.features.users.constants import AccountStatus, UserRole
-from app.features.users.models import ReactivationCode, User
+from app.features.users.models import (
+    ReactivationCode,
+    SharedIdentityPermission,
+    User,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +101,9 @@ class NewUser:
         account_status: The first status of the account.
         disclaimer_accepted_at: When the disclaimer was accepted.
         privacy_terms_accepted_at: When the privacy terms were accepted.
+        identity_distinguisher: A random value when the person has a permission
+            to share the hash of another account (MEMORY D-375). Without it, the
+            database refuses a hash that exists.
     """
 
     id: UUID
@@ -105,6 +114,7 @@ class NewUser:
     account_status: AccountStatus
     disclaimer_accepted_at: datetime
     privacy_terms_accepted_at: datetime
+    identity_distinguisher: UUID | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -176,25 +186,29 @@ async def get_user_by_id(database_session: AsyncSession, user_id: UUID) -> User 
     return await database_session.scalar(select(User).where(User.id == user_id))
 
 
-async def get_user_by_identity_hash(
+async def list_users_by_identity_hash(
     database_session: AsyncSession, identity_hash: str
-) -> User | None:
-    """Load the account that holds an identity hash (DATA_MODEL §5).
+) -> list[User]:
+    """Load all accounts that hold an identity hash (DATA_MODEL §5).
 
-    The registration uses it for the duplicate check (PRD A-07). The
-    column is unique, so at most one row matches. A purged account keeps
-    its hash until a new account of the same person takes it over.
+    The registration uses it for the duplicate check (PRD A-07). Normally at
+    most one row matches. More than one is possible only for people with a
+    permission of the developer (MEMORY D-375). A purged account keeps its hash
+    until a new account of the same person takes it over.
 
     Args:
         database_session: The session of the current request.
         identity_hash: The result of `build_identity_hash` (SECURITY §5.4).
 
     Returns:
-        The account, or `None` when no row has this hash.
+        The accounts, first the one without a distinguisher.
     """
-    return await database_session.scalar(
-        select(User).where(User.identity_hash == identity_hash)
+    users = await database_session.scalars(
+        select(User)
+        .where(User.identity_hash == identity_hash)
+        .order_by(User.identity_distinguisher.is_not(None), User.created_at, User.id)
     )
+    return list(users)
 
 
 async def get_user_by_email(database_session: AsyncSession, email: str) -> User | None:
@@ -211,6 +225,110 @@ async def get_user_by_email(database_session: AsyncSession, email: str) -> User 
         The account, or `None` when no row has this email.
     """
     return await database_session.scalar(select(User).where(User.email == email))
+
+
+async def save_shared_identity_permission(
+    database_session: AsyncSession, email: str, expires_at: datetime
+) -> None:
+    """Save the permission of an email, or renew the one it has.
+
+    One row for each email (MEMORY D-375). A registration that uses the row at
+    this moment holds its lock, so this function waits for its end.
+
+    Args:
+        database_session: The session of the developer command.
+        email: The email, already in lowercase.
+        expires_at: When the permission ends.
+    """
+    await database_session.execute(
+        postgresql_insert(SharedIdentityPermission)
+        .values(email=email, expires_at=expires_at)
+        .on_conflict_do_update(
+            index_elements=[SharedIdentityPermission.email],
+            set_={"expires_at": expires_at, "used_at": None},
+        )
+    )
+
+
+async def has_open_shared_identity_permission(
+    database_session: AsyncSession, email: str, now: datetime
+) -> bool:
+    """Tell whether an email may register with the identity of another account.
+
+    Args:
+        database_session: The session of the current request.
+        email: The email, already in lowercase.
+        now: The current time.
+
+    Returns:
+        `True` for a permission that is not used and not over. It is not locked:
+        only `use_shared_identity_permission` decides.
+    """
+    permission_id = await database_session.scalar(
+        select(SharedIdentityPermission.id).where(*_is_open_permission(email, now))
+    )
+    return permission_id is not None
+
+
+async def use_shared_identity_permission(
+    database_session: AsyncSession, email: str, now: datetime
+) -> bool:
+    """Use up the permission of an email, in the transaction of the new account.
+
+    When the transaction rolls back, the permission is open again. A second
+    registration at the same moment waits here and then finds nothing.
+
+    Args:
+        database_session: The session that also saves the account.
+        email: The email, already in lowercase.
+        now: The current time.
+
+    Returns:
+        `False` when the permission is used, over or gone.
+    """
+    # The database checks the rule in the same statement, so only one wins.
+    used_permission_id = await database_session.scalar(
+        update(SharedIdentityPermission)
+        .where(*_is_open_permission(email, now))
+        .values(used_at=now)
+        .returning(SharedIdentityPermission.id)
+        .execution_options(synchronize_session=False)
+    )
+    return used_permission_id is not None
+
+
+def _is_open_permission(email: str, now: datetime) -> tuple[ColumnElement[bool], ...]:
+    return (
+        SharedIdentityPermission.email == email,
+        SharedIdentityPermission.used_at.is_(None),
+        SharedIdentityPermission.expires_at > now,
+    )
+
+
+async def delete_ended_shared_identity_permissions(
+    database_session: AsyncSession, now: datetime
+) -> int:
+    """Delete the permissions that are used or over.
+
+    Args:
+        database_session: The session of the daily job.
+        now: The current time.
+
+    Returns:
+        How many were deleted.
+    """
+    deleted_ids = await database_session.scalars(
+        delete(SharedIdentityPermission)
+        .where(
+            or_(
+                SharedIdentityPermission.used_at.is_not(None),
+                SharedIdentityPermission.expires_at <= now,
+            )
+        )
+        .returning(SharedIdentityPermission.id)
+        .execution_options(synchronize_session=False)
+    )
+    return len(deleted_ids.all())
 
 
 async def list_first_time_active_user_ids(database_session: AsyncSession) -> list[UUID]:
@@ -528,7 +646,8 @@ async def clear_identity_hash_of_purged_user(
     await database_session.execute(
         update(User)
         .where(User.id == user_id, User.account_status == AccountStatus.PURGED)
-        .values(identity_hash=None)
+        # The distinguisher belongs to the hash and goes with it.
+        .values(identity_hash=None, identity_distinguisher=None)
     )
 
 
@@ -639,6 +758,7 @@ async def create_user(
             encryption_keys,
         ),
         identity_hash=new_user.identity_hash,
+        identity_distinguisher=new_user.identity_distinguisher,
         previous_user_id=new_user.previous_user_id,
         account_status=new_user.account_status,
         disclaimer_accepted_at=new_user.disclaimer_accepted_at,
@@ -724,6 +844,10 @@ async def update_user_identity(
         user.id,
         encryption_keys,
     )
+    # A distinguisher is only for the hash it was given for. Another spelling of
+    # the same identity has the same hash and keeps it (MEMORY D-375).
+    if user.identity_hash != identity_hash:
+        user.identity_distinguisher = None
     user.identity_hash = identity_hash
     await database_session.flush()
 

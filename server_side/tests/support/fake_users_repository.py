@@ -37,12 +37,17 @@ class FakeUsersRepository:
             identity change of `PATCH /me` use; empty when not given.
         lose_profile_completion_race: `True` makes `complete_user_profile` return
             `None`, as when another request completed the profile first.
+        permissions: The unused permissions for a shared identity: each email
+            with the end of its permission.
+        lose_permission_race: `True` makes `use_shared_identity_permission`
+            return `False`, as when another request used the permission first.
 
     Attributes:
         created_users: Every `NewUser` given to `create_user`, in order.
         recorded_operations: The name of every write, in order, so a test
             can check the order of the writes, for example that the old hash
             is cleared before the insert.
+        permissions: The permissions that are still not used.
     """
 
     def __init__(
@@ -51,30 +56,73 @@ class FakeUsersRepository:
         *,
         stored_decrypted_users: list[DecryptedUser] | None = None,
         lose_profile_completion_race: bool = False,
+        permissions: dict[str, datetime] | None = None,
+        lose_permission_race: bool = False,
     ) -> None:
         # Copies, so a test cannot change the lists behind the fake's back.
         self._stored_users = list(stored_users)
         self._stored_decrypted_users = list(stored_decrypted_users or [])
         self.created_users: list[NewUser] = []
         self.recorded_operations: list[str] = []
+        self.permissions = dict(permissions or {})
         self._lose_profile_completion_race = lose_profile_completion_race
+        self._lose_permission_race = lose_permission_race
 
-    async def get_user_by_identity_hash(
+    async def list_users_by_identity_hash(
         self, database_session: AsyncSession, identity_hash: str
-    ) -> User | None:
-        """Return the stored account with this identity hash.
+    ) -> list[User]:
+        """Return the stored accounts with this identity hash.
 
         Args:
             database_session: Not used; the protocol needs it.
             identity_hash: The hash to look for.
 
         Returns:
-            The first account with exactly this hash, or `None`.
+            Every account with exactly this hash, in the stored order.
         """
-        for stored_user in self._stored_users:
-            if stored_user.identity_hash == identity_hash:
-                return stored_user
-        return None
+        return [
+            stored_user
+            for stored_user in self._stored_users
+            if stored_user.identity_hash == identity_hash
+        ]
+
+    async def has_open_shared_identity_permission(
+        self, database_session: AsyncSession, email: str, now: datetime
+    ) -> bool:
+        """Tell whether this email has a permission that is not over.
+
+        Args:
+            database_session: Not used; the protocol needs it.
+            email: The email to look for, compared exactly.
+            now: The current time.
+
+        Returns:
+            `True` for an open permission.
+        """
+        expires_at = self.permissions.get(email)
+        return expires_at is not None and expires_at > now
+
+    async def use_shared_identity_permission(
+        self, database_session: AsyncSession, email: str, now: datetime
+    ) -> bool:
+        """Use up the permission of this email.
+
+        Args:
+            database_session: Not used; the protocol needs it.
+            email: The email to look for, compared exactly.
+            now: The current time.
+
+        Returns:
+            `False` when no permission is open, or the fake is set to lose
+            the race.
+        """
+        self.recorded_operations.append("use_shared_identity_permission")
+        if self._lose_permission_race or not (
+            await self.has_open_shared_identity_permission(database_session, email, now)
+        ):
+            return False
+        del self.permissions[email]
+        return True
 
     async def get_user_by_email(
         self, database_session: AsyncSession, email: str

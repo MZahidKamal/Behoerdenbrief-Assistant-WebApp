@@ -64,6 +64,20 @@ class User(Base):
             f"account_status = '{AccountStatus.PURGED}' OR identity_hash IS NOT NULL",
             name="identity_hash_present_when_not_purged",
         ),
+        # One account per person. Only an account with a permission of the
+        # developer may have the hash of another account (MEMORY D-375).
+        Index(
+            "uq_users_identity_hash",
+            "identity_hash",
+            unique=True,
+            postgresql_where=text("identity_distinguisher IS NULL"),
+        ),
+        # For the duplicate check, which looks at all accounts.
+        Index("ix_users_identity_hash", "identity_hash"),
+        CheckConstraint(
+            "identity_distinguisher IS NULL OR identity_hash IS NOT NULL",
+            name="identity_distinguisher_only_with_hash",
+        ),
         CheckConstraint("previous_user_id <> id", name="previous_user_not_self"),
         CheckConstraint(
             build_allowed_values_check("account_status", AccountStatus),
@@ -117,7 +131,11 @@ class User(Base):
     first_name_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary)
     last_name_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary)
     date_of_birth_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary)
-    identity_hash: Mapped[str | None] = mapped_column(Text, unique=True)
+    identity_hash: Mapped[str | None] = mapped_column(Text)
+    # Set only for a real other person with the name and the date of birth of an
+    # existing account. A random value that says nothing about anybody. It goes
+    # when the hash goes or changes.
+    identity_distinguisher: Mapped[UUID | None]
     previous_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )
@@ -266,6 +284,44 @@ class DataExportFile(Base):
     size_bytes: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
+    )
+
+
+class SharedIdentityPermission(Base):
+    """One permission to register with the identity of another account.
+
+    For a real other person with the same name and date of birth. The developer
+    has checked the case and gives it by command (DATA_MODEL §3.1, MEMORY
+    D-375). It belongs to an email, because the person has no account yet. It
+    works one time and says nothing about the other account.
+    """
+
+    __tablename__ = "shared_identity_permissions"
+    __table_args__ = (
+        CheckConstraint("email = lower(email)", name="email_lowercase"),
+        CheckConstraint("char_length(email) <= 254", name="email_length"),
+    )
+
+    # `eager_defaults`: INSERT and UPDATE read the database values back at once.
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    # Unique: a new permission for the same email renews the old one.
+    email: Mapped[str] = mapped_column(Text, unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Set in the transaction that creates the account.
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    # The trigger `set_updated_at_on_shared_identity_permissions` sets this
+    # value on every update.
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("now()"),
+        server_onupdate=FetchedValue(),
     )
 
 

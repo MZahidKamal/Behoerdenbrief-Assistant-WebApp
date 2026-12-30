@@ -93,6 +93,9 @@ TABLES_WITHOUT_A_USER: Final = {
     "stripe_events": "Only ids of events, against a second run.",
     "application_settings": "Settings of the app.",
     "mcp_access_tokens": "Access of partners, made only by admins.",
+    "shared_identity_permissions": (
+        "For an email before the account exists. The daily job deletes it."
+    ),
 }
 
 Rows = dict[str, list[dict[str, Any]]]

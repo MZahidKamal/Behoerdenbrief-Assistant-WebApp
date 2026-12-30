@@ -22,10 +22,11 @@ password is set later through `POST /api/v1/me/password` (MEMORY D-170).
 """
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Final, Protocol
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import SecretBytes, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.date_and_time import Clock
 from app.core.email_rate_limit_identifier import build_email_identifier
 from app.core.encryption import EncryptionKeys, build_identity_hash
+from app.core.exceptions import AppException
 from app.core.hidden_values_model import HiddenValuesModel
 from app.core.rate_limit import RateLimit, RateLimiter
 from app.core.security import (
@@ -97,10 +99,22 @@ class UsersRepository(Protocol):
     protocol). Tests pass `FakeUsersRepository`.
     """
 
-    async def get_user_by_identity_hash(
+    async def list_users_by_identity_hash(
         self, database_session: AsyncSession, identity_hash: str
-    ) -> User | None:
-        """Load the account that holds an identity hash, or `None`."""
+    ) -> list[User]:
+        """Load all accounts that hold an identity hash."""
+        ...
+
+    async def has_open_shared_identity_permission(
+        self, database_session: AsyncSession, email: str, now: datetime
+    ) -> bool:
+        """Tell whether an email may share the identity of another account."""
+        ...
+
+    async def use_shared_identity_permission(
+        self, database_session: AsyncSession, email: str, now: datetime
+    ) -> bool:
+        """Use up the permission of an email, or tell that it is gone."""
         ...
 
     async def get_user_by_email(
@@ -146,11 +160,15 @@ class RegistrationDecision:
         previous_user_id: `None` for a new person. After a purge, the id of
             the purged account: the new account takes over its hash and gets
             no trial (DATA_MODEL §5, PRD A-10).
+        needs_shared_identity_permission: The identity matches another account,
+            and this email had an open permission. The account may only be saved
+            together with the use of this permission (MEMORY D-375).
     """
 
     email: str
     identity_hash: str
     previous_user_id: UUID | None
+    needs_shared_identity_permission: bool
 
 
 async def decide_registration(
@@ -160,11 +178,16 @@ async def decide_registration(
     *,
     users_repository: UsersRepository,
     identity_hash_key: SecretBytes,
+    now: datetime,
 ) -> RegistrationDecision:
     """Decide if a registration may create an account (ARCHITECTURE §7.8).
 
     The identity is checked first, then the email. So a deleted account with
     the same email still gets the reactivation offer (MEMORY D-186).
+
+    A person with the identity of another account may go on only with an open
+    permission for this email. The refusals are the same with and without one,
+    so the answer never shows that permissions exist (MEMORY D-375).
 
     Args:
         database_session: The session of the current request.
@@ -172,6 +195,7 @@ async def decide_registration(
         identity: First name, last name and date of birth as typed.
         users_repository: The queries: the module `repository` or a fake.
         identity_hash_key: The key from the settings (`IDENTITY_HASH_KEY`).
+        now: The current time, for the end of a permission.
 
     Returns:
         The decision for an allowed registration.
@@ -190,28 +214,28 @@ async def decide_registration(
     # (MEMORY D-123, D-124).
     identity_hash = _build_identity_hash_of_identity(identity, identity_hash_key)
 
-    previous_user_id: UUID | None = None
-    matching_user = await users_repository.get_user_by_identity_hash(
+    matching_users = await users_repository.list_users_by_identity_hash(
         database_session, identity_hash
     )
-    if matching_user is not None:
-        if matching_user.account_status == AccountStatus.DELETED:
-            _log_refused_registration(
-                RegistrationRefusalReason.IDENTITY_MATCHES_DELETED_ACCOUNT
-            )
-            raise ReactivationAvailableError
+    # Every status except `purged` blocks, also a status added later, so an
+    # unknown status fails closed (MEMORY D-186).
+    blocking_users = [
+        user for user in matching_users if user.account_status != AccountStatus.PURGED
+    ]
+    if (
+        blocking_users
+        and not await users_repository.has_open_shared_identity_permission(
+            database_session, lowercase_email, now
+        )
+    ):
+        raise _refuse_matching_identity(blocking_users, lowercase_email)
 
-        # Every status except `purged` blocks, also a status added later, so
-        # an unknown status fails closed (MEMORY D-186).
-        if matching_user.account_status != AccountStatus.PURGED:
-            _log_refused_registration(
-                RegistrationRefusalReason.IDENTITY_MATCHES_ACCOUNT
-            )
-            raise PossibleExistingAccountError
-
-        # The old account's identity data was purged: the person may
-        # register again, without a trial (PRD A-10, DATA_MODEL §5).
-        previous_user_id = matching_user.id
+    # The old account's identity data was purged: the person may register
+    # again, without a trial (PRD A-10, DATA_MODEL §5). With a permission, the
+    # person is somebody else, so no old account is theirs.
+    previous_user_id: UUID | None = None
+    if matching_users and not blocking_users:
+        previous_user_id = matching_users[0].id
 
     # A deleted account keeps its email, so this finds it too (DATA_MODEL §5).
     user_with_same_email = await users_repository.get_user_by_email(
@@ -225,6 +249,7 @@ async def decide_registration(
         email=lowercase_email,
         identity_hash=identity_hash,
         previous_user_id=previous_user_id,
+        needs_shared_identity_permission=bool(blocking_users),
     )
 
 
@@ -280,6 +305,7 @@ async def register_user(
         identity,
         users_repository=users_repository,
         identity_hash_key=identity_hash_key,
+        now=clock.now(),
     )
 
     # After the decision, so a refused registration costs no outside call;
@@ -305,8 +331,22 @@ async def register_user(
     except authentication_base.AuthenticationServiceUnavailableError as error:
         raise RegistrationServiceUnavailableError from error
 
+    # In the transaction of the insert, so a registration that fails leaves the
+    # permission open. After the outside calls, because the row stays locked
+    # until the commit. Of two registrations at once, only one gets it.
+    identity_distinguisher: UUID | None = None
+    if registration_decision.needs_shared_identity_permission:
+        if not await users_repository.use_shared_identity_permission(
+            database_session, registration_decision.email, clock.now()
+        ):
+            _log_refused_registration(
+                RegistrationRefusalReason.SHARED_IDENTITY_PERMISSION_IS_GONE
+            )
+            raise PossibleExistingAccountError
+        identity_distinguisher = uuid4()
+
     # After a purge, the old row gives up the hash first, in the same
-    # transaction, so the unique column never holds it twice (DATA_MODEL §5).
+    # transaction, so the unique index never holds it twice (DATA_MODEL §5).
     if registration_decision.previous_user_id is not None:
         await users_repository.clear_identity_hash_of_purged_user(
             database_session, registration_decision.previous_user_id
@@ -323,6 +363,7 @@ async def register_user(
         account_status=AccountStatus.REGISTERED,
         disclaimer_accepted_at=consent_time,
         privacy_terms_accepted_at=consent_time,
+        identity_distinguisher=identity_distinguisher,
     )
     return await users_repository.create_user(
         database_session, new_user, encryption_keys
@@ -880,10 +921,10 @@ class OwnIdentityChangeRepository(Protocol):
         """Load one account and decrypt its identity data and address."""
         ...
 
-    async def get_user_by_identity_hash(
+    async def list_users_by_identity_hash(
         self, database_session: AsyncSession, identity_hash: str
-    ) -> User | None:
-        """Load the account that holds an identity hash, or `None`."""
+    ) -> list[User]:
+        """Load all accounts that hold an identity hash."""
         ...
 
     async def update_user_identity(
@@ -975,11 +1016,12 @@ async def change_own_identity(
     identity_hash = _build_identity_hash_of_identity(new_identity, identity_hash_key)
 
     # The own row matches when only the spelling changes; the new spelling is
-    # still written. Any other account blocks (DATA_MODEL §5).
-    matching_user = await users_repository.get_user_by_identity_hash(
+    # still written, also when another person shares the identity (MEMORY
+    # D-375). Without the own row, any other account blocks (DATA_MODEL §5).
+    matching_users = await users_repository.list_users_by_identity_hash(
         database_session, identity_hash
     )
-    if matching_user is not None and matching_user.id != user_id:
+    if matching_users and all(user.id != user_id for user in matching_users):
         _log_refused_profile_change(ProfileChangeRefusalReason.IDENTITY_MATCHES_ACCOUNT)
         raise PossibleExistingAccountError
 
@@ -1173,6 +1215,25 @@ def has_recent_login(
     if access_token.password_authenticated_at is not None:
         login_times.append(access_token.password_authenticated_at)
     return any(now - login_time < RECENT_LOGIN_LIFETIME for login_time in login_times)
+
+
+def _refuse_matching_identity(
+    blocking_users: Sequence[User], lowercase_email: str
+) -> AppException:
+    # Normally one account matches. When two people share an identity, the
+    # account with the typed email is the one of this person. Without such an
+    # account, a deleted one must not hide that another one is still open.
+    own_users = [user for user in blocking_users if user.email == lowercase_email]
+    if all(
+        user.account_status == AccountStatus.DELETED
+        for user in own_users or blocking_users
+    ):
+        _log_refused_registration(
+            RegistrationRefusalReason.IDENTITY_MATCHES_DELETED_ACCOUNT
+        )
+        return ReactivationAvailableError()
+    _log_refused_registration(RegistrationRefusalReason.IDENTITY_MATCHES_ACCOUNT)
+    return PossibleExistingAccountError()
 
 
 def _log_refused_registration(refusal_reason: RegistrationRefusalReason) -> None:

@@ -7,7 +7,7 @@ Supabase. Every name, date, email and password is invented.
 
 import logging
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import allure
@@ -20,6 +20,7 @@ from app.core.exceptions import AppException
 from app.features.users.constants import AccountStatus
 from app.features.users.exceptions import (
     PasswordRejectedError,
+    PossibleExistingAccountError,
     RegistrationServiceUnavailableError,
 )
 from app.features.users.identity_normalisation import (
@@ -43,6 +44,7 @@ ACCOUNT_CREATION_STORY = "ARCHITECTURE §7.8"
 PURGE_STORY = "DATA_MODEL §5"
 ERROR_CODES_STORY = "API_DESIGN §4.2"
 LOGGING_STORY = "RULES §8"
+SHARED_IDENTITY_STORY = "MEMORY D-375"
 
 # 32 bytes, like the real keys; only for these tests. The fake repository
 # never encrypts, so the encryption keys only fill the parameter.
@@ -485,6 +487,112 @@ async def test_register_user_logs_leak_refusal_without_password_when_leaked(
     password_text = REGISTRATION_PASSWORD.get_secret_value()
     record_texts = [str(value) for value in vars(service_records[0]).values()]
     assert not any(password_text in record_text for record_text in record_texts)
+
+
+def _build_repository_with_permission(
+    *, lose_permission_race: bool = False
+) -> FakeUsersRepository:
+    # Another person has the same identity, and the developer allowed this one.
+    other_person = User(
+        id=uuid4(),
+        email="other@example.com",
+        identity_hash=REGISTRATION_IDENTITY_HASH,
+        account_status=AccountStatus.ACTIVE,
+    )
+    return FakeUsersRepository(
+        [other_person],
+        permissions={REGISTRATION_EMAIL: NOW + timedelta(days=1)},
+        lose_permission_race=lose_permission_race,
+    )
+
+
+async def test_register_user_uses_the_permission_before_the_insert() -> None:
+    allure.dynamic.story(SHARED_IDENTITY_STORY)
+    users_repository = _build_repository_with_permission()
+
+    await _register(users_repository, FakeAuthenticationAdapter())
+
+    assert users_repository.recorded_operations == [
+        "use_shared_identity_permission",
+        "create_user",
+    ]
+    assert users_repository.permissions == {}
+
+
+async def test_register_user_marks_the_hash_of_a_permitted_person() -> None:
+    allure.dynamic.story(SHARED_IDENTITY_STORY)
+    first_repository = _build_repository_with_permission()
+    second_repository = _build_repository_with_permission()
+
+    await _register(first_repository, FakeAuthenticationAdapter())
+    await _register(second_repository, FakeAuthenticationAdapter())
+
+    first_user = first_repository.created_users[0]
+    second_user = second_repository.created_users[0]
+    # The normal hash, so a third person is still found. A new person: a trial.
+    assert first_user.identity_hash == REGISTRATION_IDENTITY_HASH
+    assert first_user.previous_user_id is None
+    assert first_user.identity_distinguisher is not None
+    assert first_user.identity_distinguisher != second_user.identity_distinguisher
+
+
+async def test_register_user_leaves_the_permission_open_without_a_match() -> None:
+    allure.dynamic.story(SHARED_IDENTITY_STORY)
+    permissions = {REGISTRATION_EMAIL: NOW + timedelta(days=1)}
+    users_repository = FakeUsersRepository([], permissions=permissions)
+
+    await _register(users_repository, FakeAuthenticationAdapter())
+
+    assert users_repository.permissions == permissions
+    assert users_repository.created_users[0].identity_distinguisher is None
+
+
+@pytest.mark.parametrize(
+    "prepare_refusal",
+    [_add_existing_login, _reject_password, _make_unavailable, None],
+    ids=["email_registered", "password_rejected", "unavailable", "password_leaked"],
+)
+async def test_register_user_keeps_the_permission_when_a_check_fails(
+    prepare_refusal: Callable[[FakeAuthenticationAdapter], None] | None,
+) -> None:
+    allure.dynamic.story(SHARED_IDENTITY_STORY)
+    users_repository = _build_repository_with_permission()
+    authentication_adapter = FakeAuthenticationAdapter()
+    leaked_password_checker = None
+    if prepare_refusal is None:
+        leaked_password_checker = _build_leaking_checker()
+    else:
+        prepare_refusal(authentication_adapter)
+
+    with pytest.raises(AppException):
+        await _register(
+            users_repository,
+            authentication_adapter,
+            leaked_password_checker=leaked_password_checker,
+        )
+
+    assert users_repository.recorded_operations == []
+
+
+async def test_register_user_refuses_when_the_permission_is_gone(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allure.dynamic.story(SHARED_IDENTITY_STORY)
+    users_repository = _build_repository_with_permission(lose_permission_race=True)
+
+    with caplog.at_level(logging.INFO), pytest.raises(AppException) as raised_error:
+        await _register(users_repository, FakeAuthenticationAdapter())
+
+    assert type(raised_error.value) is PossibleExistingAccountError
+    assert users_repository.created_users == []
+    service_records = [
+        record for record in caplog.records if record.name == SERVICE_LOGGER_NAME
+    ]
+    assert [vars(record).get("refusal_reason") for record in service_records] == [
+        "shared_identity_permission_is_gone"
+    ]
+    record_texts = [str(value) for value in vars(service_records[0]).values()]
+    assert not any("rahim" in record_text.lower() for record_text in record_texts)
 
 
 def test_password_rejected_error_has_422_and_code_when_raised() -> None:

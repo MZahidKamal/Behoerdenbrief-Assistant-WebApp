@@ -14,8 +14,9 @@ class StepResult:
     """What one small piece of work has done.
 
     Attributes:
-        last_id: The last row it has looked at. `None` when no row was left, so
-            the step is finished.
+        last_id: The last row it has looked at, old or new. `None` when no row
+            was left, so the step is finished. A window without any old value
+            does not finish it.
         changed_count: Values and files that have the current key now.
         still_old_count: Readable ones that still have another key.
         unreadable_count: Ones that no key can open, or whose file is missing.

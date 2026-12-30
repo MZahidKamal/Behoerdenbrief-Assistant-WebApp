@@ -54,6 +54,7 @@ EXPECTED_USERS_INDEX_DEFINITIONS = [
     "CREATE INDEX ix_users_identity_data_retained_until ON public.users "
     "USING btree (identity_data_retained_until) "
     "WHERE (account_status = 'deleted'::text)",
+    "CREATE INDEX ix_users_identity_hash ON public.users USING btree (identity_hash)",
     "CREATE INDEX ix_users_last_login_at ON public.users USING btree (last_login_at)",
     "CREATE INDEX ix_users_login_not_disabled ON public.users "
     "USING btree (deleted_at) "
@@ -65,7 +66,7 @@ EXPECTED_USERS_INDEX_DEFINITIONS = [
     "USING btree (customer_number)",
     "CREATE UNIQUE INDEX uq_users_email ON public.users USING btree (email)",
     "CREATE UNIQUE INDEX uq_users_identity_hash ON public.users "
-    "USING btree (identity_hash)",
+    "USING btree (identity_hash) WHERE (identity_distinguisher IS NULL)",
     "CREATE UNIQUE INDEX uq_users_stripe_customer_id ON public.users "
     "USING btree (stripe_customer_id)",
 ]
