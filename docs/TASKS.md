@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.44
+**Document Version:** 2.45
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -1334,13 +1334,14 @@ Total: 467 tasks.
   - Note: High risk (RULES §10.5); must be done before the launch
   - Note: Done on 2026-12-30 (MEMORY D-355): the content leaves the page at the click, and after at most 3 seconds the session is gone and the login page loads, also with an old token, without a network or with a silent server. After `403 mfa_required` the page waits for running changes, and the login page says when the last change may not be saved. Proven in `tests/e2e/session-end.spec.ts` with real servers
 
-- [ ] **T-467** · Frontend: requests to Supabase Auth have a time limit
+- [x] **T-467** · Frontend: requests to Supabase Auth have a time limit
   - Part: frontend
   - Done when: One time limit for all requests to Supabase Auth, through the public option `global.fetch` of the client; a silent server never leaves a page or a button waiting for ever, also at the first refresh of a page, a login, a 2FA check and a password change; a refresh that was cut off never logs a user out by itself; tests with a silent and a slow server
   - Depends on: T-464
   - Read: SECURITY §4.1, §4.2; SCREENS §1.1, §2.3; MEMORY D-145, D-351, D-355
   - Learn: Time limits for requests of a library
   - Note: High risk (RULES §10.5); must be done before the launch
+  - Note: Done on 2026-12-30 (MEMORY D-356): each request ends after 10 seconds. A stored session that cannot be refreshed now stays, a page shows an error with "Try again" in place of the login page, and no API request that needs a login goes out without a token. `/profile` also opens in a browser without `Intl.Segmenter`. Proven in `tests/e2e/auth-time-limit.spec.ts` with real servers
 
 
 ### M06 Admin Basics and Authorities
@@ -3978,7 +3979,7 @@ Total: 467 tasks.
   - Learn: Releasing a product responsibly
   - Note: Set `LETTER_USAGE_LIMIT_UNITS` and `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL` from the measured cost of T-330 (T-466, MEMORY D-346). Check that a normal letter with all questions of the plan, each with one tool call, stays below the limit. First values with short invented letters: median 9,066 and largest 16,297 units for one question, so the limit of 1,500,000 fits all 20 questions there (MEMORY D-347). Later values: median 12,116 and largest 36,301 units, and all 20 questions still fit (MEMORY D-348)
   - Note: The reply chat goes live only when T-354 has passed; until then MEMORY K-126 blocks the launch (MEMORY D-348). Hiding the page is not enough: with previews and ready letters the chat can be used through the API. So before the launch either T-354 has passed, or the routes of the reply chat (question and retry) are closed in the API too; check it with a real request (MEMORY D-349)
-  - Note: T-464 is done: a logout ends after at most 3 seconds (MEMORY D-355). Still open until T-467: requests to Supabase Auth have no time limit. When its server is silent, a page that opens with an old token waits for its first refresh, and a login, a 2FA check or a password change keeps its button busy
+  - Note: T-464 is done: a logout ends after at most 3 seconds (MEMORY D-355). T-467 is done: each request to Supabase Auth ends after 10 seconds, and a refresh that was cut off logs nobody out (MEMORY D-356)
 
 - [ ] **T-394** **[Developer]** · Switch the repository to private
   - Part: other
@@ -4235,3 +4236,4 @@ Total: 467 tasks.
 | 2026-12-29 | 2.42 | T-249, T-250 and T-252 done (one package, MEMORY D-349), before T-230 and T-231; T-230 starts the preview when a reply is needed (moved from T-250); Notes in T-274 (text for the new `403`), T-281 and T-382 (close the routes of the reply chat too); T-350 corrected: a lost answer of `DELETE /me` is no proof of a deletion |
 | 2026-12-29 | 2.43 | T-348 and T-349 done (one package, MEMORY D-374); Notes in T-134, T-135, T-219 and T-264 (set the key version of a new file, check the old path) |
 | 2026-12-30 | 2.44 | T-464 done (MEMORY D-355); new task T-467 (requests to Supabase Auth have a time limit, high risk, before the launch) in M05, linked in the launch checklist T-382; 467 tasks |
+| 2026-12-30 | 2.45 | T-467 done (MEMORY D-356); Note of T-382 corrected |

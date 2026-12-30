@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.68
+**Document Version:** 2.69
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -2930,12 +2930,29 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Own choice, other tabs: auth-js tells them only about its own removal, so the app also listens to `storage`, and to `pageshow` for a page of the back/forward cache.
 - Own choice, upload: the wait for an upload has a cap of 6 minutes, above its own time limits.
 - Own choice, notice: it shows after `401` and `403 mfa_required`, not after the Logout button, a new password or a deleted account. The download of a finished export is no change.
-- Own choice, no answer about the session: when auth-js does not say within 3 seconds after `403 mfa_required` whether this browser knows the factor, the session ends.
+- Own choice, no answer about the session: when auth-js does not say within 3 seconds after `403 mfa_required` whether this browser knows the factor, the session ends. Corrected by D-356: the stored session tells it, so this happens only without browser storage.
 - Own choice, Cancel with an old `signOut` still running: `/login` loads again, or the old call could end the next login.
 - Reason: auth-js refreshes an old access token before it removes the session. It tries for about 30 seconds without a network, and has no time limit when the server is silent.
 - Known limits: with an old token and no quick refresh the server gets no logout request (SECURITY §4.2). While the page waits after `403 mfa_required`, no text says so, because the package has no new look. A refused removal can lose the values of an open form.
 - Alternatives (not chosen): remove the session at the click, because the server would then get no logout request; private methods or the private channel of auth-js; remove a late session in the auth listener, which cannot tell this tab from another one.
 - Details: `lib/browser-logout.ts`, `lib/session-storage.ts`, `lib/running-changes.ts`, `lib/session-end.ts`, `lib/AuthSessionProvider.tsx`, `lib/ExpiredSessionHandler.tsx`; `tests/e2e/session-end.spec.ts`; SECURITY §4.2; SCREENS §1.1, §2.3, S-03; MEMORY D-211, D-234, D-237, D-292, D-351
+
+#### D-356 · 2026-12-30 · Requests to Supabase Auth have a time limit, and a cut-off refresh logs nobody out (T-467)
+- Decision (reviewer), limit: each request to Supabase Auth ends after 10 seconds, with its whole body, through the public option `global.fetch`. The logout keeps its 3 seconds. No `AbortSignal.any` (Safari 17.4).
+- Decision (reviewer), session: only a missing session or a clear refusal of the server ends a session. A stored session that could not be refreshed now stays, and no API request that needs a login goes out without a token.
+- Decision (reviewer), first load with an old token: after about 10 seconds the page shows the error of the route guard with "Try again", and it goes on by itself when the library succeeds later.
+- Decision (reviewer), buttons: after the limit a button is free again with an existing text, never "wrong password" or "wrong code". A login that was cut off cannot log the user in later.
+- Own choice, status: `session_unavailable` in `AuthSessionProvider`, only before the first known session. `/login` and `/register` show their form then and never take the user away from it. A login sent in this status ends with a page load, because auth-js reports it only after its own tries.
+- Own choice, "Try again" and Save: auth-js gives a failed refresh again for 60 seconds without a request. The app then makes one real try with a second client on the same storage (`refreshWithTemporaryClient`). It works like another tab, so the first client hears of the new session.
+- Own choice, refusals: `408`, `425`, `429` and a `4xx` without a JSON object are no refusal of a refresh. auth-js would remove the session after them.
+- Own choice, `403 mfa_required`: the app reads the stored session without a refresh. This replaces the end after 3 seconds of D-355, which stays only for a browser without storage.
+- Own choice, 2FA: a new check after a lost answer is safe. "Cancel" of a setup refreshes the session when the server refuses the removal, and turning off counts a factor that is already gone as done.
+- Own choice, older browsers: `lib/name-initials.ts` splits a name by itself when `Intl.Segmenter` is missing (Firefox before 125); before, `/profile` did not open there.
+- Reason: auth-js 2.120.1 has no time limit. It tries a refresh again inside 30 seconds, and then gives no session although one is stored.
+- Refresh token whose answer was lost: Supabase takes the parent of the active refresh token also after the 10 seconds of `refresh_token_reuse_interval` and gives the active token. Only an older token ends the session; the user then sees the normal "Please log in again".
+- Known limits: turning 2FA off can take 20 seconds when the server is silent at the removal and at the check after it. There is no Logout button while the status is `session_unavailable`.
+- Alternatives (not chosen): a page load for "Try again", which loses open forms and shows the error page of the browser without a network; `AbortSignal.any`; the page stays in `loading` without a button.
+- Details: `lib/auth-request.ts`, `lib/fresh-access-token.ts`, `lib/supabase.ts`, `lib/session-storage.ts`, `lib/AuthSessionProvider.tsx`; `features/profile/hooks/useTotpFactorChanges.ts`; `tests/e2e/auth-time-limit.spec.ts`; SECURITY §4.2; SCREENS §1.1, §2.3; MEMORY D-145, D-234, D-292, D-355
 
 ## 3. Open Checks and Known Issues
 
@@ -3406,3 +3423,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-29 | 2.66 | D-374: all stored values and files get the current encryption key (T-348, T-349); K-129: files exist twice for one to two hours then |
 | 2026-12-30 | 2.67 | D-355: a logout acts at once and never leaves a page waiting (T-464); corrections in D-234, D-237 and D-351 |
 | 2026-12-30 | 2.68 | D-355: one decision about the page load at the end of a session, and the oldest browsers of the app code with their ESLint rule |
+| 2026-12-30 | 2.69 | D-356: requests to Supabase Auth have a time limit, and a cut-off refresh logs nobody out (T-467); correction in D-355 |
