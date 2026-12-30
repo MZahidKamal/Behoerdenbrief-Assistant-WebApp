@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.76
+**Document Version:** 2.77
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -1380,7 +1380,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (reviewer), pending: the release is the short `RENDER_GIT_COMMIT` of the host.
 - Chosen in the work, the minute of the limit moves with the time, so there is no border with twice the number. The wait at the stop is 1 second.
 - Proven in a real prefork worker on Linux without a network: the reports leave from the child process, also for async code. The stop took 4 to 5 seconds without a DSN and 5 to 6 with a Sentry that hangs.
-- Known limits: a child that is killed (hard time limit, memory) sends nothing, because the main process has no reporter; the same is true for Beat. An error raised while a reported error is handled gets no report of its own. An `ERROR` line and a `raise` at most 8 lines below it in the same function count as one error.
+- Known limits: a child that is killed (hard time limit, memory) sends nothing, because the main process has no reporter; the same is true for Beat. An error raised while a reported error is handled gets no report of its own. An `ERROR` line and a `raise` at most 9 lines below it in the same function count as one error, also when a later `ERROR` line names this error and no older error is behind it. Each call that an AI provider refuses has its own report. A crash at the start gives none.
 - Reason: a list of things to remove is not safe, because the next version of the package can add a new field.
 - Alternatives (all not chosen): remove fields from the event of the package; the integrations for FastAPI, Celery and logging (they collect requests, SQL and arguments); Sentry in the main process of the worker.
 - Details: `core/sentry.py`, `core/error_reports.py`, `core/error_report_event.py`, `core/error_report_limit.py`, `worker/worker_error_reports.py`; SECURITY §15; MEMORY D-302, D-343, D-370, D-372
@@ -3274,6 +3274,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-132 | Push devices page: "Remove" does nothing and shows nothing while another action runs (`removeDevice` in `usePushDevice.ts` ignores the click). No data risk | Open, low priority. Planned: show the button as disabled, in the next package that changes this card, at the latest in the design round (reviewer, 2026-12-30) |
 | K-133 | The local MCP command can lose the token row of a cancelled search: a client ends the process 2 seconds after it has closed the input, and saving can take up to 10 seconds (D-276, D-278) | Accepted (reviewer, 2026-12-30). Production never runs this command, and over HTTP the tokens are saved |
 | K-134 | At the border of two minutes, one MCP access token can send up to 60 requests to `/mcp` in a short moment, because the limit of 30 per minute uses fixed windows (D-180, D-277) | Accepted (reviewer, 2026-12-30). The day limit of 1,000 requests counts them all |
+| K-135 | Some expected failures write an `ERROR` line, so each gives an error report that is only noise (D-380): a web page that is gone, a PDF that cannot be read and a letter that is not usable (`worker/background_tasks.py`), and a tool that ends by its time limit or a busy provider (`llm/tool_calling.py`, `mcp_server/tool_calls.py`) | Open, low priority. Decided (reviewer, 2026-12-30): these become `WARNING`, all other `ERROR` lines stay. Done in the next package that changes `background_tasks.py` or the crawler, at the latest before the launch (T-382) |
 
 ## 4. Models and Evaluation Results
 
@@ -3608,3 +3609,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-30 | 2.74 | D-275, D-276: the MCP server, its catalog, prompt and local command (T-284, T-285, T-288, T-289, T-294); K-24, K-25, K-26 done; D-034: no FastMCP; D-165: E2E tests wait for the saved state; new K-132 ("Remove" of a push device) |
 | 2026-12-30 | 2.75 | D-277: the MCP server over HTTP, its checks and limits; D-278: the rows of the MCP tool calls (T-290 – T-293, T-296, T-297); new K-133 (lost token row of the local command) |
 | 2026-12-30 | 2.76 | D-380: Sentry for the API and the worker with an allow list (T-368, pending); new K-134 (`/mcp` at the border of two minutes) |
+| 2026-12-30 | 2.77 | D-380: when a log line and an error count as one, and no report of a crash at the start; new K-135 (`ERROR` lines that become `WARNING`) |

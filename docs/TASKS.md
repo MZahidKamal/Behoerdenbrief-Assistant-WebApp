@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.52
+**Document Version:** 2.53
 **Status:** Draft
 **Last updated:** 2026-12-30
 
@@ -3982,6 +3982,7 @@ Total: 467 tasks.
   - Read: PRD L-01, §10; SECURITY §16; SCREENS S-02
   - Learn: Required legal pages for a German web service
   - Note: The Impressum gives the first contact address of the app. Then add one sentence with this address near the text of `409 possible_existing_account` on the registration page, in Bengali and English, for a person who never had an account (T-397, MEMORY D-375). The sentence is always there and never says that another account exists. Also write down how the developer checks such a case
+  - Note: The privacy text names Sentry, the EU region, the account id in the error reports and the 30 days, also after the deletion of the account (SECURITY §16.3, MEMORY D-380)
 
 - [ ] **T-459** · Frontend: landing page S-01
   - Part: frontend
@@ -4015,6 +4016,7 @@ Total: 467 tasks.
   - Note: T-464 is done: a logout ends after at most 3 seconds (MEMORY D-355). T-467 is done: each request to Supabase Auth ends after 10 seconds, and a refresh that was cut off logs nobody out (MEMORY D-356)
   - Note: Before the launch, test on a real Supabase server: the refresh token directly before the active one still works after more than 10 seconds, and two requests with the same token at the same moment do not end the session. Use only a test account, and never print a token (MEMORY D-356)
   - Note: Before the launch, test `/mcp` behind the real proxy: `Host`, client address, body limit and time limit (MEMORY D-277)
+  - Note: Before the launch, the `ERROR` lines of expected failures are `WARNING` lines, so they give no error report (MEMORY K-135)
 
 - [ ] **T-394** **[Developer]** · Switch the repository to private
   - Part: other
@@ -4279,3 +4281,4 @@ Total: 467 tasks.
 | 2026-12-30 | 2.50 | T-284, T-285, T-288, T-289, T-294 done; Notes for the HTTP part in T-290 – T-293 (MEMORY D-275, D-276, K-24 – K-26) |
 | 2026-12-30 | 2.51 | T-290 – T-293, T-296 and T-297 done (one package, MEMORY D-277, D-278); "Done when" of T-293 corrected: only a call with a result or one of our error codes has a row; T-298: what the check with the Inspector needs; T-382: test `/mcp` behind the real proxy |
 | 2026-12-30 | 2.52 | T-368 done (MEMORY D-380); T-375: waiting time of 90 seconds at a stop, second Sentry project; T-378: test error from the real server; "Done when" of T-292 corrected: a counter of their own for failed token checks |
+| 2026-12-30 | 2.53 | T-379: what the privacy text says about Sentry; T-382: the `ERROR` lines of expected failures (MEMORY K-135) |
