@@ -7,6 +7,8 @@
  * auth-js guards only a refresh against that (`_callRefreshToken`).
  */
 
+import type { Session } from "@/lib/supabase";
+
 /** The three functions that Supabase Auth calls (`SupportedStorage`). */
 export type SessionStorage = {
   getItem: (key: string) => string | null;
@@ -77,6 +79,41 @@ export function isStoredSessionGone(): boolean {
   return (
     sessionKey !== null && window.localStorage.getItem(sessionKey) === null
   );
+}
+
+/** A stored session. Supabase always saves the end of its access token. */
+export type StoredSession = Session & { expires_at: number };
+
+// Checks the parts that the app reads by itself.
+function isStoredSession(content: unknown): content is StoredSession {
+  const session = content as Partial<StoredSession> | null;
+  return (
+    typeof session?.access_token === "string" &&
+    typeof session.refresh_token === "string" &&
+    typeof session.expires_at === "number" &&
+    typeof session.user?.id === "string"
+  );
+}
+
+/**
+ * Read the session that the browser holds now, also one of another tab. It
+ * needs no request and no waiting, and its access token can be too old.
+ *
+ * @returns The session, or null when there is none, when it is broken, or when
+ *   Supabase does not use this storage.
+ */
+export function readStoredSession(): StoredSession | null {
+  if (sessionKey === null) {
+    return null;
+  }
+  try {
+    const content: unknown = JSON.parse(
+      window.localStorage.getItem(sessionKey) ?? "null",
+    );
+    return isStoredSession(content) ? content : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

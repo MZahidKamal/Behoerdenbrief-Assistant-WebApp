@@ -23,8 +23,10 @@ const testSupabaseUrl = "http://127.0.0.1:54321";
 const testSupabasePublishableKey = "sb_publishable_test-key";
 const testSupabaseSecretKey = "sb_secret_test-secret-value";
 
-// The function under test, loaded fresh before each test.
+// The functions under test, loaded fresh before each test.
 let getSupabaseAuthClient: () => SupabaseAuthClient;
+let refreshWithTemporaryClient: () => Promise<void>;
+let requestSupabaseAuth: typeof fetch;
 
 // A fake Supabase client: an auth part and a database part (`from`).
 function createFakeSupabaseClient() {
@@ -50,11 +52,79 @@ beforeEach(async () => {
   createClientMock.mockImplementation(createFakeSupabaseClient);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", testSupabaseUrl);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", testSupabasePublishableKey);
-  ({ getSupabaseAuthClient } = await import("@/lib/supabase"));
+  ({ getSupabaseAuthClient, refreshWithTemporaryClient } = await import(
+    "@/lib/supabase"
+  ));
+  ({ requestSupabaseAuth } = await import("@/lib/auth-request"));
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+describe("refreshWithTemporaryClient", () => {
+  // A temporary client whose refresh ends when the test says so.
+  function createRunningClient() {
+    let endRefresh = (): void => undefined;
+    const auth = {
+      getSession: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            endRefresh = resolve;
+          }),
+      ),
+      dispose: vi.fn(async () => undefined),
+    };
+    createClientMock.mockImplementation(() => ({ auth }));
+    return { auth, endRefresh: () => endRefresh() };
+  }
+
+  it("test_temporary_client_shares_the_storage_and_starts_no_timer", async () => {
+    const { endRefresh } = createRunningClient();
+
+    const refresh = refreshWithTemporaryClient();
+
+    expect(createClientMock).toHaveBeenCalledExactlyOnceWith(
+      testSupabaseUrl,
+      testSupabasePublishableKey,
+      expect.objectContaining({
+        auth: expect.objectContaining({
+          autoRefreshToken: false,
+          storageKey: "sb-127-auth-token",
+        }),
+        global: { fetch: requestSupabaseAuth },
+      }),
+    );
+    endRefresh();
+    await refresh;
+  });
+
+  it("test_temporary_client_is_disposed_only_after_its_refresh", async () => {
+    const { auth, endRefresh } = createRunningClient();
+    const refresh = refreshWithTemporaryClient();
+    await Promise.resolve();
+    expect(auth.getSession).toHaveBeenCalledTimes(1);
+    expect(auth.dispose).not.toHaveBeenCalled();
+
+    endRefresh();
+    await refresh;
+
+    expect(auth.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("test_calls_at_the_same_time_share_one_temporary_client", async () => {
+    const { endRefresh } = createRunningClient();
+    const refreshes = [refreshWithTemporaryClient(), refreshWithTemporaryClient()];
+    endRefresh();
+    await Promise.all(refreshes);
+    expect(createClientMock).toHaveBeenCalledTimes(1);
+
+    const nextRefresh = refreshWithTemporaryClient();
+    endRefresh();
+    await nextRefresh;
+
+    expect(createClientMock).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("getSupabaseAuthClient in the browser", () => {
@@ -79,6 +149,8 @@ describe("getSupabaseAuthClient in the browser", () => {
             removeItem: expect.any(Function),
           },
         },
+        // Each request has a time limit (SECURITY §4.2).
+        global: { fetch: requestSupabaseAuth },
       },
     );
   });

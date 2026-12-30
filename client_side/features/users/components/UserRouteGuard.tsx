@@ -20,6 +20,7 @@ import { useOwnAccount } from "@/features/users/hooks/useOwnAccount";
 import { getUserRouteDecision } from "@/features/users/user-route-guard";
 import { useApiErrorText } from "@/lib/api";
 import { useAuthSession } from "@/lib/AuthSessionProvider";
+import { SessionUnavailableError } from "@/lib/fresh-access-token";
 import {
   buildLoginPathForProtectedPage,
   isAccountDeletedError,
@@ -27,6 +28,9 @@ import {
   isSecondFactorMissingError,
 } from "@/lib/session-end";
 import { useQueryErrorWithRetry } from "@/lib/useQueryErrorWithRetry";
+
+// The error of the status `session_unavailable`; the status has none itself.
+const sessionUnavailableError = new SessionUnavailableError();
 
 /** Props of the UserRouteGuard component. */
 export type UserRouteGuardProps = {
@@ -49,7 +53,9 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
   // The layout keeps this component on navigation, so the path is read
   // with a hook, and every new path is checked again.
   const pathname = usePathname();
-  const { status, hasLogoutFailed } = useAuthSession();
+  const { status, hasLogoutFailed, retrySession } = useAuthSession();
+  const [isRetryingSession, setIsRetryingSession] = useState(false);
+  const [sessionRetryCount, setSessionRetryCount] = useState(0);
   const ownAccountQuery = useOwnAccount();
   // Set during render when the status becomes `authenticated` (React's
   // pattern for storing information from earlier renders).
@@ -96,7 +102,7 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
   // ExpiredSessionHandler leads the user, so only the other errors show here.
   // After a logout that the browser refused nobody leads any more, and every
   // error shows, or the page would wait for ever.
-  const isErrorShown =
+  const isAccountErrorShown =
     decisionKind === "wait" &&
     status === "authenticated" &&
     ownAccountError !== null &&
@@ -105,17 +111,39 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
         !isAccountDeletedError(ownAccountError) &&
         !isSecondFactorMissingError(ownAccountError)));
 
+  // Without a fresh token the account cannot load at all. The button then
+  // refreshes the session, and the account loads by itself after that.
+  const isSessionErrorShown = status === "session_unavailable";
+  const shownError = isSessionErrorShown
+    ? sessionUnavailableError
+    : isAccountErrorShown
+      ? ownAccountError
+      : null;
+  const isRetryRunning = isSessionErrorShown
+    ? isRetryingSession
+    : isLoadingAccount;
+
+  async function refreshSessionAgain() {
+    if (isRetryingSession) {
+      return;
+    }
+    setIsRetryingSession(true);
+    await retrySession();
+    setIsRetryingSession(false);
+    setSessionRetryCount((retryCount) => retryCount + 1);
+  }
+
   return (
     <UserPage>
       <StatusSheet>
-        {isErrorShown ? (
+        {shownError !== null ? (
           <>
             <Alert variant="error">
               <AlertTitle>{translateUserRouteGuard("errorTitle")}</AlertTitle>
               {/* A new element for each error, so a screen reader also
                   reads the same error a second time. */}
-              <AlertDescription key={ownAccountErrorCount}>
-                {getApiErrorText(ownAccountError)}
+              <AlertDescription key={ownAccountErrorCount + sessionRetryCount}>
+                {getApiErrorText(shownError)}
               </AlertDescription>
               {/* 10px under the text (design.html). A busy button starts
                   no second request. It still takes the mouse, or a second
@@ -126,10 +154,12 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
                   variant="secondary"
                   size="sm"
                   className="data-disabled:pointer-events-auto"
-                  isLoading={isLoadingAccount}
-                  onClick={loadAccountAgain}
+                  isLoading={isRetryRunning}
+                  onClick={
+                    isSessionErrorShown ? refreshSessionAgain : loadAccountAgain
+                  }
                 >
-                  {!isLoadingAccount && (
+                  {!isRetryRunning && (
                     <RotateCw aria-hidden="true" data-icon="inline-start" />
                   )}
                   {translateUserRouteGuard("retryButton")}
@@ -139,7 +169,7 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
             {/* Always there with the alert, so a screen reader hears that
                 the account loads again. */}
             <p role="status" className="sr-only">
-              {isLoadingAccount && translateUserRouteGuard("loadingText")}
+              {isRetryRunning && translateUserRouteGuard("loadingText")}
             </p>
           </>
         ) : (

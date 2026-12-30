@@ -233,24 +233,38 @@ export function LoginForm() {
     setFailedSubmitCount((previousCount) => previousCount + 1);
   }
 
+  /** Give the page that comes after the login. */
+  function getNextPath(ownAccount: OwnAccount): string {
+    const nextValue = new URLSearchParams(window.location.search).get("next");
+    return getPathAfterLogin(
+      ownAccount,
+      getSafeNextPath(nextValue, window.location.origin),
+    );
+  }
+
   // After the login, the next page replaces the login page in the
   // history, so "Back" does not open the form again.
   function goToPageAfterLogin(ownAccount: OwnAccount) {
-    const nextValue = new URLSearchParams(window.location.search).get("next");
-    router.replace(
-      getPathAfterLogin(
-        ownAccount,
-        getSafeNextPath(nextValue, window.location.origin),
-      ),
-    );
+    router.replace(getNextPath(ownAccount));
   }
 
   // Log in. A login that waits for its 2FA code gives no account; the new
   // session status then shows the code step.
   function sendLogin(formValues: LoginFormValues) {
+    // While Supabase still tries to refresh an old session, it reports a
+    // login only after that. The new session is stored already, so a page
+    // load goes on with it at once (T-467).
+    const isStatusLate = status === "session_unavailable";
     logIn.mutate(formValues, {
       onSuccess: (ownAccount) => {
-        if (ownAccount !== null) {
+        if (isStatusLate) {
+          const { pathname, search } = window.location;
+          replaceLocation(
+            ownAccount === null
+              ? `${pathname}${search}`
+              : getNextPath(ownAccount),
+          );
+        } else if (ownAccount !== null) {
           goToPageAfterLogin(ownAccount);
         }
       },

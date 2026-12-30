@@ -196,6 +196,26 @@ describe("the end of a session (T-464)", () => {
     },
   );
 
+  // Only a page load lifts the ban on a new session, so the page that has to
+  // load after the first end must not be forgotten.
+  it("test_second_end_on_the_login_page_keeps_the_page_of_the_first", () => {
+    window.history.replaceState(null, "", "/profile?part=1");
+    const { result } = renderAuthSessionHook();
+    fireAuthEvent("SIGNED_IN", authenticated);
+    fireAuthEvent("SIGNED_OUT", null);
+
+    window.history.replaceState(null, "", "/login");
+    fireAuthEvent("SIGNED_IN", authenticated);
+    fireAuthEvent("SIGNED_OUT", null);
+
+    expect(result.current.sessionEndCount).toBe(2);
+    expect(result.current.sessionEndPage).toEqual({
+      pathname: "/profile",
+      search: "?part=1",
+      hash: "",
+    });
+  });
+
   it.each([
     ["/profile", authenticated, "logging_out"],
     ["/profile", waitingForCode, "logging_out"],
@@ -366,6 +386,7 @@ describe("AuthSessionProvider and useAuthSession", () => {
     expect(Object.keys(result.current).sort()).toEqual([
       "getAccessToken",
       "hasLogoutFailed",
+      "retrySession",
       "sessionEndCount",
       "sessionEndPage",
       "status",
@@ -508,17 +529,18 @@ describe("AuthSessionProvider and useAuthSession", () => {
     expect(getSessionMock).toHaveBeenCalledTimes(1);
   });
 
-  it("test_get_access_token_returns_undefined_when_no_user_is_logged_in", async () => {
+  it("test_get_access_token_throws_a_401_when_no_user_is_logged_in", async () => {
     // Arrange
     const { result } = renderAuthSessionHook();
     fireAuthEvent("INITIAL_SESSION", null);
     getSessionMock.mockResolvedValue({ data: { session: null }, error: null });
 
-    // Act
-    const accessToken = await result.current.getAccessToken();
-
-    // Assert
-    expect(accessToken).toBeUndefined();
+    // Act and Assert: so no request goes out without a token.
+    await expect(result.current.getAccessToken()).rejects.toMatchObject({
+      name: "ApiError",
+      status: 401,
+      code: "authentication_required",
+    });
   });
 
   it("test_auth_session_provider_stops_listening_when_unmounted", () => {

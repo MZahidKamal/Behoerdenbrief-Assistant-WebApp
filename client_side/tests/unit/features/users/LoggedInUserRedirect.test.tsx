@@ -187,6 +187,40 @@ describe("LoggedInUserRedirect", () => {
     expect(container.innerHTML).toBe("");
   });
 
+  // The stored session could not be refreshed at first (T-467).
+  it("test_logged_in_user_redirect_never_leaves_a_form_for_a_late_session", () => {
+    // Arrange
+    const { changeStatus } = renderLoggedInUserRedirect("loading");
+    changeStatus("session_unavailable");
+    expect(screen.queryByText(pageText)).not.toBeNull();
+
+    // Act
+    changeStatus("authenticated");
+
+    // Assert
+    expect(screen.queryByText(pageText)).not.toBeNull();
+    expect(fakeRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("test_logged_in_user_redirect_leaves_the_start_page_for_a_late_session", () => {
+    // Arrange
+    const buildElement = () => (
+      <NextIntlClientProvider locale="en" messages={englishMessages}>
+        <LoggedInUserRedirect />
+      </NextIntlClientProvider>
+    );
+    fakeLoginState.status = "session_unavailable";
+    const { rerender } = render(buildElement());
+    expect(fakeRouter.replace).not.toHaveBeenCalled();
+
+    // Act
+    fakeLoginState.status = "authenticated";
+    rerender(buildElement());
+
+    // Assert
+    expect(fakeRouter.replace).toHaveBeenCalledExactlyOnceWith("/dashboard");
+  });
+
   it("test_logged_in_user_redirect_without_children_still_goes_to_dashboard", () => {
     // Arrange
     fakeLoginState.status = "authenticated";

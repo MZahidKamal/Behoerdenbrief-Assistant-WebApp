@@ -45,6 +45,11 @@ vi.mock("@/lib/api/client", async (importOriginal) => ({
 
 vi.mock("@/lib/supabase", () => ({
   getSupabaseAuthClient: () => ({
+    // A session that needs no refresh before the code check.
+    getSession: async () => ({
+      data: { session: { access_token: "invented-aal1-access-token" } },
+      error: null,
+    }),
     signOut: fakes.signOut,
     mfa: {
       listFactors: fakes.listFactors,

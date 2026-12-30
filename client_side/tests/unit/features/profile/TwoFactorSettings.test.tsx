@@ -29,10 +29,16 @@ const fakes = vi.hoisted(() => ({
   unenroll: vi.fn(),
   challenge: vi.fn(),
   verify: vi.fn(),
+  getSession: vi.fn(),
+  refreshSession: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase", () => ({
-  getSupabaseAuthClient: () => ({ mfa: fakes }),
+  getSupabaseAuthClient: () => ({
+    mfa: fakes,
+    getSession: fakes.getSession,
+    refreshSession: fakes.refreshSession,
+  }),
 }));
 
 // Short names for the English texts the tests look for.
@@ -131,6 +137,13 @@ async function openSetup() {
 }
 
 beforeEach(() => {
+  fakes.getSession.mockReset();
+  fakes.getSession.mockResolvedValue({
+    data: { session: { access_token: "invented-access-token" } },
+    error: null,
+  });
+  fakes.refreshSession.mockReset();
+  fakes.refreshSession.mockResolvedValue({ data: {}, error: null });
   fakes.listFactors.mockReset();
   fakes.listFactors.mockResolvedValue(buildFactorList([]));
   fakes.enroll.mockReset();
@@ -470,6 +483,133 @@ describe("TwoFactorSettings", () => {
     // Assert
     expect(await screen.findByText(errorTexts.service_unavailable)).not.toBeNull();
     expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  // Status 0 is an error without an answer, as after the time limit (T-467).
+  it("test_two_factor_settings_lost_setup_answer_is_no_wrong_code", async () => {
+    // Arrange
+    fakes.verify.mockResolvedValueOnce(buildAuthErrorAnswer(0));
+    renderTwoFactorSettings();
+    await openSetup();
+
+    // Act
+    submitCode("123456", profileTexts.confirmTwoFactorButton);
+
+    // Assert
+    expect(await screen.findByText(errorTexts.network_error)).not.toBeNull();
+    expect(document.getElementById("two-factor-setup-code-error")).toBeNull();
+    // The server has turned 2FA on, and the next try ends the setup.
+    giveVerifiedFactor();
+    submitCode("123456", profileTexts.confirmTwoFactorButton);
+    await waitFor(() => {
+      expect(screen.queryByText(profileTexts.twoFactorOnText)).not.toBeNull();
+    });
+  });
+
+  it("test_two_factor_settings_cancel_removes_factor_after_lost_answer", async () => {
+    // Arrange: the lost answer has turned 2FA on, so the server removes the
+    // factor only for a refreshed session.
+    fakes.unenroll.mockResolvedValueOnce(buildAuthErrorAnswer(422));
+    renderTwoFactorSettings();
+    await openSetup();
+
+    // Act
+    fireEvent.click(getButton(profileTexts.cancelButton));
+
+    // Assert
+    await waitFor(() => {
+      expect(fakes.unenroll).toHaveBeenCalledTimes(2);
+    });
+    expect(fakes.refreshSession).toHaveBeenCalledTimes(1);
+    expect(fakes.unenroll).toHaveBeenLastCalledWith({ factorId: newFactorId });
+  });
+
+  it("test_two_factor_settings_cancel_shows_the_state_of_the_server", async () => {
+    // Arrange: nothing can be removed, and 2FA is on.
+    fakes.unenroll.mockResolvedValue(buildAuthErrorAnswer(422));
+    renderTwoFactorSettings();
+    await openSetup();
+    giveVerifiedFactor();
+
+    // Act
+    fireEvent.click(getButton(profileTexts.cancelButton));
+
+    // Assert
+    await waitFor(() => {
+      expect(screen.queryByText(profileTexts.twoFactorOnText)).not.toBeNull();
+    });
+  });
+
+  it("test_two_factor_settings_lost_turn_off_answer_reads_the_state", async () => {
+    // Arrange
+    giveVerifiedFactor();
+    fakes.unenroll.mockResolvedValue(buildAuthErrorAnswer(0));
+    renderTwoFactorSettings();
+    fireEvent.click(await findButton(profileTexts.turnOffTwoFactorButton));
+    fakes.listFactors.mockResolvedValue(buildFactorList([]));
+
+    // Act
+    submitCode("123456", profileTexts.turnOffTwoFactorButton);
+
+    // Assert
+    await waitFor(() => {
+      expect(screen.getByRole("status").textContent).toBe(
+        profileTexts.twoFactorTurnedOffText,
+      );
+    });
+  });
+
+  it("test_two_factor_settings_turn_off_again_without_factor_is_no_error", async () => {
+    // Arrange: an earlier try has removed the factor.
+    giveVerifiedFactor();
+    fakes.challenge.mockResolvedValue(buildAuthErrorAnswer(404));
+    renderTwoFactorSettings();
+    fireEvent.click(await findButton(profileTexts.turnOffTwoFactorButton));
+    fakes.listFactors.mockResolvedValue(buildFactorList([]));
+
+    // Act
+    submitCode("123456", profileTexts.turnOffTwoFactorButton);
+
+    // Assert
+    await waitFor(() => {
+      expect(screen.getByRole("status").textContent).toBe(
+        profileTexts.twoFactorTurnedOffText,
+      );
+    });
+    expect(document.getElementById("two-factor-turn-off-code-error")).toBeNull();
+  });
+
+  it("test_two_factor_settings_setup_stops_when_the_clean_up_is_cut_off", async () => {
+    // Arrange
+    fakes.listFactors.mockResolvedValue(
+      buildFactorList([buildTotpFactor(oldSetupFactorId, "unverified")]),
+    );
+    fakes.unenroll.mockResolvedValue(buildAuthErrorAnswer(0));
+    renderTwoFactorSettings();
+
+    // Act
+    fireEvent.click(await findButton(profileTexts.turnOnTwoFactorButton));
+
+    // Assert
+    expect(await screen.findByText(errorTexts.network_error)).not.toBeNull();
+    expect(fakes.enroll).not.toHaveBeenCalled();
+  });
+
+  it("test_two_factor_settings_old_session_shows_network_text", async () => {
+    // Arrange: the session cannot be refreshed before the code check.
+    renderTwoFactorSettings();
+    await openSetup();
+    fakes.getSession.mockResolvedValue({
+      data: { session: null },
+      error: { status: 0, message: "Supabase message" },
+    });
+
+    // Act
+    submitCode("123456", profileTexts.confirmTwoFactorButton);
+
+    // Assert
+    expect(await screen.findByText(errorTexts.network_error)).not.toBeNull();
+    expect(fakes.challenge).not.toHaveBeenCalled();
   });
 
   it("test_two_factor_settings_unexpected_error_shows_error_title", async () => {

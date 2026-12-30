@@ -49,8 +49,13 @@ export function getUserRouteDecision({
   pathname,
 }: UserRouteState): UserRouteDecision {
   // While a logout runs, nothing of the user shows, also when the account is
-  // still known.
-  if (status === "loading" || status === "logging_out") {
+  // still known. A session that could not be refreshed yet is not over, so
+  // the user stays here and can try again (T-467).
+  if (
+    status === "loading" ||
+    status === "logging_out" ||
+    status === "session_unavailable"
+  ) {
     return waitDecision;
   }
   if (status === "second_factor_required" && !hasBeenAuthenticated) {

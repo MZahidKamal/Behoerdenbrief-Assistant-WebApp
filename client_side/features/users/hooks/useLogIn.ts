@@ -8,7 +8,7 @@ import { LoginFailedError } from "@/features/users/login-errors";
 import type { LoginFormValues } from "@/features/users/login-form-schema";
 import type { OwnAccount } from "@/features/users/login-redirect";
 import { readOwnAccountAfterLogin } from "@/features/users/read-own-account-after-login";
-import { endBrowserSession } from "@/lib/browser-logout";
+import { isSecondFactorRequired } from "@/lib/second-factor-session";
 import { getSupabaseAuthClient } from "@/lib/supabase";
 
 /**
@@ -30,24 +30,17 @@ export function useLogIn() {
     mutationFn: async (
       loginValues: LoginFormValues,
     ): Promise<OwnAccount | null> => {
-      const supabaseAuthClient = getSupabaseAuthClient();
+      // An answer after the time limit never arrives: the request was cut
+      // off, so it cannot log the user in later (T-467).
       const { data, error } =
-        await supabaseAuthClient.signInWithPassword(loginValues);
+        await getSupabaseAuthClient().signInWithPassword(loginValues);
       if (error) {
         throw new LoginFailedError(error.status);
       }
 
-      // Supabase reads the level from the new session, without a request.
-      const { data: assuranceLevel, error: assuranceLevelError } =
-        await supabaseAuthClient.mfa.getAuthenticatorAssuranceLevel();
-      if (assuranceLevelError) {
-        await endBrowserSession();
-        throw new LoginFailedError(assuranceLevelError.status);
-      }
-      if (
-        assuranceLevel.currentLevel === "aal1" &&
-        assuranceLevel.nextLevel === "aal2"
-      ) {
+      // The answer itself tells it. Every other function of Supabase could
+      // first wait for the refresh of an old session.
+      if (isSecondFactorRequired(data.session)) {
         return null;
       }
 

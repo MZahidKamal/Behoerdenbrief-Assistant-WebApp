@@ -48,11 +48,21 @@ export function LoggedInUserRedirect({
     setFirstKnownStatus(status);
   }
 
+  // A stored session that could not be refreshed at first can come back
+  // later. The start page then goes on, but nobody is taken away from a form
+  // that they may already fill in (T-467).
+  const isSessionBack =
+    children === null &&
+    firstKnownStatus === "session_unavailable" &&
+    status === "authenticated";
+  const isRedirectNeeded =
+    firstKnownStatus === "authenticated" || isSessionBack;
+
   useEffect(() => {
-    if (firstKnownStatus === "authenticated") {
+    if (isRedirectNeeded) {
       router.replace(dashboardPath);
     }
-  }, [firstKnownStatus, router]);
+  }, [isRedirectNeeded, router]);
 
   // Without children (the home page), the page's own content is always
   // visible, so a loading text would only flash; nothing shows.

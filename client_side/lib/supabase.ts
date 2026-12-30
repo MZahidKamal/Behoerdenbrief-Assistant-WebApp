@@ -7,6 +7,7 @@
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import { requestSupabaseAuth } from "@/lib/auth-request";
 import { supabaseSecretKeyPrefix } from "@/lib/public-settings";
 import { createSessionStorage } from "@/lib/session-storage";
 
@@ -64,18 +65,22 @@ function getSessionStorageKey(supabaseUrl: string): string {
 // Create the client and keep only its auth part. The session stays in
 // localStorage (30 days, SECURITY §4.2); tokens in the URL are never read
 // by themselves, the reset-password task decides how to handle the link.
-function createSupabaseAuthClient(): SupabaseAuthClient {
+// Each request has a time limit (lib/auth-request.ts).
+function createSupabaseAuthClient(
+  autoRefreshToken: boolean,
+): SupabaseAuthClient {
   const supabaseUrl = getSupabaseUrl();
   const supabasePublishableKey = getSupabasePublishableKey();
   const storageKey = getSessionStorageKey(supabaseUrl);
   const supabaseClient = createClient(supabaseUrl, supabasePublishableKey, {
     auth: {
       persistSession: true,
-      autoRefreshToken: true,
+      autoRefreshToken,
       detectSessionInUrl: false,
       storageKey,
       storage: createSessionStorage(storageKey),
     },
+    global: { fetch: requestSupabaseAuth },
   });
   return supabaseClient.auth;
 }
@@ -100,6 +105,32 @@ export function getSupabaseAuthClient(): SupabaseAuthClient {
   }
 
   // Browser: create the client once, then reuse it.
-  browserSupabaseAuthClient ??= createSupabaseAuthClient();
+  browserSupabaseAuthClient ??= createSupabaseAuthClient(true);
   return browserSupabaseAuthClient;
+}
+
+// The running try of the temporary client, so there is only one at a time.
+let runningTemporaryRefresh: Promise<void> | undefined;
+
+/**
+ * Refresh the stored session with a second client that lives only for this
+ * one try. The one client of the browser gives a failed refresh again for 60
+ * seconds without a request. The second one works like another tab: it saves
+ * the new session in the same storage, and tells the first client about it.
+ *
+ * @returns Nothing. Read the storage afterwards to see how the try ended.
+ */
+export function refreshWithTemporaryClient(): Promise<void> {
+  runningTemporaryRefresh ??= (async () => {
+    const temporaryClient = createSupabaseAuthClient(false);
+    try {
+      await temporaryClient.getSession();
+    } finally {
+      // Only now: `dispose` does not stop a refresh that still runs, and the
+      // first client would then never hear of the new session.
+      await temporaryClient.dispose();
+      runningTemporaryRefresh = undefined;
+    }
+  })();
+  return runningTemporaryRefresh;
 }

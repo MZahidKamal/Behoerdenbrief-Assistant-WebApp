@@ -11,6 +11,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -19,7 +20,14 @@ import {
   type ReactNode,
 } from "react";
 
+import { ApiError } from "@/lib/api/client";
+import { authRequestLimitInMilliseconds } from "@/lib/auth-request";
 import { rememberSessionRemoval, watchBrowserLogout } from "@/lib/browser-logout";
+import {
+  getFreshAccessToken,
+  readUsableStoredToken,
+  retrySessionRefresh,
+} from "@/lib/fresh-access-token";
 import { hasRunningChange } from "@/lib/running-changes";
 import {
   getSupabaseAuthClient,
@@ -35,11 +43,18 @@ import {
   rememberUnconfirmedChange,
   takeUnconfirmedChange,
 } from "@/lib/session-end";
-import { isStoredSessionGone, refuseNewSessions } from "@/lib/session-storage";
+import {
+  isStoredSessionGone,
+  readStoredSession,
+  refuseNewSessions,
+} from "@/lib/session-storage";
 
 /**
  * Whether the session is known yet, and whether a user is logged in.
- * `loading` lasts until Supabase reports the first session.
+ * `loading` lasts until Supabase reports the first session, but never longer
+ * than the time limit of one request.
+ * `session_unavailable` is a stored session with an old token that could not
+ * be refreshed yet: nobody is logged out, and no data can load (T-467).
  * `second_factor_required` is a login that still waits for its 2FA code
  * (MEMORY D-292); user pages treat it as not logged in.
  * `logging_out` lasts from the start of a logout until the session has left
@@ -48,6 +63,7 @@ import { isStoredSessionGone, refuseNewSessions } from "@/lib/session-storage";
  */
 export type AuthSessionStatus =
   | "loading"
+  | "session_unavailable"
   | "authenticated"
   | "second_factor_required"
   | "logging_out"
@@ -80,9 +96,17 @@ export type AuthSessionValue = {
   hasLogoutFailed: boolean;
   /**
    * Read the access token at the moment of the API call. Pass the result
-   * to `requestApi` as `accessToken` (MEMORY D-142).
+   * to `requestApi` as `accessToken` (MEMORY D-142). It throws an ApiError
+   * when there is none, so no request goes out without a token: a `401`
+   * without a session, and a network error when the session could not be
+   * refreshed now.
    */
-  getAccessToken: () => Promise<string | undefined>;
+  getAccessToken: () => Promise<string>;
+  /**
+   * Try at once to refresh a session with the status `session_unavailable`.
+   * It never throws; the status shows how it ended.
+   */
+  retrySession: () => Promise<void>;
 };
 
 /** Props of the AuthSessionProvider component. */
@@ -129,11 +153,22 @@ const initialAuthSessionState: AuthSessionState = {
 // No default value: useAuthSession outside the provider gets null and throws.
 const AuthSessionContext = createContext<AuthSessionValue | null>(null);
 
-// Read the access token from Supabase at call time. Supabase refreshes
-// an expired token first, so the token is fresh, also after a tab slept.
-async function getCurrentAccessToken(): Promise<string | undefined> {
-  const { data } = await getSupabaseAuthClient().getSession();
-  return data.session?.access_token;
+// Read the access token at call time. An expired token is refreshed first,
+// so the token is fresh, also after a tab slept. Without a session the error
+// is the one of the API, so it ends the session on this page too.
+async function getCurrentAccessToken(): Promise<string> {
+  const accessToken = await getFreshAccessToken();
+  if (accessToken === undefined) {
+    throw new ApiError({
+      status: 401,
+      code: "authentication_required",
+      title: "There is no session.",
+      detail: null,
+      instance: null,
+      fieldErrors: [],
+    });
+  }
+  return accessToken;
 }
 
 // The status of a new session: nobody, a login that still waits for its
@@ -175,6 +210,20 @@ export function AuthSessionProvider({ children }: AuthSessionProviderProps) {
   const latestStateReference = useRef<AuthSessionState>(
     initialAuthSessionState,
   );
+  // Set by the effect below, for retrySession.
+  const followStoredSessionReference = useRef<() => Promise<void>>(
+    async () => undefined,
+  );
+
+  const retrySession = useCallback(async () => {
+    try {
+      await retrySessionRefresh();
+    } catch {
+      // The status stays, and the page shows its error again.
+      return;
+    }
+    await followStoredSessionReference.current();
+  }, []);
 
   // Listen to Supabase Auth only in the browser, after the first render
   // (MEMORY D-145). Every event sets the new session: first session,
@@ -240,37 +289,83 @@ export function AuthSessionProvider({ children }: AuthSessionProviderProps) {
       });
     }
 
-    const { data } = getSupabaseAuthClient().onAuthStateChange(
+    // Show a session that Supabase gives, or that there is none.
+    function showSession(nextSession: Session | null) {
+      const latestState = latestStateReference.current;
+      // The user changed after the first known state: A to B, nobody to A.
+      const nextUserId = nextSession?.user.id ?? null;
+      if (
+        latestState.lastKnownUserId !== userIdNotKnownYet &&
+        latestState.lastKnownUserId !== nextUserId
+      ) {
+        removeUserData();
+      }
+      const sessionStatus = getSessionStatus(nextSession);
+      changeState({
+        sessionStatus,
+        user: nextSession?.user ?? null,
+        lastKnownUserId: nextUserId,
+        hasBeenAuthenticated:
+          latestState.hasBeenAuthenticated || sessionStatus === "authenticated",
+      });
+    }
+
+    // The first load has a session, but no fresh token for it.
+    function showUnavailableSession() {
+      if (
+        latestStateReference.current.sessionStatus === "loading" &&
+        readStoredSession() !== null
+      ) {
+        changeState({ sessionStatus: "session_unavailable" });
+      }
+    }
+
+    const authClient = getSupabaseAuthClient();
+    const { data } = authClient.onAuthStateChange(
       (authChangeEvent, nextSession) => {
-        const latestState = latestStateReference.current;
+        if (authChangeEvent === "SIGNED_OUT") {
+          rememberSessionRemoval();
+          endSession();
+          return;
+        }
+        // Supabase gives no session also after a refresh that was cut off.
+        // The session is then still stored, and nobody is logged out.
+        if (nextSession === null && readStoredSession() !== null) {
+          showUnavailableSession();
+          return;
+        }
         if (
-          authChangeEvent === "SIGNED_OUT" ||
-          (nextSession === null && isLoggedIn(latestState.sessionStatus))
+          nextSession === null &&
+          isLoggedIn(latestStateReference.current.sessionStatus)
         ) {
           rememberSessionRemoval();
           endSession();
           return;
         }
-
-        // The user changed after the first known state: A to B, nobody to A.
-        const nextUserId = nextSession?.user.id ?? null;
-        if (
-          latestState.lastKnownUserId !== userIdNotKnownYet &&
-          latestState.lastKnownUserId !== nextUserId
-        ) {
-          removeUserData();
-        }
-        const sessionStatus = getSessionStatus(nextSession);
-        changeState({
-          sessionStatus,
-          user: nextSession?.user ?? null,
-          lastKnownUserId: nextUserId,
-          hasBeenAuthenticated:
-            latestState.hasBeenAuthenticated ||
-            sessionStatus === "authenticated",
-        });
+        showSession(nextSession);
       },
     );
+
+    // Supabase itself tries for 30 seconds before its first event.
+    const loadingLimitTimer = setTimeout(
+      showUnavailableSession,
+      authRequestLimitInMilliseconds,
+    );
+
+    // Another tab has refreshed the session, and its message did not come,
+    // for example because this page was in the back/forward cache.
+    async function followStoredSession() {
+      const isWaitingForSession = () =>
+        latestStateReference.current.sessionStatus === "session_unavailable";
+      if (!isWaitingForSession() || readUsableStoredToken() === undefined) {
+        return;
+      }
+      const answer = await authClient.getSession();
+      if (answer.data.session !== null && isWaitingForSession()) {
+        showSession(answer.data.session);
+      }
+    }
+    followStoredSessionReference.current = followStoredSession;
 
     // A logout of this tab takes the data of the user away at its start,
     // because the token and the network can keep the session for a while.
@@ -301,25 +396,30 @@ export function AuthSessionProvider({ children }: AuthSessionProviderProps) {
 
     // Another tab can remove the session without an event of Supabase, and a
     // page from the back/forward cache has missed every event.
-    function endSessionWhenItIsGone() {
+    function checkStoredSession() {
+      const { sessionStatus } = latestStateReference.current;
       if (
-        isLoggedIn(latestStateReference.current.sessionStatus) &&
+        (isLoggedIn(sessionStatus) ||
+          sessionStatus === "session_unavailable") &&
         isStoredSessionGone()
       ) {
         rememberSessionRemoval();
         endSession();
+      } else {
+        void followStoredSession();
       }
     }
-    window.addEventListener("storage", endSessionWhenItIsGone);
-    window.addEventListener("pageshow", endSessionWhenItIsGone);
+    window.addEventListener("storage", checkStoredSession);
+    window.addEventListener("pageshow", checkStoredSession);
 
     // Stop listening when the provider unmounts. React Strict Mode
     // mounts twice in development, so this also stops the first listener.
     return () => {
+      clearTimeout(loadingLimitTimer);
       data.subscription.unsubscribe();
       stopWatchingLogout();
-      window.removeEventListener("storage", endSessionWhenItIsGone);
-      window.removeEventListener("pageshow", endSessionWhenItIsGone);
+      window.removeEventListener("storage", checkStoredSession);
+      window.removeEventListener("pageshow", checkStoredSession);
     };
   }, [queryClient]);
 
@@ -341,8 +441,9 @@ export function AuthSessionProvider({ children }: AuthSessionProviderProps) {
       sessionEndPage,
       hasLogoutFailed,
       getAccessToken: getCurrentAccessToken,
+      retrySession,
     };
-  }, [authSessionState]);
+  }, [authSessionState, retrySession]);
 
   return (
     <AuthSessionContext value={authSessionValue}>{children}</AuthSessionContext>

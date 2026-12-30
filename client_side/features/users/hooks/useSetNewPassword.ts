@@ -11,6 +11,7 @@ import { requestApi } from "@/lib/api";
 import { useAuthSession } from "@/lib/AuthSessionProvider";
 import { endBrowserSession } from "@/lib/browser-logout";
 import {
+  isEndedSessionError,
   rememberPasswordChangedLogout,
   takePasswordChangedLogout,
 } from "@/lib/session-end";
@@ -39,10 +40,13 @@ export function useSetNewPassword() {
     mutationFn: async (
       passwordChangeRequest: PasswordChangeRequest,
     ): Promise<void> => {
-      const accessToken = await getAccessToken();
-      if (accessToken === undefined) {
-        throw new RecoveryLinkFailedError(missingSessionStatus);
-      }
+      const accessToken = await getAccessToken().catch((error: unknown) => {
+        // Without a session the link has to be opened again. A session that
+        // could not be refreshed now keeps its network error.
+        throw isEndedSessionError(error)
+          ? new RecoveryLinkFailedError(missingSessionStatus)
+          : error;
+      });
 
       await requestApi("/api/v1/me/password", {
         method: "POST",

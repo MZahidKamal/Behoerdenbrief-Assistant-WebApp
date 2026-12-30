@@ -245,11 +245,10 @@ describe("places that log out", () => {
     return counts;
   }
 
-  it("test_all_eight_places_use_the_one_function", () => {
+  it("test_all_seven_places_use_the_one_function", () => {
     expect(countInSourceFiles(/(await|void) endBrowserSession\(\)/g)).toEqual({
       "features/admin/admin-session-end.ts": 1,
       "features/users/components/SecondFactorStep.tsx": 1,
-      "features/users/hooks/useLogIn.ts": 1,
       "features/users/hooks/useLogOut.ts": 1,
       "features/users/hooks/useSetNewPassword.ts": 1,
       "features/users/read-own-account-after-login.ts": 1,

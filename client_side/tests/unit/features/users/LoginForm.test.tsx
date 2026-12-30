@@ -27,7 +27,6 @@ const {
   fakeApiClient,
   fakeLoginState,
   fakeRouter,
-  getAuthenticatorAssuranceLevelMock,
   replaceLocationMock,
   signInWithPasswordMock,
   signOutMock,
@@ -35,7 +34,6 @@ const {
   fakeApiClient: { requestApi: vi.fn() },
   fakeLoginState: { status: "unauthenticated" as AuthSessionStatus },
   fakeRouter: { replace: vi.fn(), push: vi.fn() },
-  getAuthenticatorAssuranceLevelMock: vi.fn(),
   replaceLocationMock: vi.fn(),
   signInWithPasswordMock: vi.fn(),
   signOutMock: vi.fn(),
@@ -55,9 +53,6 @@ vi.mock("@/lib/supabase", () => ({
   getSupabaseAuthClient: () => ({
     signInWithPassword: signInWithPasswordMock,
     signOut: signOutMock,
-    mfa: {
-      getAuthenticatorAssuranceLevel: getAuthenticatorAssuranceLevelMock,
-    },
   }),
 }));
 
@@ -82,6 +77,19 @@ const errorTexts = englishMessages.errors;
 const testEmail = "rahim@example.com";
 const testPassword = "a-long-passphrase-2026";
 const testAccessToken = "invented-access-token";
+
+/**
+ * Let the fake Supabase accept the login.
+ *
+ * @param factors - The 2FA factors of the user.
+ */
+function acceptLogin(factors: { status: "verified" | "unverified" }[]) {
+  const user = { id: "user-id", factors };
+  signInWithPasswordMock.mockResolvedValue({
+    data: { user, session: { access_token: testAccessToken, user } },
+    error: null,
+  });
+}
 
 /**
  * Let the fake Supabase refuse the login.
@@ -229,16 +237,9 @@ beforeEach(() => {
   signOutMock.mockReset();
   signOutMock.mockResolvedValue({ error: null });
   fakeLoginState.status = "unauthenticated";
+  replaceLocationMock.mockReset();
   // A user without 2FA: the login is finished at level `aal1`.
-  getAuthenticatorAssuranceLevelMock.mockReset();
-  getAuthenticatorAssuranceLevelMock.mockResolvedValue({
-    data: { currentLevel: "aal1", nextLevel: "aal1" },
-    error: null,
-  });
-  signInWithPasswordMock.mockResolvedValue({
-    data: { user: { id: "user-id" }, session: { access_token: testAccessToken } },
-    error: null,
-  });
+  acceptLogin([]);
   fakeApiClient.requestApi.mockResolvedValue(buildOwnAccount());
   window.history.replaceState(null, "", "/login");
 });
@@ -557,10 +558,7 @@ describe("LoginForm", () => {
 
   it("test_login_with_2fa_waits_for_code_without_reading_own_account", async () => {
     // Arrange: the user has 2FA, so the password gives level aal1 only.
-    getAuthenticatorAssuranceLevelMock.mockResolvedValue({
-      data: { currentLevel: "aal1", nextLevel: "aal2" },
-      error: null,
-    });
+    acceptLogin([{ status: "verified" }]);
     renderLoginForm();
     fillForm();
 
@@ -569,7 +567,7 @@ describe("LoginForm", () => {
 
     // Assert: the code step, not this form, finishes the login.
     await waitFor(() => {
-      expect(getAuthenticatorAssuranceLevelMock).toHaveBeenCalledTimes(1);
+      expect(signInWithPasswordMock).toHaveBeenCalledTimes(1);
       expect(getButton(loginTexts.submit).getAttribute("aria-busy")).toBeNull();
     });
     expect(fakeApiClient.requestApi).not.toHaveBeenCalled();
@@ -650,12 +648,9 @@ describe("LoginForm", () => {
     expect(window.localStorage.getItem("invented-session-key")).toBeNull();
   });
 
-  it("test_login_level_check_error_signs_out_and_shows_error_text", async () => {
-    // Arrange
-    getAuthenticatorAssuranceLevelMock.mockResolvedValue({
-      data: null,
-      error: { status: 500, code: "unexpected_failure", message: "x" },
-    });
+  it("test_login_that_was_cut_off_is_no_wrong_password", async () => {
+    // Arrange: auth-js gives status 0 for a request without an answer.
+    refuseLogin(0, "invented_code");
     renderLoginForm();
     fillForm();
 
@@ -663,10 +658,37 @@ describe("LoginForm", () => {
     submitForm();
 
     // Assert
-    await waitForText(errorTexts.service_unavailable);
-    expect(signOutMock).toHaveBeenCalledExactlyOnceWith({ scope: "local" });
-    expect(fakeApiClient.requestApi).not.toHaveBeenCalled();
+    await waitForText(errorTexts.network_error);
+    expect(screen.queryByText(loginTexts.invalidLoginText)).toBeNull();
+    expect(getButton(loginTexts.submit).getAttribute("aria-busy")).toBeNull();
   });
+
+  // Supabase then reports the login only after the old refresh (T-467).
+  it.each([
+    ["without_2fa", [], "/letters?page=2"],
+    ["with_2fa", [{ status: "verified" as const }], "/login?next=/letters%3Fpage%3D2"],
+  ])(
+    "test_login_beside_an_old_session_loads_a_new_page %s",
+    async (_caseName, factors, expectedPath) => {
+      // Arrange
+      window.history.replaceState(null, "", "/login?next=/letters%3Fpage%3D2");
+      fakeLoginState.status = "session_unavailable";
+      acceptLogin(factors);
+      renderLoginForm();
+      fillForm();
+
+      // Act
+      submitForm();
+
+      // Assert
+      await waitFor(() => {
+        expect(replaceLocationMock).toHaveBeenCalledExactlyOnceWith(
+          expectedPath,
+        );
+      });
+      expect(fakeRouter.replace).not.toHaveBeenCalled();
+    },
+  );
 
   it("test_login_success_without_next_goes_to_dashboard", async () => {
     // Arrange

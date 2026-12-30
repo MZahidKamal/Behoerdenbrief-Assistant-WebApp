@@ -5,8 +5,30 @@
  * the authenticator app. Supabase Auth saves the new `aal2` session itself.
  */
 import { SecondFactorCodeError } from "@/features/users/login-errors";
+import {
+  getFreshAccessToken,
+  SessionUnavailableError,
+} from "@/lib/fresh-access-token";
 import { runSessionUpgrade } from "@/lib/session-upgrade";
 import type { SupabaseAuthClient } from "@/lib/supabase";
+
+/**
+ * Refresh an old session before a 2FA step. Supabase would do it inside the
+ * step, but it tries for 30 seconds, and the button would wait as long
+ * (T-467). A missing session is left to the step itself, which refuses it.
+ *
+ * @throws SecondFactorCodeError with the status of a network error when the
+ *   session could not be refreshed in time.
+ */
+export async function refreshSessionBeforeSecondFactorStep(): Promise<void> {
+  try {
+    await getFreshAccessToken();
+  } catch (error) {
+    throw error instanceof SessionUnavailableError
+      ? new SecondFactorCodeError(error.status)
+      : error;
+  }
+}
 
 /**
  * Give the id of the user's verified TOTP factor.
@@ -18,6 +40,7 @@ import type { SupabaseAuthClient } from "@/lib/supabase";
 export async function getVerifiedTotpFactorId(
   supabaseAuthClient: SupabaseAuthClient,
 ): Promise<string | null> {
+  await refreshSessionBeforeSecondFactorStep();
   const { data, error } = await supabaseAuthClient.mfa.listFactors();
   if (error) {
     throw new SecondFactorCodeError(error.status);
@@ -44,6 +67,9 @@ export async function verifyTotpCode(
   // ExpiredSessionHandler waits for the end of this step before it judges a
   // `403 mfa_required` of an older request (MEMORY D-211).
   return runSessionUpgrade(async () => {
+    await refreshSessionBeforeSecondFactorStep();
+    // When the answer of the check gets lost, the browser keeps the session
+    // without the step. The next try is a new challenge, so it is safe.
     const { data: challenge, error: challengeError } =
       await supabaseAuthClient.mfa.challenge({ factorId });
     if (challengeError) {
