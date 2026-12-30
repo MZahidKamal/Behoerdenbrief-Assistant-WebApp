@@ -23,7 +23,7 @@ from sqlalchemy import (
     select,
     text,
 )
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -257,6 +257,25 @@ def is_lost_database_connection(error: Exception) -> bool:
         every other error, for example a value that the database refuses.
     """
     return isinstance(error, DBAPIError) and error.connection_invalidated
+
+
+def get_broken_constraint_name(error: IntegrityError) -> str | None:
+    """Return the name of the constraint or unique index that refused a row.
+
+    Postgres sends the name in a field of its own. Never search for it in the
+    text of the error: the text also holds the refused value, so a user could
+    type the name of another constraint into it.
+
+    Args:
+        error: The error of a failed INSERT, UPDATE or DELETE.
+
+    Returns:
+        The name, for example `uq_users_email`, or `None` when there is none.
+    """
+    # `orig` is the wrapper of SQLAlchemy; its cause is the error of asyncpg.
+    driver_error = getattr(error.orig, "__cause__", None)
+    constraint_name = getattr(driver_error, "constraint_name", None)
+    return constraint_name if isinstance(constraint_name, str) else None
 
 
 def run_after_commit(session: AsyncSession, callback: AfterCommitCallback) -> None:

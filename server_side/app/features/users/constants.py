@@ -93,6 +93,9 @@ class RegistrationRefusalReason(StrEnum):
     # The permission for this email was there at the start, but another request
     # has used it, or its time has ended, before the account was saved.
     SHARED_IDENTITY_PERMISSION_IS_GONE = "shared_identity_permission_is_gone"
+    # The duplicate check found nothing, but another request has saved the same
+    # login, email or identity before this one (MEMORY D-378).
+    ANOTHER_REQUEST_WAS_FASTER = "another_request_was_faster"
     EMAIL_IS_USED = "email_is_used"
     # Supabase Auth refuses the sign-up because it already has a user with
     # this email (EmailAlreadyRegisteredError, MEMORY D-183).
@@ -217,3 +220,6 @@ class ProfileChangeRefusalReason(StrEnum):
 
     # The new identity hash belongs to another account (DATA_MODEL §5).
     IDENTITY_MATCHES_ACCOUNT = "identity_matches_account"
+    # Another request has saved the same identity after the duplicate check
+    # (MEMORY D-378).
+    ANOTHER_REQUEST_WAS_FASTER = "another_request_was_faster"

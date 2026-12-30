@@ -8,6 +8,7 @@ import allure
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import Column, ForeignKey, Integer, MetaData, Table
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.schema import CreateTable
 
@@ -20,6 +21,7 @@ from app.core.database import (
     create_database_engine,
     create_session_factory,
     discard_after_commit_callbacks,
+    get_broken_constraint_name,
     run_after_commit,
 )
 
@@ -138,6 +140,34 @@ async def test_naming_convention_names_constraints_when_table_is_created() -> No
         "CONSTRAINT fk_example_items_owner_id_example_owners FOREIGN KEY"
         in create_table_sql
     )
+
+
+class FakeDriverError(Exception):
+    """An error of the database driver with the name of a constraint."""
+
+    def __init__(self, constraint_name: str | None) -> None:
+        super().__init__()
+        self.constraint_name = constraint_name
+
+
+@pytest.mark.parametrize(
+    ("driver_error", "expected_name"),
+    [
+        (FakeDriverError("uq_rows_email"), "uq_rows_email"),
+        (FakeDriverError(None), None),
+        (None, None),
+    ],
+)
+def test_broken_constraint_name_comes_only_from_its_own_field(
+    driver_error: FakeDriverError | None, expected_name: str | None
+) -> None:
+    # Arrange: the text names another rule, as a value of a user could do it.
+    wrapped_error = Exception("Key (email)=(pk_rows@example.test) already exists.")
+    wrapped_error.__cause__ = driver_error
+    error = IntegrityError("INSERT", {}, wrapped_error)
+
+    # Act and assert
+    assert get_broken_constraint_name(error) == expected_name
 
 
 def test_build_allowed_values_check_quotes_each_value_in_order() -> None:

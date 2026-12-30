@@ -58,6 +58,7 @@ from app.features.users.constants import (
     VerificationCodeResendSkipReason,
 )
 from app.features.users.exceptions import (
+    AccountTakenError,
     InvalidVerificationCodeError,
     PasswordChangeServiceUnavailableError,
     PasswordRejectedError,
@@ -293,7 +294,8 @@ async def register_user(
     Raises:
         ReactivationAvailableError: The identity matches a deleted account.
         PossibleExistingAccountError: The identity or the email is already
-            used, or Supabase Auth already has a user with this email.
+            used, or Supabase Auth already has a user with this email. Also
+            when another request takes one of them at the same moment.
         PasswordRejectedError: The password is in a leaked-password list, or
             Supabase Auth refuses it.
         RegistrationServiceUnavailableError: Supabase Auth cannot be reached.
@@ -365,9 +367,14 @@ async def register_user(
         privacy_terms_accepted_at=consent_time,
         identity_distinguisher=identity_distinguisher,
     )
-    return await users_repository.create_user(
-        database_session, new_user, encryption_keys
-    )
+    # The error rolls the request back, so a permission stays open.
+    try:
+        return await users_repository.create_user(
+            database_session, new_user, encryption_keys
+        )
+    except AccountTakenError as error:
+        _log_refused_registration(RegistrationRefusalReason.ANOTHER_REQUEST_WAS_FASTER)
+        raise PossibleExistingAccountError from error
 
 
 async def verify_registration(
@@ -961,8 +968,8 @@ async def change_own_identity(
 
     The new identity is the sent values plus the stored ones. Its hash runs
     the duplicate check again: the own account may match, any other account
-    blocks, whatever its status. Two requests at once can end in an
-    `IntegrityError` on the unique hash; it is not caught (MEMORY D-187).
+    blocks, whatever its status. Of two requests at once with the same new
+    identity, the later one gets the same refusal (MEMORY D-378).
 
     Args:
         database_session: The session of the current request.
@@ -1025,12 +1032,16 @@ async def change_own_identity(
         _log_refused_profile_change(ProfileChangeRefusalReason.IDENTITY_MATCHES_ACCOUNT)
         raise PossibleExistingAccountError
 
-    return require_account_value(
-        await users_repository.update_user_identity(
+    try:
+        changed_user = await users_repository.update_user_identity(
             database_session, user_id, new_identity, identity_hash, encryption_keys
-        ),
-        "database row",
-    )
+        )
+    except AccountTakenError as error:
+        _log_refused_profile_change(
+            ProfileChangeRefusalReason.ANOTHER_REQUEST_WAS_FASTER
+        )
+        raise PossibleExistingAccountError from error
+    return require_account_value(changed_user, "database row")
 
 
 class OwnAccountChangeRepository(OwnIdentityChangeRepository, Protocol):

@@ -31,14 +31,17 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.database import get_broken_constraint_name
 from app.core.encryption import (
     EncryptionKeys,
     decrypt_text_column_value,
     encrypt_text_column_value,
 )
 from app.features.users.constants import AccountStatus, UserRole
+from app.features.users.exceptions import AccountTakenError
 from app.features.users.models import (
     ReactivationCode,
     SharedIdentityPermission,
@@ -46,6 +49,15 @@ from app.features.users.models import (
 )
 
 logger = logging.getLogger(__name__)
+
+# The rules that a new account can break when another request was faster. The
+# primary key is one of them: for the same new email, Supabase Auth gives both
+# requests the same user id (MEMORY K-55, D-378).
+_NEW_ACCOUNT_RACE_CONSTRAINT_NAMES: Final = frozenset(
+    {"pk_users", "uq_users_email", "uq_users_identity_hash"}
+)
+# A change of the identity writes neither the id nor the email.
+_IDENTITY_CHANGE_RACE_CONSTRAINT_NAMES: Final = frozenset({"uq_users_identity_hash"})
 
 # The 2FA factors of Supabase Auth. Supabase owns this table; we only read it.
 # `table()` is not part of our metadata, so Alembic never sees it (MEMORY D-211).
@@ -734,6 +746,11 @@ async def create_user(
 
     Returns:
         The new account with plain values and the database defaults.
+
+    Raises:
+        AccountTakenError: Another request has just saved this login, email or
+            identity. The transaction can only be rolled back.
+        IntegrityError: Another rule of the table fails.
     """
     # The associated data needs the row id before the INSERT. `users.id`
     # has no default: it is the Supabase Auth user id that the caller got
@@ -768,7 +785,7 @@ async def create_user(
     # The flush sends the INSERT; `eager_defaults` reads back the customer
     # number and the other defaults. A repository never commits (RULES §4.2).
     database_session.add(user)
-    await database_session.flush()
+    await _flush_account(database_session, _NEW_ACCOUNT_RACE_CONSTRAINT_NAMES)
 
     # The plain values come from the caller, so nothing is decrypted again.
     # A new account has no address yet.
@@ -826,6 +843,11 @@ async def update_user_identity(
 
     Returns:
         The changed account, or `None` when no row has this id.
+
+    Raises:
+        AccountTakenError: Another request has just saved the same identity.
+            The transaction can only be rolled back.
+        IntegrityError: Another rule of the table fails.
     """
     user = await get_user_by_id(database_session, user_id)
     if user is None:
@@ -849,7 +871,7 @@ async def update_user_identity(
     if user.identity_hash != identity_hash:
         user.identity_distinguisher = None
     user.identity_hash = identity_hash
-    await database_session.flush()
+    await _flush_account(database_session, _IDENTITY_CHANGE_RACE_CONSTRAINT_NAMES)
 
     # The new identity comes from the arguments; only the address, which
     # did not change, is decrypted from the row.
@@ -958,6 +980,21 @@ async def complete_user_profile(
     return _build_decrypted_user(
         user, _decrypt_identity(user, encryption_keys), address
     )
+
+
+async def _flush_account(
+    database_session: AsyncSession, race_constraint_names: frozenset[str]
+) -> None:
+    try:
+        await database_session.flush()
+    except IntegrityError as error:
+        if get_broken_constraint_name(error) not in race_constraint_names:
+            raise
+    else:
+        return
+    # Outside the `except`, so the new error does not carry the old one: the
+    # text of the database holds the email or the hash (SECURITY §15).
+    raise AccountTakenError
 
 
 def _build_decrypted_user(
