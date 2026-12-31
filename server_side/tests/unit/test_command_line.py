@@ -32,6 +32,7 @@ from app.initial_data_seed import (
     load_initial_data,
 )
 from app.worker.task_sender import CeleryTaskSender
+from tests.support.seed_content import INVENTED_TEXT, write_seed_text
 
 # Allure groups the results by feature. The commands belong to no feature.
 pytestmark = [allure.feature("server")]
@@ -552,6 +553,7 @@ def test_start_reencryption_returns_1_when_settings_are_invalid(
 # One valid entry with invented names; tests change one part of it.
 VALID_AUTHORITY_ENTRY = (
     "[[authorities]]\n"
+    'seed_key = "authority:invented-office"\n'
     'display_name = "Invented Office"\n'
     'alternative_names = ["Invented Office", "Invented"]\n'
     "is_active = true\n"
@@ -641,6 +643,7 @@ def test_seed_initial_data_passes_url_and_seed_file_to_runner(
         InitialData(
             authorities=[
                 InitialAuthority(
+                    seed_key="authority:invented-office",
                     display_name="Invented Office",
                     alternative_names=["Invented Office", "Invented"],
                     is_active=True,
@@ -689,6 +692,54 @@ def test_seed_initial_data_returns_1_when_file_has_duplicate_names(
         "The other names repeat, case ignored.\n"
     )
     assert received_arguments == []
+
+
+def test_seed_initial_data_names_the_whole_file_for_a_double_key(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Arrange
+    received_arguments = _install_recording_seed_runner(monkeypatch)
+    second_entry = VALID_AUTHORITY_ENTRY.replace("Invented Office", "Second Office")
+    seed_file_path = _write_seed_file(tmp_path, second_entry + VALID_SEED_TEXT)
+
+    # Act
+    exit_code = main(["seed_initial_data", "--seed-file", str(seed_file_path)])
+
+    # Assert
+    assert exit_code == 1
+    assert capsys.readouterr().err == (
+        "The seed file breaks a rule: whole file: Value error, "
+        "The seed file has a seed key twice: ['authority:invented-office']\n"
+    )
+    assert received_arguments == []
+
+
+def test_seed_initial_data_reads_a_text_next_to_the_seed_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Arrange
+    received_arguments = _install_recording_seed_runner(monkeypatch)
+    seed_file_path = _write_seed_file(
+        tmp_path,
+        VALID_SEED_TEXT
+        + "[[text_blocks]]\n"
+        + 'seed_key = "source:invented-office:text"\n'
+        + 'authority = "authority:invented-office"\n'
+        + 'title = "Invented text"\n'
+        + 'text_file = "texts/invented.txt"\n',
+    )
+    write_seed_text(tmp_path)
+
+    # Act
+    exit_code = main(["seed_initial_data", "--seed-file", str(seed_file_path)])
+
+    # Assert
+    assert exit_code == RUNNER_EXIT_CODE
+    _, initial_data = received_arguments
+    assert isinstance(initial_data, InitialData)
+    assert [text.text_content for text in initial_data.text_blocks] == [INVENTED_TEXT]
 
 
 def test_seed_initial_data_returns_1_when_file_has_syntax_error(

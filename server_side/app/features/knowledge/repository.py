@@ -216,6 +216,60 @@ async def create_source(
     return knowledge_source
 
 
+async def get_source_id_by_url(
+    database_session: AsyncSession, *, authority_id: UUID, source_url: str
+) -> UUID:
+    """Find the source of an authority that already has this address.
+
+    The seed calls it only after `create_source` returned `None`.
+
+    Args:
+        database_session: The session of the seed.
+        authority_id: The authority that owns the source.
+        source_url: The address in its fixed form.
+
+    Returns:
+        The id of the source.
+
+    Raises:
+        NoResultFound: The authority has no source with this address.
+    """
+    knowledge_source_ids = await database_session.scalars(
+        select(KnowledgeSource.id).where(
+            KnowledgeSource.authority_id == authority_id,
+            KnowledgeSource.source_url == source_url,
+        )
+    )
+    return knowledge_source_ids.one()
+
+
+async def find_text_source_id_by_title(
+    database_session: AsyncSession, *, authority_id: UUID, title: str
+) -> UUID | None:
+    """Find the text source of an authority with exactly this title.
+
+    No unique rule holds the titles, so there can be several. The oldest wins.
+
+    Args:
+        database_session: The session of the seed.
+        authority_id: The authority that owns the source.
+        title: The title, already trimmed.
+
+    Returns:
+        The id of the source, or `None` when there is none.
+    """
+    return await database_session.scalar(
+        select(KnowledgeSource.id)
+        .where(
+            KnowledgeSource.authority_id == authority_id,
+            KnowledgeSource.source_type == KnowledgeSourceType.TEXT,
+            KnowledgeSource.title == title,
+        )
+        .order_by(KnowledgeSource.created_at, KnowledgeSource.id)
+        .limit(1)
+    )
+
+
 async def get_source_by_id_for_update(
     database_session: AsyncSession, knowledge_source_id: UUID
 ) -> KnowledgeSource | None:
@@ -682,6 +736,28 @@ async def get_application_setting(
     )
 
 
+async def insert_missing_application_setting(
+    database_session: AsyncSession, setting_key: str, *, default_value: int
+) -> bool:
+    """Save one global setting only when it has no row yet (DATA_MODEL §12).
+
+    Args:
+        database_session: The session of the current request or of the seed.
+        setting_key: The name of the setting.
+        default_value: The value of the new row.
+
+    Returns:
+        Whether the row is new. An existing value is never changed.
+    """
+    inserted_setting_key = await database_session.scalar(
+        insert(ApplicationSetting)
+        .values(setting_key=setting_key, setting_value=default_value)
+        .on_conflict_do_nothing(index_elements=[ApplicationSetting.setting_key])
+        .returning(ApplicationSetting.setting_key)
+    )
+    return inserted_setting_key is not None
+
+
 async def lock_application_setting(
     database_session: AsyncSession, setting_key: str, *, default_value: int
 ) -> ApplicationSetting:
@@ -698,10 +774,8 @@ async def lock_application_setting(
     Returns:
         The locked setting with its newest saved value.
     """
-    await database_session.execute(
-        insert(ApplicationSetting)
-        .values(setting_key=setting_key, setting_value=default_value)
-        .on_conflict_do_nothing(index_elements=[ApplicationSetting.setting_key])
+    await insert_missing_application_setting(
+        database_session, setting_key, default_value=default_value
     )
     # `populate_existing`: the session may know an older value of this row.
     locked_settings = await database_session.scalars(

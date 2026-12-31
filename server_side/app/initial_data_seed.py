@@ -5,17 +5,27 @@ a row, so changes made by admin are kept (MEMORY D-031). It writes no admin
 audit entry: `admin_audit_logs.admin_user_id` needs an admin, and the seed
 runs without one (DATA_MODEL §3.10).
 
-An authority is found by its name. A plan is found only by its type: an admin
-can rename a plan, and then the next deployment would add the old one again.
+Every authority and every knowledge source has a fixed seed key. Its record in
+`seed_records` says that it was inserted or found once, so it never comes back
+after an admin renamed or deleted it. A plan is found only by its type: an
+admin can rename a plan, and then the next deployment would add the old one
+again.
 """
 
 import tomllib
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,6 +38,19 @@ from app.features.billing.constants import (
     Currency,
     LimitScope,
     PlanType,
+)
+from app.features.initial_data import repository as initial_data_repository
+from app.features.knowledge import repository as knowledge_repository
+from app.features.knowledge.constants import (
+    RECRAWL_INTERVAL_DEFAULT_DAYS,
+    RECRAWL_INTERVAL_SETTING_KEY,
+)
+from app.initial_knowledge_sources import (
+    SEED_FOLDER_CONTEXT_KEY,
+    AuthoritySeedKey,
+    InitialTextBlock,
+    InitialWebPage,
+    insert_missing_knowledge_sources,
 )
 
 # The biggest number of a Postgres `integer` column. A bigger one in the file
@@ -44,9 +67,15 @@ class InitialAuthority(AuthorityCreateRequest):
 
     An unknown key is refused, so a typo such as `alternative_name` cannot drop
     the other names without a message.
+
+    Attributes:
+        seed_key: The fixed key of this authority, such as
+            `authority:jobcenter`. It never changes, also when the name does.
     """
 
     model_config = ConfigDict(extra="forbid")
+
+    seed_key: AuthoritySeedKey
 
 
 class InitialPlan(BaseModel):
@@ -102,6 +131,12 @@ class InitialPaidPlan(InitialPlan):
     currency: Annotated[Currency, Field(strict=False)]
 
 
+def _refuse_doubles(what: str, values: Iterable[object]) -> None:
+    double_values = [value for value, count in Counter(values).items() if count > 1]
+    if double_values:
+        raise ValueError(f"The seed file has {what} twice: {double_values}")
+
+
 class InitialData(BaseModel):
     """The content of the seed file.
 
@@ -109,6 +144,8 @@ class InitialData(BaseModel):
         authorities: The launch authorities (RAG §3.1).
         trial_plan: The free trial.
         paid_plan: The paid plan with its first price.
+        web_pages: The web pages that the crawler reads (RAG §3.2).
+        text_blocks: Our own texts (RAG §3.2).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -116,6 +153,46 @@ class InitialData(BaseModel):
     authorities: list[InitialAuthority]
     trial_plan: InitialTrialPlan
     paid_plan: InitialPaidPlan
+    web_pages: list[InitialWebPage] = []
+    text_blocks: list[InitialTextBlock] = []
+
+    @model_validator(mode="after")
+    def require_entries_that_fit_together(self) -> Self:
+        """Refuse doubles and a source that does not fit its authority."""
+        knowledge_sources = [*self.web_pages, *self.text_blocks]
+        _refuse_doubles(
+            "a seed key",
+            [authority.seed_key for authority in self.authorities]
+            + [knowledge_source.seed_key for knowledge_source in knowledge_sources],
+        )
+        # The database compares the names without upper and lower case too.
+        _refuse_doubles(
+            "the name of an authority",
+            (authority.display_name.lower() for authority in self.authorities),
+        )
+        _refuse_doubles(
+            "an address of an authority",
+            ((page.authority, page.source_url) for page in self.web_pages),
+        )
+        _refuse_doubles(
+            "a text title of an authority",
+            ((text.authority, text.title) for text in self.text_blocks),
+        )
+
+        authority_seed_keys = {authority.seed_key for authority in self.authorities}
+        for knowledge_source in knowledge_sources:
+            if knowledge_source.authority not in authority_seed_keys:
+                raise ValueError(
+                    f"The authority of {knowledge_source.seed_key} is unknown."
+                )
+            _, authority_key_name = knowledge_source.authority.split(":")
+            if not knowledge_source.seed_key.startswith(
+                f"source:{authority_key_name}:"
+            ):
+                raise ValueError(
+                    f"The key {knowledge_source.seed_key} names another authority."
+                )
+        return self
 
 
 @dataclass(frozen=True)
@@ -144,19 +221,24 @@ def load_initial_data(seed_file_path: Path) -> InitialData:
     Raises:
         OSError: The file cannot be read.
         tomllib.TOMLDecodeError: The file is not valid TOML.
-        pydantic.ValidationError: A value breaks a rule, or a key is unknown.
+        pydantic.ValidationError: A value breaks a rule, a key is unknown, or a
+            text file is missing.
     """
     with seed_file_path.open("rb") as seed_file:
         seed_content = tomllib.load(seed_file)
-    return InitialData.model_validate(seed_content)
+    # The text blocks are files next to the seed file.
+    return InitialData.model_validate(
+        seed_content, context={SEED_FOLDER_CONTEXT_KEY: seed_file_path.parent}
+    )
 
 
 async def insert_missing_authorities(
     database_session: AsyncSession, authorities: Sequence[InitialAuthority]
 ) -> SeedResult:
-    """Insert each authority whose name does not exist yet, case ignored.
+    """Insert each authority whose seed key has no record yet.
 
-    An existing row is never changed. The caller commits.
+    An authority that exists already with this name, case ignored, only gets
+    its record. An existing row is never changed. The caller commits.
 
     Args:
         database_session: The session to insert with.
@@ -165,9 +247,15 @@ async def insert_missing_authorities(
     Returns:
         The inserted and the skipped names.
     """
+    recorded_row_ids = await initial_data_repository.list_recorded_row_ids(
+        database_session
+    )
     inserted_names: list[str] = []
     skipped_names: list[str] = []
     for authority in authorities:
+        if authority.seed_key in recorded_row_ids:
+            skipped_names.append(authority.display_name)
+            continue
         # The repository inserts in a savepoint and returns `None` when the
         # name exists already; the savepoint keeps the session usable.
         created_authority = await authorities_repository.create_authority(
@@ -178,9 +266,16 @@ async def insert_missing_authorities(
             is_active=authority.is_active,
         )
         if created_authority is None:
+            authority_id = await authorities_repository.get_authority_id_by_name(
+                database_session, authority.display_name
+            )
             skipped_names.append(authority.display_name)
         else:
+            authority_id = created_authority.id
             inserted_names.append(authority.display_name)
+        await initial_data_repository.create_seed_record(
+            database_session, seed_key=authority.seed_key, row_id=authority_id
+        )
     return SeedResult(
         inserted_names=tuple(inserted_names), skipped_names=tuple(skipped_names)
     )
@@ -273,24 +368,37 @@ async def seed_initial_data_into_database(
     authority_result = await insert_missing_authorities(
         database_session, initial_data.authorities
     )
+    source_result = await insert_missing_knowledge_sources(
+        database_session, [*initial_data.text_blocks, *initial_data.web_pages]
+    )
+    is_interval_new = await knowledge_repository.insert_missing_application_setting(
+        database_session,
+        RECRAWL_INTERVAL_SETTING_KEY,
+        default_value=RECRAWL_INTERVAL_DEFAULT_DAYS,
+    )
     plan_result = await insert_missing_plans(
         database_session, initial_data.trial_plan, initial_data.paid_plan
     )
     await database_session.commit()
 
-    _print_seed_result("Authorities", authority_result)
-    _print_seed_result("Plans", plan_result)
+    _print_names("Authorities inserted", authority_result.inserted_names)
+    _print_names("Authorities kept as they are", authority_result.skipped_names)
+    _print_names("Knowledge sources inserted", source_result.inserted_keys)
+    _print_names("Knowledge sources kept as they are", source_result.skipped_keys)
+    _print_names(
+        "Knowledge sources left out, their authority is gone",
+        source_result.left_out_keys,
+    )
+    print(
+        f"Setting {RECRAWL_INTERVAL_SETTING_KEY}: "
+        f"{'inserted' if is_interval_new else 'kept as it is'}"
+    )
+    _print_names("Plans inserted", plan_result.inserted_names)
+    _print_names("Plans kept as they are", plan_result.skipped_names)
     return 0
 
 
-def _print_seed_result(row_kind: str, seed_result: SeedResult) -> None:
-    # Names of authorities and plans are not personal data, so they may be
-    # printed.
-    print(
-        f"{row_kind} inserted ({len(seed_result.inserted_names)}): "
-        f"{', '.join(seed_result.inserted_names) or '-'}"
-    )
-    print(
-        f"{row_kind} kept as they are ({len(seed_result.skipped_names)}): "
-        f"{', '.join(seed_result.skipped_names) or '-'}"
-    )
+def _print_names(label: str, names: Sequence[str]) -> None:
+    # Names of authorities and plans and seed keys are not personal data, so
+    # they may be printed.
+    print(f"{label} ({len(names)}): {', '.join(names) or '-'}")

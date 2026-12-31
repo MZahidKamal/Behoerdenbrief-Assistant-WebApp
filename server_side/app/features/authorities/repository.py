@@ -3,7 +3,7 @@
 from collections.abc import Collection, Mapping
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -139,6 +139,31 @@ async def create_authority(
             raise
         return None
     return authority
+
+
+async def get_authority_id_by_name(
+    database_session: AsyncSession, display_name: str
+) -> UUID:
+    """Find the authority that already has this name, case ignored.
+
+    The seed calls it only after `create_authority` returned `None`.
+
+    Args:
+        database_session: The session of the seed.
+        display_name: The name to look for.
+
+    Returns:
+        The id of the authority, active or not.
+
+    Raises:
+        NoResultFound: No authority has this name.
+    """
+    authority_ids = await database_session.scalars(
+        select(Authority.id).where(
+            func.lower(Authority.display_name) == func.lower(display_name)
+        )
+    )
+    return authority_ids.one()
 
 
 async def get_authority_by_id_for_update(

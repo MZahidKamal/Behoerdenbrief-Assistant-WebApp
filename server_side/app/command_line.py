@@ -364,8 +364,9 @@ def seed_initial_data(parsed_arguments: argparse.Namespace) -> int:
     from app.core.config import get_settings
     from app.initial_data_seed import load_initial_data
 
-    # Read and check the file. The messages name the place and the rule,
-    # never the values.
+    # Read and check the file. The messages name the place and the rule, never
+    # the values. Only a rule between entries has no place, so its message names
+    # the keys, names or addresses that do not fit. They are all public.
     seed_file_path: Path = parsed_arguments.seed_file
     try:
         initial_data = load_initial_data(seed_file_path)
@@ -377,7 +378,8 @@ def seed_initial_data(parsed_arguments: argparse.Namespace) -> int:
         return 1
     except ValidationError as error:
         rule_breaks = "; ".join(
-            f"{'.'.join(str(part) for part in detail['loc'])}: {detail['msg']}"
+            f"{'.'.join(str(part) for part in detail['loc']) or 'whole file'}: "
+            f"{detail['msg']}"
             for detail in error.errors(include_url=False, include_input=False)
         )
         print(f"The seed file breaks a rule: {rule_breaks}", file=sys.stderr)

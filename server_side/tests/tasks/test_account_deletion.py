@@ -104,6 +104,7 @@ TABLES_WITHOUT_A_USER: Final = {
     "plan_prices": "Offers of the app.",
     "stripe_events": "Only ids of events, against a second run.",
     "application_settings": "Settings of the app.",
+    "seed_records": "Which entries of our own seed file came in once.",
     "mcp_access_tokens": "Access of partners, made only by admins.",
     "shared_identity_permissions": (
         "For an email before the account exists. The daily job deletes it."
