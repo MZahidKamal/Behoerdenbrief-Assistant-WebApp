@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.64
+**Document Version:** 1.65
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -677,7 +677,9 @@ Account: user confirms account deletion
 → users.account_deletion_service (one database transaction):
     lock the account; an admin is refused
     account status = deleted (soft delete), address deleted, profile row kept
-    (name and date of birth remain for the duplicate check and reactivation)
+    (email, name and date of birth remain for the duplicate check and reactivation)
+    users.identity_data_retained_until = the last day on which they stay
+    (core/identity_data_retention.py; billing.service gives the newest invoice)
     all letters deleted as above, all data exports ended
     push subscriptions deleted; Stripe subscription cancelled (planned, T-338)
 → transaction and invoice records stay (PRD H-05)
@@ -779,7 +781,8 @@ Data export: user requests → enqueue export_user_data → one or more ZIP file
              with a one-time token → deleted after 7 days
 Inactivity:  Beat (daily) → send_inactivity_warnings (30 and 7 days before 3 years without login)
              → delete_inactive_accounts → same as account deletion (7.4)
-Retention:   Beat (daily) → purge_expired_identity_data (after invoice retention: delete
+Retention:   Beat (daily) → purge_expired_identity_data (on the day after
+             identity_data_retained_until, which the deletion has saved, 7.4: delete
              email, name, date of birth; keep identity_hash), purge_old_audit_logs (2 years),
              delete_expired_data_exports (first it deletes the used and ended permissions of
              allow_shared_identity, 7.8), delete old Stripe events (1 year)
@@ -1161,11 +1164,11 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 
 - Two kinds. With mocks (`tests/e2e/`, T-427 – T-429): Playwright in Chromium against `next build` plus `next start` on port 3100 with invented public values; `page.route` mocks answer Supabase Auth and the API, typed with the generated API types, and a guard fails every unmocked request (MEMORY D-158). When a test ends by its time limit, a second fixture adds `standstill-evidence` to the Playwright report: whether page and browser still answer, and where the page stands (MEMORY D-164). Without mocks (`tests/full-stack/`, T-358, MEMORY D-166): the next points.
 - **Full-stack tests:** `playwright.full-stack.config.ts` builds the web app for port 3100. It talks to the stack of `docker-compose.full-stack-tests.yml` (§12.3) and to the local Supabase. One worker, no retries, phone, tablet and desktop width.
-- **External services in the full-stack tests:** Supabase Auth and Storage are **real** (the local Supabase, started with `supabase start`, locally and in CI); the AI model is **fake**; Google, Sentry and push are off. Stripe **test mode** comes with T-363. The containers have no name server, so no outside name can be reached; a fixed IP address is not blocked, and the app uses none.
+- **External services in the full-stack tests:** Supabase Auth and Storage are **real** (the local Supabase, started with `supabase start`, locally and in CI); the AI model is **fake**; Google and Sentry are off. **Push:** the push functions of the browser are fake (`installFakePush`, the same as in the mocked tests); the API has an invented public pair of VAPID keys, so it accepts a device; the worker has none, so nothing is sent (MEMORY D-168). Stripe **test mode** comes with T-363. The containers have no name server, so no outside name can be reached; a fixed IP address is not blocked, and the app uses none.
 - Verification codes come from the local Mailpit (HTTP API on port 54324): the newest email to exactly this address, with a time limit of 15 seconds. This also proves that the email is really sent (MEMORY K-06).
-- **Test users** have the address `e2e-<run id>-<number>@full-stack-tests.example.com`. `scripts/full_stack_clean_up.py` deletes exactly these users with their rows, logins, emails and entries in the log of Supabase Auth: before each run (what an interrupted run has left) and after it, also after a failed test. It runs in the server container of the test stack and refuses everything except `APP_ENV=test` with the local database and the local Supabase. Its command `count` gives the number and a fingerprint of the rows of every table.
+- **Test users** have the address `e2e-<run id>-<number>@full-stack-tests.example.com`. `scripts/full_stack_clean_up.py` deletes exactly these users with their rows, logins, emails and entries in the log of Supabase Auth: before each run (what an interrupted run has left) and after it, also after a failed test. It runs in the server container of the test stack and refuses everything except `APP_ENV=test` with the local database and the local Supabase. Its command `count` gives the number and a fingerprint of the rows of every table; `push-devices <address>` gives the number of push devices of one test user.
 - **Start data:** the free trial needs the seeded trial plan (DATA_MODEL §12). `deploy.yml` adds it after the migration. Locally the run only reads it and stops with a clear text when it is missing.
-- Built scenarios: 1 (T-360), with the phone in the Bengali UI, tablet and desktop in English; the texts come from `messages/`.
+- Built scenarios: 1 (T-360) and 8 (T-365, with a second browser of the same user), with the phone in the Bengali UI, tablet and desktop in English; the texts come from `messages/`.
 - A trace holds session tokens, so CI makes none; only screenshots of failed tests and the checked Allure results are uploaded (RULES §10.3).
 - Viewports: mobile phone, tablet (iPad) and desktop.
 - Scenarios:
@@ -1263,6 +1266,8 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `MAX_UPLOAD_REQUEST_MB` | Size limit of a whole upload request (30, API_DESIGN §1.8) |
 | `ADMIN_SESSION_MAX_HOURS` | Admin session limit (8) |
 | `DATA_EXPORT_RETENTION_DAYS` | Days a data export stays available (7) |
+| `IDENTITY_DATA_RETENTION_YEARS_AFTER_INVOICE` | Optional (8, allowed 8–20): how many years after the year of the newest invoice the identity data of a deleted account stays (SECURITY §16.4) |
+| `IDENTITY_DATA_RETENTION_DAYS_AFTER_DELETION` | Optional (90, allowed 1–365): how many days after the deletion the identity data stays at least |
 | `INACTIVITY_DELETION_DAYS` | Days without login before deletion (1095) |
 | `MALWARE_SCANNER_HOST` | Host name of the malware scanner (`clamav`; optional; letters, digits, `.`, `_` and `-`) |
 | `MALWARE_SCANNER_PORT` | Port of the malware scanner (3310; optional) |
@@ -1345,6 +1350,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Migrations | `alembic upgrade head` |
 | Seed data | `python -m app.command_line seed_initial_data` (DATA_MODEL §12) |
 | Missing trials | `python -m app.command_line start_missing_trials` (complete accounts without a trial get one; §7.6) |
+| Missing last days of identity data | `python -m app.command_line set_missing_identity_data_periods` (deleted accounts without `identity_data_retained_until` get it, counted from `deleted_at`; run it once after the deployment of T-344; a second run changes nothing; an account without `deleted_at` is reported and stays as it is; MEMORY D-381) |
 | Key rotation | `python -m app.command_line start_reencryption` (enqueues `reencrypt_with_current_key`, §4.3). Only after two deploys, in the order of SECURITY §5.3. Exit code 1 when Redis cannot be reached; then nothing was started |
 | Re-index | `python -m app.command_line reindex_all_sources` (every source is embedded again, and this costs money; not on a live system before letters have their own worker or queue; RAG §10) |
 | RAG evaluation | `python -m app.command_line run_rag_evaluation --dataset <path>` (RAG §9) |
@@ -1394,7 +1400,7 @@ The browser on the developer's computer runs the frontend code, so `NEXT_PUBLIC_
 
 Database, Auth, Storage and Mailpit come from the local Supabase, started with `supabase start` from the repository root (settings in `supabase/config.toml`). Our containers reach it through `host.docker.internal`; on Linux the `server` service needs `extra_hosts` `host.docker.internal:host-gateway` (MEMORY K-39). Its database server has two databases: `postgres` (DevelopmentDB) and `behoerdenbrief_assistant_webapp_testdb` (TestDB) (MEMORY D-039).
 
-**Stack of the full-stack tests** (`docker-compose.full-stack-tests.yml`, MEMORY D-166): an own project with its own Redis, API (127.0.0.1:8100) and worker beside the development stack. Only the local Supabase is shared, with the database `postgres`, because the app reads `auth.mfa_factors` there. An own Redis is an own task queue, and the worker runs without Beat, so it touches no row of the developer. Compose reads only the two Supabase keys from outside; the encryption and hash keys are invented and public. The limits per IP address are higher.
+**Stack of the full-stack tests** (`docker-compose.full-stack-tests.yml`, MEMORY D-166): an own project with its own Redis, API (127.0.0.1:8100) and worker beside the development stack. Only the local Supabase is shared, with the database `postgres`, because the app reads `auth.mfa_factors` there. An own Redis is an own task queue, and the worker runs without Beat, so it touches no row of the developer. Compose reads only the two Supabase keys from outside; the encryption and hash keys are invented and public, and so is the pair of VAPID keys, which only the API gets and never the worker (MEMORY D-168). The limits per IP address are higher.
 
 ### 12.4 Start locally
 
@@ -1572,7 +1578,7 @@ pull request that changes this workflow, the test stack, the full-stack tests or
 - **Mailjet:** verify EU data location, pricing, free-tier limits and attachment size limits; verify the sending domain (SPF, DKIM, DMARC). Supabase Auth emails use Mailjet through Supabase's custom SMTP settings.
 - **Signup verification code (K-05):** done; the "Confirm signup" template sends the 6-digit `{{ .Token }}`, and the backend checks it with `POST /auth/v1/verify` (T-072, MEMORY D-173). Open: the production email rate limit (K-47) and protection against code guessing (K-48).
 - **E2E verification codes:** done; they come from the local Mailpit (MEMORY K-06).
-- **Retention after account deletion:** name and date of birth are kept for the duplicate check; the legal basis must be stated in the Datenschutzerklärung (SECURITY.md).
+- **Retention after account deletion:** email, name and date of birth are kept for the period of SECURITY §16.4 (MEMORY D-381); the legal basis must be stated in the Datenschutzerklärung. Open before the launch: one question for a lawyer or tax adviser (MEMORY K-34).
 - **Crawling:** respect robots.txt and each site's terms of use; JavaScript-heavy pages may not be crawlable (PDF upload and text blocks remain available).
 - **Regions:** confirm that Render (web service, background worker, Key Value) is available in an EU region, and Sentry's EU data region, in their current documentation; Supabase may use any EU region (MEMORY D-054).
 - **Supabase JWT:** decided: public keys from the JWKS endpoint (MEMORY D-053); claim names still open (K-04).
@@ -1750,3 +1756,4 @@ pull request that changes this workflow, the test stack, the full-stack tests or
 | 2026-12-30 | 1.62 | §3, §4.1, §13.4: Sentry for the API and the worker with an allow list; §11.1: form of `SENTRY_DSN`, new `RENDER_GIT_COMMIT` (T-368, MEMORY D-380) |
 | 2026-12-30 | 1.63 | §6, §8, §9.1, §9.3, §12.3, §13.2, §13.3, §13.5: the full-stack tests, their own stack, the clean-up of the test users, `deploy.yml` with the `e2e` job (T-357, T-358, MEMORY D-166) |
 | 2026-12-31 | 1.64 | §9.3, §13.3: scenario 1 of the full-stack tests with the start data; Allure results of the Playwright tests, searched before the upload, and one report of all shards (T-359, T-360, MEMORY D-167) |
+| 2026-12-31 | 1.65 | §7.4, §7.10, §11.1, §12.2, §13.5: the last day of the identity data of a deleted account, its two settings and the command `set_missing_identity_data_periods` (T-344, MEMORY D-381); §9.3, §12.3: scenario 8 of the full-stack tests and push in the test stack (T-365, MEMORY D-168) |

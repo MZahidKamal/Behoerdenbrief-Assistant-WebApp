@@ -1,9 +1,9 @@
 # Product Requirements Document (PRD)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.26
+**Document Version:** 0.27
 **Status:** Draft
-**Last updated:** 2026-12-20
+**Last updated:** 2026-12-31
 
 > This document answers **what** we are building and **why**.
 > Technical details live in other documents (see [Related Documents](#14-related-documents)).
@@ -159,7 +159,7 @@ All features below are in scope.
 | A-07 | **Duplicate check at registration:** normalised first name + last name + date of birth (case, spaces and umlaut spelling such as ü/ue ignored) are compared with existing accounts; on a match with an active account, registration is blocked with a general message ("you may already have an account; please log in or reset your password"), **without showing any email address** |
 | A-08 | Email verification: a verification code is sent by email; registration completes only after the code is entered |
 | A-09 | After first login the user must complete the profile (address); the free trial starts **only after the profile is complete** |
-| A-10 | A deleted account can be reactivated after email verification; no new free trial is granted. If the old account's identity data was already purged, the person can register a new account, again without a free trial |
+| A-10 | A deleted account can be reactivated after email verification, as long as its identity data remains (H-05: at least 90 days); no new free trial is granted. If the old account's identity data was already purged, the person can register a new account, again without a free trial |
 | A-11 | Passwords have at least 12 characters; known leaked passwords are rejected; user sessions last up to 30 days |
 
 ### 6.5 User: History and Data Control
@@ -170,7 +170,7 @@ All features below are in scope.
 | H-02 | View original uploaded images at any time |
 | H-03 | Data is kept long-term until the user deletes it |
 | H-04 | User can delete letter content (images, text, header versions, translation, explanation, chats, preview, drafts, versions); after a confirmation dialog it is deleted **permanently and immediately** (no recovery); the contact details and reference numbers that came from this letter are removed from its cases, and a case that no other uploaded letter supports is deleted (a composed letter never keeps a case alive; it keeps its own header versions and only loses its link to the case); the transaction record remains for billing |
-| H-05 | User can delete the account after entering the password again: all letters and their files are deleted permanently; the account is marked as deleted (deactivated) but not physically removed; email, name and date of birth remain for the duplicate check and reactivation until the legal retention period of the account's invoices ends, then only the identity hash remains; transaction and invoice records remain |
+| H-05 | User can delete the account after entering the password again: all letters and their files are deleted permanently; the account is marked as deleted (deactivated) but not physically removed; email, name and date of birth remain for the duplicate check and reactivation, then only the identity hash remains. They remain for 90 days when the account never got an invoice, and otherwise until the end of the 8th year after the year of the newest invoice, but at least for these 90 days (SECURITY §16.4); transaction and invoice records remain |
 | H-06 | **"Download my data":** the user can download all own data (profile, letters, header versions, translations, explanations, chats, versions, cases with contact history, transactions, invoice list) as a ZIP file; the file is available for 7 days |
 | H-07 | Accounts without login for **3 years** are deleted like H-05 after two warning emails (30 days and 7 days before) |
 
@@ -402,7 +402,7 @@ The project is successful when all of the following are met:
 | Official information changes over time | Medium | Scheduled and manual re-crawl; last indexed date visible |
 | Some official websites cannot be crawled (JavaScript-heavy, blocked) | Medium | PDF upload and text blocks as alternatives |
 | Users repeatedly create new accounts to reuse the free trial | Medium | Duplicate check on normalised name + date of birth, email verification code, trial only after profile completion, deleted accounts kept as deactivated (no new trial) |
-| Keeping name and date of birth after account deletion | Medium | Kept only until invoice retention ends; legal basis stated in the Datenschutzerklärung and checked by a lawyer |
+| Keeping name and date of birth after account deletion | Medium | Kept only for a limited time (H-05), 90 days without an invoice; legal basis stated in the Datenschutzerklärung and checked by a lawyer |
 | Letters contain health and social data (special categories) | High | Explicit consent, encryption of all letter content, data protection impact assessment before launch (SECURITY.md) |
 | Reply letters sent by email leave our system | Medium | Sent only to the user's own verified address; stated in the Datenschutzerklärung |
 | The AI recognises the wrong authority | Medium | Recognised authority shown with the explanation and changeable by the user; recognition measured on the test set (≥ 95 %) |
@@ -459,3 +459,4 @@ All project documents live in `docs/`:
 | 2026-12-18 | 0.24 | Letter header with Confirm and Edit and header versions (E-11, E-12), full Bengali translation (E-13), letter chat (E-14); R-03 uses the current header; A-04 without reference numbers; new §6.13 authority contacts, cases with contact history and new letters without upload (C-01–C-05); H-04, H-06, AD-10 and the main flow updated; §5 new terms (MEMORY D-250–D-256) |
 | 2026-12-18 | 0.25 | §14: DESIGN_HANDOFF.md added to the document list (MEMORY D-241) |
 | 2026-12-20 | 0.26 | §14: DESIGN_HANDOFF.md is the handoff to the design team (MEMORY D-296) |
+| 2026-12-31 | 0.27 | H-05, A-10 and the risk list: how long the identity data of a deleted account stays (T-344, MEMORY D-381) |

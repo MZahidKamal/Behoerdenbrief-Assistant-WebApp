@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.86
+**Document Version:** 0.87
 **Status:** Draft
-**Last updated:** 2026-12-30
+**Last updated:** 2026-12-31
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -502,7 +502,7 @@ A **data protection impact assessment (DPIA, Art. 35)** is required before launc
 |---|---|
 | Access and portability (Art. 15, 20) | **"Download my data"** in the profile: a background job builds an encrypted ZIP (profile, letters with their header versions and translations, explanations, both chats, cases with reference numbers and contacts, versions, transactions, invoices list) and offers it through a one-time download token for each ZIP file; the files are deleted after 7 days. Never inside: identity hash, key versions, storage paths, ids of the database, tokens, error codes, prompts, search queries, costs, links of Stripe, data of an admin or of other users. The file of a page without a proven malware scan (§8) is left out, and the JSON says so. Every table that belongs to a user is in the export or has a written reason; a test checks this. Cases and the chat about the explanation follow with T-411 and T-416 (MEMORY D-371) |
 | Rectification (Art. 16) | Profile editing; deadline correction; header correction (a new header version, PRD E-12) |
-| Erasure (Art. 17) | Letter deletion (immediate, permanent); account deletion (soft delete with retention, §16.4), also for a read-only account and for one with an incomplete profile. Every table is on a list of deleted or kept data with a written reason; a test checks this (MEMORY D-373). Deleted data can remain in provider backups until those backups expire **(verify Supabase backup retention)**; restored backups must re-apply deletions. The account id can stay in Sentry reports for up to 30 days after the deletion. It is a random id, and a report has no name and no email; but our database still links it to the email, name and date of birth that are kept until the end of the legal period (§16.4) |
+| Erasure (Art. 17) | Letter deletion (immediate, permanent); account deletion (soft delete with retention, §16.4), also for a read-only account and for one with an incomplete profile. Every table is on a list of deleted or kept data with a written reason; a test checks this (MEMORY D-373). Deleted data can remain in provider backups until those backups expire **(verify Supabase backup retention)**; restored backups must re-apply deletions. The account id can stay in Sentry reports for up to 30 days after the deletion. It is a random id, and a report has no name and no email; but our database still links it to the email, name and date of birth that are kept for a limited time (§16.4) |
 | Withdrawal of consent | Delete letters or the account; turn off push or email reminders |
 | Objection and complaints | Contact address in the Datenschutzerklärung |
 
@@ -513,13 +513,13 @@ A **data protection impact assessment (DPIA, Art. 35)** is required before launc
 | Letters, header versions, translations, explanations, chats, replies, files | The user deletes them, or **3 years without login** (after two warning emails, at 30 days and 7 days before) |
 | Cases, their reference numbers and contacts | Deleted with the last letter they come from (DATA_MODEL §5), or with the account |
 | Profile | Account deletion or 3-year inactivity deletion |
-| After account deletion: email, name, date of birth | End of the legal retention period of the account's invoices **(verify duration, likely 10 years)**; then name, date of birth and email are deleted, the Supabase Auth user is removed, and only `identity_hash` remains for the duplicate check (a later registration of the same person gets no trial, DATA_MODEL §5) |
+| After account deletion: email, name, date of birth | Without an issued invoice: **90 days** after the day of the deletion. With one: **31 December of the 8th year after the year of the newest invoice**, but never less than these 90 days. A draft does not count; a void or uncollectible invoice does. The deletion saves the last day in `identity_data_retained_until` (Berlin days, MEMORY D-381). On the day after it, name, date of birth and email are deleted, the Supabase Auth user is removed, and only `identity_hash` remains for the duplicate check (a later registration of the same person gets no trial, DATA_MODEL §5); T-345 builds this job. **(Verify before the launch: may the email and the date of birth stay for the whole period of the invoices, MEMORY K-34)** |
 | Transactions and token usage | Never deleted (billing and cost evidence, DATA_MODEL §5); they contain no letter content, only ids, dates and token counts |
-| Invoices | Legal retention period **(verify)** |
+| Invoices | At least 8 years from the end of the year in which they were issued (§ 14b (1) UStG, § 147 (3) AO, checked on 2026-12-31); it can get longer while a tax assessment is open. No job deletes them |
 | Data exports | Files: 7 days, or until a newer export is ready, a letter or the account is deleted (MEMORY D-373). The row (status and times, no content) stays 90 days without its files; T-347 builds this deletion (MEMORY D-371) |
 | Places of files that must be deleted (`pending_file_deletions`) | At least 1 hour, and until the storage has deleted the file (§7) |
 | Permissions for a false identity match (`shared_identity_permissions`, only the email) | Until the next daily job after the use or after the end (14 days). An account deletion does not touch them, because they belong to an email before an account exists (MEMORY D-375) |
-| After account deletion: subscriptions, date of the deletion and of the disabled login | As long as the account row; it proves the deletion and the plan of the invoices. The end date of the identity data stays empty until the period is decided (T-344) |
+| After account deletion: subscriptions, date of the deletion and of the disabled login | As long as the account row; it proves the deletion and the plan of the invoices. The last day of the identity data stays there too (T-344) |
 | Logs and Sentry | 30 days |
 | Admin audit log | 2 years |
 | Stripe events | 1 year |
@@ -653,3 +653,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-30 | 0.84 | §10a.2: the MCP server over HTTP: order of the checks, token, no browser, no stream, rows of the calls; §11: the two limits per token, parallel calls and the time limit; §12: no CORS permission for `/mcp` (T-290 – T-293, MEMORY D-277, D-278) |
 | 2026-12-30 | 0.85 | §15: Sentry for API and worker with an allow list; §13: the DSN is a secret; §16.1: what a report holds and the EU region (T-368, MEMORY D-380) |
 | 2026-12-30 | 0.86 | §15: when one error gives one report, and no report of a crash at the start; §16.3: the account id in Sentry reports after a deletion (T-368, MEMORY D-380) |
+| 2026-12-31 | 0.87 | §16.4: how long the identity data of a deleted account and the invoices stay, with the sources; the open question for a lawyer (T-344, MEMORY D-381, K-34) |
