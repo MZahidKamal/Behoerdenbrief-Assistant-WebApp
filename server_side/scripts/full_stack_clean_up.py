@@ -15,6 +15,10 @@ the container. The image does not contain it; the Compose file mounts it:
 `delete` removes the test users of all runs, also of an interrupted one.
 `count` only reads: the number of rows of each table and a short fingerprint
 of their content. Neither prints a value of a row.
+
+Two more commands only read for the tests: `trial-days` gives the days of the
+active trial plan, or null, and `accounts <address>` counts the users and the
+logins with one reserved address.
 """
 
 import argparse
@@ -32,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import database_models  # noqa: F401
 from app.core.config import Settings, load_settings
 from app.core.database import Base, create_database_engine, create_session_factory
+from app.features.billing.repository import find_active_trial_plan
 
 # Only this form is ever deleted. `example.com` is reserved for examples
 # (RFC 2606). The registration refuses `example.test`.
@@ -336,7 +341,51 @@ async def count_all_rows(session: AsyncSession) -> dict[str, str]:
     return counts
 
 
-async def _run_command(command: str, settings: Settings) -> dict[str, Any]:
+async def read_trial_duration_days(session: AsyncSession) -> int | None:
+    """Read how many days the free trial of a new user has.
+
+    Args:
+        session: The session. Nothing is changed.
+
+    Returns:
+        The days of the active trial plan, or `None` without such a plan.
+    """
+    trial_plan = await find_active_trial_plan(session)
+    return None if trial_plan is None else trial_plan.trial_duration_days
+
+
+async def count_accounts_of_address(
+    session: AsyncSession, email: str
+) -> dict[str, int]:
+    """Count what a registration with an address has left in the database.
+
+    Args:
+        session: The session. Nothing is changed.
+        email: A reserved address.
+
+    Returns:
+        The number of users and of logins in Supabase Auth.
+
+    Raises:
+        CleanUpRefusedError: The address is not a reserved one.
+    """
+    if not is_reserved_address(email):
+        raise CleanUpRefusedError("Refused: this is no address of the tests.")
+    row = (
+        await session.execute(
+            text(
+                "SELECT (SELECT count(*) FROM public.users WHERE email = :email), "
+                "(SELECT count(*) FROM auth.users WHERE email = :email)"
+            ),
+            {"email": email},
+        )
+    ).one()
+    return {"users": row[0], "logins": row[1]}
+
+
+async def _run_command(
+    command: str, address: str | None, settings: Settings
+) -> dict[str, Any]:
     engine = create_database_engine(settings.database_url)
     mailpit_client = httpx.AsyncClient(
         base_url=f"http://{settings.supabase_url.host}:{LOCAL_MAILPIT_PORT}",
@@ -353,6 +402,10 @@ async def _run_command(command: str, settings: Settings) -> dict[str, Any]:
             supabase_client,
             create_session_factory(engine)() as session,
         ):
+            if command == "trial-days":
+                return {"trial_days": await read_trial_duration_days(session)}
+            if command == "accounts":
+                return dict(await count_accounts_of_address(session, address or ""))
             if command == "count":
                 response = await mailpit_client.get("/api/v1/messages?limit=1")
                 response.raise_for_status()
@@ -379,12 +432,16 @@ async def _run_command(command: str, settings: Settings) -> dict[str, Any]:
 def main() -> None:
     """Read the command line, check the target and run the command."""
     parser = argparse.ArgumentParser(description="Clean up after full-stack tests.")
-    parser.add_argument("command", choices=("delete", "count"))
-    command: str = parser.parse_args().command
+    parser.add_argument(
+        "command", choices=("delete", "count", "trial-days", "accounts")
+    )
+    parser.add_argument("address", nargs="?")
+    arguments = parser.parse_args()
 
     settings = load_settings(environment_file=None)
     check_target_is_local_test_stack(settings)
-    print(json.dumps(asyncio.run(_run_command(command, settings)), indent=2))
+    result = asyncio.run(_run_command(arguments.command, arguments.address, settings))
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

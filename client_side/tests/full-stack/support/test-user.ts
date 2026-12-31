@@ -34,9 +34,33 @@ export function createTestUser(testInfo: TestInfo): TestUser {
   );
   return {
     email: `e2e-${runId}-${userNumber}@full-stack-tests.example.com`,
-    firstName: "Erfunden",
-    lastName: `Test${nameLetters}`,
+    firstName: "Jörg-Änne",
+    lastName: `Weiß${nameLetters}`,
     dateOfBirth: "14.05.1990",
     password: `invented-${runId}-passphrase`,
+  };
+}
+
+/**
+ * Write the name of a person in another way that means the same person
+ * (ARCHITECTURE §7.8): capital letters, "oe" for "ö", "ss" for "ß" and a
+ * space for the hyphen.
+ *
+ * @param testUser - The person with the first spelling.
+ * @returns The first and the last name in the other spelling.
+ */
+export function writeNameDifferently(
+  testUser: TestUser,
+): Pick<TestUser, "firstName" | "lastName"> {
+  const writeName = (name: string) =>
+    name
+      .replaceAll("ö", "oe")
+      .replaceAll("Ä", "Ae")
+      .replaceAll("ß", "ss")
+      .replaceAll("-", " ")
+      .toUpperCase();
+  return {
+    firstName: writeName(testUser.firstName),
+    lastName: writeName(testUser.lastName),
   };
 }
