@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.54
+**Document Version:** 2.55
 **Status:** Draft
-**Last updated:** 2026-12-30
+**Last updated:** 2026-12-31
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -3811,20 +3811,22 @@ Total: 467 tasks.
   - Note: The Playwright install, the config, the widths and the CI steps of the `frontend` job came with T-427 (MEMORY D-158). This task also gives `LLM_PROVIDER=fake` its answers: they are invented and chosen per step (`PromptStep`), and this way is refused in production like the setting itself. Until then the first call of such a client fails, so the gap is loud (MEMORY D-077)
   - Note: Done on 2026-12-30 with an own config (`playwright.full-stack.config.ts`), so the mocked E2E run stays unchanged. One test per width: register, wrong code, right code, login, own page, logout (MEMORY D-166)
 
-- [ ] **T-359** · Playwright with Allure
+- [x] **T-359** · Playwright with Allure
   - Part: frontend
   - Done when: `allure-playwright` reporter, labels, steps and screenshots on failure
   - Depends on: T-358
   - Read: RULES §10.3
   - Learn: Readable end-to-end reports
   - Note: The backend results come as one artifact per shard (`allure-results-1` to `-3`); one report of all of them works, the commands are in ARCHITECTURE §13.3. The E2E tests run in four shards, so their results need their own artifact names too (MEMORY D-163)
+  - Note: Done on 2026-12-31: own reporter, one label table, and a search of the results before the upload (MEMORY D-167). The same package closed two gaps of typed secrets (MEMORY K-137)
 
-- [ ] **T-360** · E2E: registration
+- [x] **T-360** · E2E: registration
   - Part: frontend
   - Done when: Scenario 1 of ARCHITECTURE §9.3 passes
   - Depends on: T-359, T-105, T-205
   - Read: ARCHITECTURE §9.3
   - Learn: Testing a user journey
+  - Note: Done on 2026-12-31 in `tests/full-stack/account.spec.ts`, on the phone in Bengali. `deploy.yml` adds the start data, because the trial needs a plan (MEMORY D-167)
 
 - [ ] **T-361** · E2E: letter to version 1
   - Part: frontend
@@ -4290,3 +4292,4 @@ Total: 467 tasks.
 | 2026-12-30 | 2.52 | T-368 done (MEMORY D-380); T-375: waiting time of 90 seconds at a stop, second Sentry project; T-378: test error from the real server; "Done when" of T-292 corrected: a counter of their own for failed token checks |
 | 2026-12-30 | 2.53 | T-379: what the privacy text says about Sentry; T-382: the `ERROR` lines of expected failures (MEMORY K-135) |
 | 2026-12-30 | 2.54 | T-357, T-358 done (MEMORY D-166, K-06); Notes for T-361 (scanner, stored files, tool calls of the fake, the other worker) and T-377 (`deploy.yml` exists) |
+| 2026-12-31 | 2.55 | T-359, T-360 done (MEMORY D-167, K-137) |

@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.63
+**Document Version:** 1.64
 **Status:** Draft
-**Last updated:** 2026-12-30
+**Last updated:** 2026-12-31
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
@@ -1164,7 +1164,9 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 - **External services in the full-stack tests:** Supabase Auth and Storage are **real** (the local Supabase, started with `supabase start`, locally and in CI); the AI model is **fake**; Google, Sentry and push are off. Stripe **test mode** comes with T-363. The containers have no name server, so no outside name can be reached; a fixed IP address is not blocked, and the app uses none.
 - Verification codes come from the local Mailpit (HTTP API on port 54324): the newest email to exactly this address, with a time limit of 15 seconds. This also proves that the email is really sent (MEMORY K-06).
 - **Test users** have the address `e2e-<run id>-<number>@full-stack-tests.example.com`. `scripts/full_stack_clean_up.py` deletes exactly these users with their rows, logins, emails and entries in the log of Supabase Auth: before each run (what an interrupted run has left) and after it, also after a failed test. It runs in the server container of the test stack and refuses everything except `APP_ENV=test` with the local database and the local Supabase. Its command `count` gives the number and a fingerprint of the rows of every table.
-- A trace holds session tokens, so CI makes none; only screenshots of failed tests are uploaded.
+- **Start data:** the free trial needs the seeded trial plan (DATA_MODEL §12). `deploy.yml` adds it after the migration. Locally the run only reads it and stops with a clear text when it is missing.
+- Built scenarios: 1 (T-360), with the phone in the Bengali UI, tablet and desktop in English; the texts come from `messages/`.
+- A trace holds session tokens, so CI makes none; only screenshots of failed tests and the checked Allure results are uploaded (RULES §10.3).
 - Viewports: mobile phone, tablet (iPad) and desktop.
 - Scenarios:
   1. Register → duplicate blocked for same normalised name + date of birth → verification code → login → complete profile → trial active.
@@ -1494,6 +1496,8 @@ ci.yml — on every pull request to main and every push to main:
       MEMORY D-325, D-163):
     npm ci → install the Chromium headless shell (cached)
     → Playwright E2E, one quarter of the tests (own build with invented public values)
+    → search the Allure results for secrets (counts only) → upload them, one artifact
+      per shard (e2e-allure-results-<n>; also when tests fail; kept 14 days)
     → report and results uploaded on failure, one artifact per shard, 7 days
   frontend job (after frontend-checks and frontend-e2e, always; 5 minutes; no checkout):
     fail unless both ended with exactly `success` (MEMORY D-325)
@@ -1525,8 +1529,10 @@ pull request that changes this workflow, the test stack, the full-stack tests or
     check out the commit that CI has checked
     → supabase start (output hidden, because it holds keys)
     → docker compose up (docker-compose.full-stack-tests.yml) → alembic upgrade head
+    → seed_initial_data (the trial needs a plan)
     → Playwright without mocks: phone, tablet, desktop
-    → only screenshots of failed tests uploaded as artifact
+    → search the Allure results for secrets → upload them (full-stack-allure-results,
+      also when tests fail, 14 days) and the screenshots of failed tests
   migrate job (after e2e; comes with T-377):
     stop the workers (an old one cannot save its cost after a new required column)
     → alembic upgrade head against PRODUCTION_DATABASE_URL, with a lock_timeout (T-377)
@@ -1544,6 +1550,7 @@ pull request that changes this workflow, the test stack, the full-stack tests or
 - Because migrations run before the new code starts, every migration must be **backward-compatible** with the currently running version (add first, remove in a later release).
 - Allure and Playwright reports are kept as workflow artifacts.
 - One Allure report of all backend shards (PowerShell, with the GitHub and Allure command-line tools): `gh run download <run id> --pattern "allure-results-*" --dir allure-shards`, then `allure serve (Get-ChildItem allure-shards -Directory).FullName`. Allure takes several folders at once, so nothing is merged by hand. The report shows fewer results than pytest, with and without shards (MEMORY K-103).
+- One Allure report of all mocked E2E shards: the same two commands with `--pattern "e2e-allure-results-*" --dir e2e-allure-shards` and that folder. The full-stack tests: `--name full-stack-allure-results --dir full-stack-allure`, with the run id of `deploy.yml`, then `allure serve full-stack-allure`. After a local run the results are in `client_side/allure-results/e2e` and `client_side/allure-results/full-stack`; each run first deletes the results of the run before.
 - The Redis image version in `docker-compose.yml`, `docker-compose.full-stack-tests.yml` and `ci.yml` (`services.redis.image`) is the same; `pinned-versions.test.ts` compares them, and also the Node.js and Supabase CLI versions of both workflows. Dependabot changes only the compose file, so a Redis update changes both files in one pull request (MEMORY D-180).
 
 ### 13.4 Health and operations
@@ -1742,3 +1749,4 @@ pull request that changes this workflow, the test stack, the full-stack tests or
 | 2026-12-30 | 1.61 | §3, §4.1, §7.12: the MCP server over HTTP: own route, lifespan, order of the checks, time limit, rows of the calls; §9.2: its tests; §11.1: the two MCP limits are optional; §13.5: what to check before an update of `mcp` (T-290 – T-293, T-296, T-297, MEMORY D-277, D-278) |
 | 2026-12-30 | 1.62 | §3, §4.1, §13.4: Sentry for the API and the worker with an allow list; §11.1: form of `SENTRY_DSN`, new `RENDER_GIT_COMMIT` (T-368, MEMORY D-380) |
 | 2026-12-30 | 1.63 | §6, §8, §9.1, §9.3, §12.3, §13.2, §13.3, §13.5: the full-stack tests, their own stack, the clean-up of the test users, `deploy.yml` with the `e2e` job (T-357, T-358, MEMORY D-166) |
+| 2026-12-31 | 1.64 | §9.3, §13.3: scenario 1 of the full-stack tests with the start data; Allure results of the Playwright tests, searched before the upload, and one report of all shards (T-359, T-360, MEMORY D-167) |

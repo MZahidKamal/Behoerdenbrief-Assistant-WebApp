@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.48
+**Document Version:** 0.49
 **Status:** Draft
-**Last updated:** 2026-12-30
+**Last updated:** 2026-12-31
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -381,11 +381,13 @@ Test levels, tools, scenarios and the test database: **ARCHITECTURE §9**. In ad
 
 | Rule | Detail |
 |---|---|
-| Sources | pytest (all backend levels) via `allure-pytest`, Playwright E2E via `allure-playwright`; Vitest uses its own report |
+| Sources | pytest (all backend levels) via `allure-pytest`; the mocked E2E tests and the full-stack tests via `allure-playwright` with the own reporter `client_side/tests/support/allure-reporter.ts` (MEMORY D-167); Vitest and the visual tests use their own report |
 | Labels | Every test file sets `feature` = feature name (`letters`, `replies`, `mcp_access`, …; `mcp_server` for `tests/mcp/`; `server` for shared code in `core/`, the app setup and migrations). Every test sets `story` with `allure.dynamic.story(...)` inside the test (MEMORY D-104): the PRD id when one applies (`R-06`), otherwise the document rule that the test checks (`RULES §9`, `SECURITY §15`). Example: `tests/integration/test_migration_round_trip.py` |
+| Labels of Playwright | A spec file sets no label itself. `client_side/tests/support/allure-labels.ts` gives each spec file its `feature` (the same names; `web_app` for the shared look and frame of all pages) and its stories: the PRD ids when they apply, otherwise the document rule. A new spec file gets a line there; a unit test fails when a line or a file is missing, or when a story is in no document |
 | Parameters | A value that cannot be written as UTF-8 (half of a surrogate pair) stands inside the test, never in `parametrize`, because the report cannot store it; `tests/conftest.py` stops the run before the first test |
-| Steps | Longer tests (tasks, E2E) mark their main steps as Allure steps |
+| Steps | Longer tests (tasks, E2E) mark their main steps as Allure steps. In Playwright this is `test.step`; no Allure function is used. A step name never holds a typed value |
 | Attachments | Only test data that contains no personal data; Playwright adds a screenshot on failure |
+| Public results | Everybody can read the artifacts of this repository. The results of Playwright hold only names, labels, `test.step` steps, the first line of an error and screenshots: never a trace, a page snapshot, console output or a step of the browser API. `client_side/tests/support/check-allure-results.mts` searches them in CI before the upload, with counts only; a find fails the job and stops the upload |
 | CI | Allure results of each run are uploaded as workflow artifacts, one per test shard; how to make one report of all: ARCHITECTURE §13.3 |
 
 ### 10.4 Visual regression
@@ -497,3 +499,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-28 | 0.46 | §4.1: the names in the users list are the only encrypted columns in an admin query (T-327, MEMORY D-370) |
 | 2026-12-30 | 0.47 | §5: the oldest browsers for the app code (T-464, MEMORY D-355) |
 | 2026-12-30 | 0.48 | §1.5: `npm run test:full-stack` (T-358, MEMORY D-166) |
+| 2026-12-31 | 0.49 | §10.3: Allure for the Playwright tests: labels from one table, `test.step` as step, what the public results may hold (T-359, MEMORY D-167) |

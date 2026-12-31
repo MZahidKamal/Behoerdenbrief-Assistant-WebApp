@@ -1,9 +1,9 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.79
+**Document Version:** 2.80
 **Status:** Draft
-**Last updated:** 2026-12-30
+**Last updated:** 2026-12-31
 
 > This document answers **which decisions were made and why**, which checks are still open, and what was learned.
 > The **rules themselves** live in the other documents (PRD, ARCHITECTURE, DATA_MODEL, SECURITY, RAG, API_DESIGN, RULES, UI_DESIGN, SCREENS). An entry here gives only the decision in one line, the reason, the rejected alternatives, and where the details are. If an entry and a document disagree, the document wins and the entry is corrected (with approval).
@@ -2438,6 +2438,19 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): codes from the Admin API; an own database (the app reads `auth.mfa_factors`); disabling the triggers of the tables (it changes them for everyone); a new field in `LlmRequest` for the step.
 - Details: ARCHITECTURE §8, §9.3, §12.3, §13.3; README "Full-stack tests"; MEMORY D-077, D-116, D-158, D-188, K-06, K-39, K-136
 
+#### D-167 · 2026-12-31 · T-359, T-360: Allure for the Playwright tests with safe public results, and the registration scenario
+- Status: pending (own choices of the work; the package and the scope are from the developer).
+- Decision, package (developer): `allure-playwright` 3.16.0, exact, development only. It brings `allure-js-commons`, `charenc`, `crypt`, `is-buffer` and `md5`. The mocked E2E tests and the full-stack tests use it; the visual tests do not.
+- Decision, labels (developer): one table, `tests/support/allure-labels.ts`, and a test that fails when a spec file or a line is missing. Chosen in the work: a line can have more than one story, and the test also looks for each story in its document.
+- Chosen in the work, own reporter: `tests/support/allure-reporter.ts` extends the reporter of the package and gives it less. With the plain reporter, step names hold typed values, and a failed test brings its trace and page snapshot. `detail: false` alone removes only the steps. Left are names, labels, `test.step` steps, the first line of an error and screenshots.
+- Chosen in the work, check: `tests/support/check-allure-results.mts` searches the results in CI before the upload and prints only counts. A find fails the job and stops the upload. It cannot read the text in a picture.
+- Chosen in the work, artifacts: `e2e-allure-results-<n>` and `full-stack-allure-results`, so the pattern `allure-results-*` still finds only the backend.
+- Chosen in the work, scenario 1: the second registration runs in another browser context. The days of the trial come from the plan in the database, and the expected date allows one minute of clock difference, so around midnight two dates are right.
+- Chosen in the work, script: `full_stack_clean_up.py` got two commands that only read, `trial-days` and `accounts <address>`. The clean-up itself needed no change for the trial; three runs left all 70 tables and Mailpit exactly as before.
+- Reason: the repository is public, so its artifacts can be read by others.
+- Alternatives (all not chosen): labels in each test; `detail: false` with the plain reporter; a clean-up of the results after the run; a plan that the test adds itself.
+- Details: RULES §10.3; ARCHITECTURE §9.3, §13.3; README "Test reports"; MEMORY D-104, D-153, D-163, D-166
+
 ### 2.7 User Interface (D-130 – D-149, D-230 – D-249, D-290 – D-309, D-310 – D-329, D-350 – D-369)
 
 #### D-130 · 2026-12-01 · UI components and icons
@@ -3295,7 +3308,8 @@ Status: `open` until checked; then `done` with result and date.
 | K-133 | The local MCP command can lose the token row of a cancelled search: a client ends the process 2 seconds after it has closed the input, and saving can take up to 10 seconds (D-276, D-278) | Accepted (reviewer, 2026-12-30). Production never runs this command, and over HTTP the tokens are saved |
 | K-134 | At the border of two minutes, one MCP access token can send up to 60 requests to `/mcp` in a short moment, because the limit of 30 per minute uses fixed windows (D-180, D-277) | Accepted (reviewer, 2026-12-30). The day limit of 1,000 requests counts them all |
 | K-135 | Some expected failures write an `ERROR` line, so each gives an error report that is only noise (D-380): a web page that is gone, a PDF that cannot be read and a letter that is not usable (`worker/background_tasks.py`), and a tool that ends by its time limit or a busy provider (`llm/tool_calling.py`, `mcp_server/tool_calls.py`) | Open, low priority. Decided (reviewer, 2026-12-30): these become `WARNING`, all other `ERROR` lines stay. Done in the next package that changes `background_tasks.py` or the crawler, at the latest before the launch (T-382) |
-| K-136 | After the registration, the hidden page before (`cacheComponents` keeps it in the document) still holds the typed password in its field, until the page is loaded again. Found by the full-stack tests on `/verify-code` | Done: `useClearSecretsOnLeave` empties the secret in the form state and in the field in the same step in which React hides the page, unless the request failed. Used by the registration, the login, the 2FA code step, the email code and the change of password; the login also empties the password when the code step opens. The new password after a reset link and the logout end with a full page load, so nothing stays there. Unit tests and the full-stack tests check it. A new form with a secret uses the same hook. 2026-12-30 |
+| K-136 | After the registration, the hidden page before (`cacheComponents` keeps it in the document) still holds the typed password in its field, until the page is loaded again. Found by the full-stack tests on `/verify-code` | Done: `useClearSecretsOnLeave` empties the secret in the form state and in the field in the same step in which React hides the page, unless the request failed. Used by the registration, the login, the 2FA code step, the email code and the change of password; the login also empties the password when the code step opens. The new password after a reset link and the logout end with a full page load, so nothing stays there. Unit tests and the full-stack tests check it. A new form with a secret uses the same hook. 2026-12-30. Since K-137 it also empties after a failed request |
+| K-137 | Two gaps of K-136: a sent secret stayed in the memory of the page longer than needed, and the page of the 2FA setup kept its key after the user had left it | Done: every request that sends a secret uses `lib/useSecretMutation.ts`, so React Query never keeps the secret; a received secret goes only to the page that shows it. `useClearSecretsOnLeave` now empties a form that was sent also after an error; a form that was never sent keeps its values. Leaving the 2FA setup counts as a cancel on this device (another browser tab is not leaving), and the next start removes the unfinished factor on the server, which never counts as 2FA. A new request with a secret uses the same hook. Unit tests, one E2E test and 6 mutations check it. 2026-12-31 |
 
 ## 4. Models and Evaluation Results
 
@@ -3633,3 +3647,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-30 | 2.77 | D-380: when a log line and an error count as one, and no report of a crash at the start; new K-135 (`ERROR` lines that become `WARNING`) |
 | 2026-12-30 | 2.78 | D-166: full-stack tests with their own stack and one invented AI answer per step (T-357, T-358, pending); K-06 done; K-39: both Compose files; D-380 confirmed by the developer; new K-136 (typed password in the hidden registration page) |
 | 2026-12-30 | 2.79 | K-136 done: typed secrets are cleared when the page is left; D-166 confirmed by the developer, and a run stops when the containers have other code |
+| 2026-12-31 | 2.80 | D-167: Allure for the Playwright tests with safe public results, and the registration scenario (T-359, T-360, pending); K-137 done (sent secrets and the 2FA setup key); K-136: also after a failed request |

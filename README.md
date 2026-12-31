@@ -216,7 +216,9 @@ stack. They use the same local Supabase, but they delete only their own test
 users. From the repository root:
 
 1. Start Supabase first: `supabase start`. The database must have the newest
-   tables (`docker compose exec server alembic upgrade head`).
+   tables (`docker compose exec server alembic upgrade head`) and the start data
+   (`docker compose exec server python -m app.command_line seed_initial_data`).
+   Without an active trial plan the run stops; it adds no plan itself.
 2. Start the test stack. Compose reads only the two Supabase keys from
    `server_side/.env`:
 
@@ -243,6 +245,24 @@ users. From the repository root:
 Never run `docker compose config` with this file: it prints both keys. A trace
 of a failed test in `client_side/test-results/` holds a session token of a test
 user, so never share it.
+
+### Test reports
+
+The mocked E2E tests and the full-stack tests write Allure results to
+`client_side/allure-results/e2e` and `client_side/allure-results/full-stack`.
+With the Allure command-line tool:
+
+```powershell
+allure serve client_side/allure-results/e2e
+```
+
+CI keeps the results of each shard for 14 days. This makes one report of all
+E2E shards of a run (more in ARCHITECTURE §13.3):
+
+```powershell
+gh run download <run id> --pattern "e2e-allure-results-*" --dir e2e-allure-shards
+allure serve (Get-ChildItem e2e-allure-shards -Directory).FullName
+```
 
 ## Documents
 
