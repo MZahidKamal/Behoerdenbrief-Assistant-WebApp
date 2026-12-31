@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.96
+**Document Version:** 2.97
 **Status:** Draft
 **Last updated:** 2027-01-01
 
@@ -2147,6 +2147,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Added on 2027-01-01 (free part of T-193): § 48 SGB V for the TK and § 161 SGB III for the Agentur für Arbeit, so now 63 pages (TK 12, Agentur für Arbeit 11) and 84 sources. Three texts have more facts: how long Krankengeld is paid, when the whole claim to Arbeitslosengeld ends, and Kindergeld for EU citizens. In the text about the Sperrzeit, the condition "trotz Belehrung" was missing for the own efforts; it is there now.
 - Decision (reviewer, 2026-12-31), one exception to "only from the sections": a judgment that makes a rule of a crawled page inapplicable. § 62 Abs. 1a Satz 1 EStG still excludes EU citizens without income from work for the first three months. The Court of Justice of the EU decided on 1 August 2022 (C-411/20) that EU law forbids this, when the person has the habitual residence in Germany. The answer of the Federal Government to question 12 in the Bundestag paper 21/6786 says that the Familienkassen have not applied Satz 1 and 2 since autumn 2022. Both were read on 2026-12-31. They are no seed pages, and the text says that Satz 3 still applies after three months.
 - Decision (reviewer, 2026-12-31): the two texts of the Jobcenter stay as they are. They have no room for more, and the 1 Euro rule and "no extra help under SGB XII" stand in the crawled sections.
+- Corrected on 2027-01-01, two places found by the reviewer in the check of the free part of T-193: in `arbeitsagentur-termine-und-sperrzeit`, a dismissal needs a breach of the employment contract, and giving up the work or the dismissal must cause the unemployment on purpose or by gross negligence (§ 159 SGB III); in `tk-krankengeld`, times with Verletztengeld are named, and they count towards the 78 weeks (§ 48 Abs. 3 Satz 3 SGB V). A search for the same kind of mistake found two more: the start after a running Sperrzeit in `arbeitsagentur-arbeitslos-melden`, and the one month after a Sperrzeit for a missed appointment in `jobcenter-kuerzung-bei-pflichtverletzung` (§ 32 SGB II).
 - Known limits: a changed text in the file does not reach a database that has it already. No database has the sources yet, so a change of a file is enough only until the first seed. An authority renamed before the first seed with records comes once more. The downgrade forgets the records.
 - Tested: only the TestDB, a saved law page and a fake for the embeddings. The words of 17 questions find the right text in the first three chunks; the first place needs real vectors (T-193). No crawl into a database and no paid call.
 - Reason: Rules in the task prompt. The terms of use allow only one site for the crawler (D-279).
@@ -3836,3 +3837,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-31 | 2.94 | D-391: the sources of the seed and the records of the seed (T-192, pending); K-110 and K-118 done |
 | 2026-12-31 | 2.95 | D-391 confirmed after the check of the texts: 61 pages with § 31b SGB II, eleven texts corrected (T-192) |
 | 2027-01-01 | 2.96 | D-391: 63 pages and 84 sources, three texts with more facts, and one exception for a judgment (T-193); K-135 done, its line about letters corrected; new K-138 (no report when all pages are gone at once) |
+| 2027-01-01 | 2.97 | D-391: four statements of the seed texts corrected after the check of the reviewer (T-193) |
