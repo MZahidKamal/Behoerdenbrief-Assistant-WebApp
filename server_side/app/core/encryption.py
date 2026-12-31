@@ -27,6 +27,7 @@ import json
 import logging
 import re
 import secrets
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -68,12 +69,19 @@ IDENTITY_HASH_KEY_LENGTH_IN_BYTES = 32
 # (MEMORY D-196). The settings check it; this module only defines it.
 REACTIVATION_CODE_HASH_KEY_LENGTH_IN_BYTES = 32
 
+# The case reference hash key is 32 bytes, the output length of SHA-256
+# (MEMORY D-382). The settings check it; this module only defines it.
+CASE_REFERENCE_HASH_KEY_LENGTH_IN_BYTES = 32
+
 # Joins first name, last name and date of birth (SECURITY §5.4).
 IDENTITY_PART_SEPARATOR = "|"
 
 # Starts the hashed text of a reactivation code, so it can never give the same
 # text as another HMAC use (SECURITY §5.5, MEMORY D-196).
 REACTIVATION_CODE_HASH_PREFIX = "reactivation:"
+
+# The same for a case reference (SECURITY §5.6).
+CASE_REFERENCE_HASH_PREFIX = "case-reference:"
 
 # The form of `normalise_date_of_birth`: YYYY-MM-DD. `[0-9]`, not `\d`,
 # because `\d` also matches digits of other scripts (MEMORY D-124).
@@ -630,6 +638,53 @@ def build_reactivation_code_hash(
     hashed_text = f"{REACTIVATION_CODE_HASH_PREFIX}{user_id}:{reactivation_code}"
     return _compute_hmac_sha256_hex(
         reactivation_code_hash_key, hashed_text.encode("utf-8")
+    )
+
+
+def build_case_reference_lookup_hash(
+    reference_value: str,
+    *,
+    user_id: UUID,
+    authority_id: UUID,
+    case_reference_hash_key: bytes,
+) -> str:
+    """Build the hash that finds a case by its reference number (SECURITY §5.6).
+
+    The text is `case-reference:<user_id>:<authority_id>:<normalised value>`.
+    Both ids are UUIDs in their fixed text form and the value comes last, so
+    two different inputs never give the same text. The same number of another
+    user or at another authority gives another hash.
+
+    The value is normalised here, so nobody can forget it: NFC, all white space
+    removed, upper case. Every other character stays, because "12/345" and
+    "12345" can be two cases (MEMORY D-382).
+
+    Args:
+        reference_value: The number as the header has it.
+        user_id: The owner of the case.
+        authority_id: The authority of the case.
+        case_reference_hash_key: The key from the settings
+            (`case_reference_hash_key.get_secret_value()`). The settings
+            already checked its length.
+
+    Returns:
+        HMAC-SHA256 as lowercase hex, always 64 characters.
+
+    Raises:
+        ValueError: The value has only white space. The message never shows it.
+    """
+    # `split` without an argument knows every white space of Unicode, for
+    # example the no-break space that a PDF often has inside a number.
+    normalised_value = "".join(
+        unicodedata.normalize("NFC", reference_value).split()
+    ).upper()
+    if not normalised_value:
+        raise ValueError("The reference value must not be empty.")
+    hashed_text = (
+        f"{CASE_REFERENCE_HASH_PREFIX}{user_id}:{authority_id}:{normalised_value}"
+    )
+    return _compute_hmac_sha256_hex(
+        case_reference_hash_key, hashed_text.encode("utf-8")
     )
 
 

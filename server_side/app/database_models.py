@@ -16,6 +16,7 @@ never a service or a task. So this import can never run in a circle.
 from app.features.admin import models as admin_models  # noqa: F401
 from app.features.authorities import models as authorities_models  # noqa: F401
 from app.features.billing import models as billing_models  # noqa: F401
+from app.features.cases import models as cases_models  # noqa: F401
 from app.features.file_deletion import models as file_deletion_models  # noqa: F401
 from app.features.knowledge import models as knowledge_models  # noqa: F401
 from app.features.letters import models as letters_models  # noqa: F401

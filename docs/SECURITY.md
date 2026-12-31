@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.88
+**Document Version:** 0.89
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -26,7 +26,7 @@
 | Class | Data | Where (DATA_MODEL) | Protection |
 |---|---|---|---|
 | **Letter content** (highest) | Uploaded images and PDFs, extracted text, recipient address, explanation, Bengali preview, chat, German letter text and PDFs, data exports | `letters`, `letter_pages`, `letter_explanations`, `reply_*`, file storage | Application encryption (§5) of columns **and files**; owner-only access; never in logs, never to admin |
-| **Personal data** | First and last name, date of birth, address, email; from the user's letters: reference numbers, receiver, and contact details of authority staff (officer name, phone, email) | `users`, `letter_header_versions`, `case_reference_numbers`, `case_contact_versions` | Application encryption (email excepted, needed for login and lookup); owner-only; admin sees only customer number, email and name (AD-08) |
+| **Personal data** | First and last name, date of birth, address, email; from the user's letters: reference numbers, receiver, and contact details of authority staff (officer name, phone, email) | `users`, `letter_header_versions`, `user_authority_cases`, `case_reference_numbers`, `case_contact_versions` | Application encryption (email excepted, needed for login and lookup); owner-only; admin sees only customer number, email and name (AD-08) |
 | **Identity hash** | HMAC of normalised name + date of birth | `users.identity_hash` | Keyed HMAC (§5.4); not reversible without the key |
 | **Billing data** | Stripe customer/subscription ids, payment method type, invoices | `users`, `subscriptions`, `invoices` | No card or bank data stored (§14); admin read-only |
 | **Operational data** | Transactions, token usage, tool-call log, audit log, push endpoints | `transactions`, `token_usages`, `llm_tool_calls`, `admin_audit_logs`, `push_subscriptions` | No letter content, tool input or tool result inside; the address and the keys of a push subscription are as good as secrets: never in an answer, a data export, an error or a log (MEMORY D-377) |
@@ -129,7 +129,7 @@ Provider disk encryption (Supabase, Render) is an additional layer **(verify)**,
 
 1. First deploy: add the new key to `ENCRYPTION_KEYS` of the server and the worker. `ENCRYPTION_KEY_CURRENT_VERSION` stays as it is. Wait until no old process runs any more. Server and worker start one after the other, and a process without the new key could not read what the other one writes with it.
 2. Second deploy: set `ENCRYPTION_KEY_CURRENT_VERSION` to the new key. New writes use the new key; old values stay readable. Wait again until no old process runs, and note this time: it is the last moment at which something was written with the old key.
-3. Run `start_reencryption`; the `reencrypt_with_current_key` task rewrites all columns and files in batches (ARCHITECTURE §4.3, MEMORY D-374). In a table whose content may never change (`letter_header_versions`), a trigger allows this update only when the key version in the first byte is different, the length is the same and no other column changes; the task compares the content itself before it writes (DATA_MODEL §3.5, MEMORY D-334).
+3. Run `start_reencryption`; the `reencrypt_with_current_key` task rewrites all columns and files in batches (ARCHITECTURE §4.3, MEMORY D-374). In a table whose content may never change (`letter_header_versions`, `case_reference_numbers`, `case_contact_versions`), a trigger allows this update only when the key version in the first byte is different, the length is the same and no other column changes; the task compares the content itself before it writes (DATA_MODEL §3.5, MEMORY D-334).
    - A locked reply document changes its text and its PDF together, in one `UPDATE` (DATA_MODEL §5, MEMORY D-336). The database cannot see the key of a file, but it sees the key of the text. So its trigger accepts a new PDF path only together with a new key of the text, and only in the same folder.
    - The order for every file (letter pages and reply PDFs): save the new path in `pending_file_deletions`; upload the file with the new key to this path; read both files back and compare them; then, in one transaction, change the row (only when its old path is still there), take the new path off the list and put the old path on it. A crash then leaves at most one file too many, and the cleanup job deletes it. There is never a row without its file.
    - The old file stays for one hour (`pending_file_deletions.not_before`), because a download token or a running task can still hold its path.
@@ -158,8 +158,9 @@ Rotate immediately if a key may have leaked; otherwise review yearly.
 
 ### 5.6 Case reference hash
 
-- `HMAC-SHA256(CASE_REFERENCE_HASH_KEY, case-reference:<user_id>:<authority_id>:<normalised value>)`, stored in `user_authority_cases.case_reference_lookup_hash`; the value itself is stored only encrypted (`case_reference_numbers`). Normalised: spaces removed, upper case (DATA_MODEL §3.12).
-- Separate key, never equal to `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY`, `REACTIVATION_CODE_HASH_KEY` or an encryption key. A new key needs a planned command that computes every hash again from the decrypted `case_reference_numbers` (never automatic); without it, new letters do not find their old cases.
+- `HMAC-SHA256(CASE_REFERENCE_HASH_KEY, case-reference:<user_id>:<authority_id>:<normalised value>)`, stored in `user_authority_cases.case_reference_lookup_hash` as 64 lowercase hexadecimal characters; the value itself is stored only encrypted (`user_authority_cases`, `case_reference_numbers`).
+- Normalised, in this order: Unicode NFC, all white space removed (also inside the value, and also no-break spaces), upper case. Every other character stays, because "12/345" and "12345" can be two cases. A value with only white space is refused. The one function is `build_case_reference_lookup_hash` in `core/encryption.py`; a change of it makes the stored cases unfindable (MEMORY D-382).
+- Separate key, never equal to `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY`, `REACTIVATION_CODE_HASH_KEY` or an encryption key. A new key needs a planned command that computes every hash again from the decrypted `user_authority_cases.case_reference_value_encrypted` (never automatic); without it, new letters do not find their old cases.
 
 ## 6. Database
 
@@ -655,3 +656,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-30 | 0.86 | §15: when one error gives one report, and no report of a crash at the start; §16.3: the account id in Sentry reports after a deletion (T-368, MEMORY D-380) |
 | 2026-12-31 | 0.87 | §16.4: how long the identity data of a deleted account and the invoices stay, with the sources; the open question for a lawyer (T-344, MEMORY D-381, K-34) |
 | 2026-12-31 | 0.88 | §16.3: the data export has both chats, each under its own name (T-416, MEMORY D-390) |
+| 2026-12-31 | 0.89 | §5.6: the exact normalisation and form of the case reference hash; §5.3: the history of the cases can only get a new key; §2: `user_authority_cases` holds a number too (T-410, MEMORY D-382) |

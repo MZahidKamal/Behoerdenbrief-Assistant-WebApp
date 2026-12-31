@@ -390,6 +390,7 @@ jobs:
           IDENTITY_HASH_KEY: "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
           RATE_LIMIT_IP_HASH_KEY: "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8="
           REACTIVATION_CODE_HASH_KEY: "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8="
+          CASE_REFERENCE_HASH_KEY: "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8="
           SUPABASE_URL: https://supabase.example.test
           SUPABASE_JWT_ISSUER: https://supabase.example.test/auth/v1
           SUPABASE_SECRET_KEY: sb_secret_invented_test_key
@@ -649,6 +650,7 @@ jobs:
           IDENTITY_HASH_KEY: "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
           RATE_LIMIT_IP_HASH_KEY: "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8="
           REACTIVATION_CODE_HASH_KEY: "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8="
+          CASE_REFERENCE_HASH_KEY: "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8="
           SUPABASE_URL: https://supabase.example.test
           SUPABASE_JWT_ISSUER: https://supabase.example.test/auth/v1
           SUPABASE_SECRET_KEY: sb_secret_invented_test_key
@@ -662,6 +664,7 @@ jobs:
             --env ENCRYPTION_KEY_CURRENT_VERSION --env IDENTITY_HASH_KEY \
             --env RATE_LIMIT_IP_HASH_KEY \
             --env REACTIVATION_CODE_HASH_KEY \
+            --env CASE_REFERENCE_HASH_KEY \
             --env SUPABASE_URL --env SUPABASE_JWT_ISSUER \
             --env SUPABASE_SECRET_KEY --env SUPABASE_PUBLISHABLE_KEY \
             behoerdenbrief-server:ci

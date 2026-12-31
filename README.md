@@ -63,9 +63,9 @@ ARCHITECTURE §12.4.
    supabase seed buckets
    ```
 
-5. Add a local encryption key, a local identity hash key and a local rate
-   limit IP hash key to `server_side/.env`. The app does not start without
-   them (MEMORY D-121, D-124, D-181). In `server_side/`, make a new random key:
+5. Add a local encryption key and four local hash keys to `server_side/.env`.
+   The app does not start without them (MEMORY D-121, D-124, D-181, D-196,
+   D-382). In `server_side/`, make a new random key:
 
    ```powershell
    uv run python -c "import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"
@@ -75,9 +75,10 @@ ARCHITECTURE §12.4.
    `ENCRYPTION_KEY_CURRENT_VERSION=1`. Run the command a second time and set
    `IDENTITY_HASH_KEY=<the second printed key>`. Run it a third time and set
    `RATE_LIMIT_IP_HASH_KEY=<the third printed key>`. Run it a fourth time and
-   set `REACTIVATION_CODE_HASH_KEY=<the fourth printed key>`. The four keys
-   must be different, or the app does not start. These keys are only for your
-   computer; production gets its own new keys (T-375).
+   set `REACTIVATION_CODE_HASH_KEY=<the fourth printed key>`. Run it a fifth
+   time and set `CASE_REFERENCE_HASH_KEY=<the fifth printed key>`. The five
+   keys must be different, or the app does not start. These keys are only for
+   your computer; production gets its own new keys (T-375).
 
 6. Add the four Supabase settings to `server_side/.env`. The app does not
    start without them (MEMORY D-176, D-183):

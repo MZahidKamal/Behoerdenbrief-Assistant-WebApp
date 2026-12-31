@@ -17,6 +17,7 @@ from app.core.download_tokens import RedisDownloadTokenStore
 from app.core.encryption import EncryptionKeys
 from app.core.error_reports import ErrorReportMiddleware
 from app.core.general_rate_limit_middleware import GeneralRateLimitMiddleware
+from app.core.identity_data_retention import IdentityDataRetention
 from app.core.logging import RequestIdMiddleware
 from app.core.rate_limit import RateLimiter, RedisRateLimitCounterStore
 from app.core.rate_limit_groups import build_rate_limit_groups
@@ -249,6 +250,25 @@ def test_create_app_stores_identity_hash_key_and_encryption_keys() -> None:
     assert getattr(state, "identity_hash_key", None) == settings.identity_hash_key
     assert getattr(state, "encryption_keys", None) == EncryptionKeys.from_settings(
         settings
+    )
+
+
+def test_create_app_uses_the_two_settings_of_the_retention_period(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story("SECURITY §16.4")
+
+    # Arrange: not the default values, so fixed numbers in `create_app` fail.
+    monkeypatch.setenv("IDENTITY_DATA_RETENTION_YEARS_AFTER_INVOICE", "11")
+    monkeypatch.setenv("IDENTITY_DATA_RETENTION_DAYS_AFTER_DELETION", "33")
+
+    # Act
+    application = create_app()
+
+    # Assert
+    retention = getattr(application.state, "identity_data_retention", None)
+    assert retention == IdentityDataRetention(
+        years_after_invoice=11, days_after_deletion=33
     )
 
 

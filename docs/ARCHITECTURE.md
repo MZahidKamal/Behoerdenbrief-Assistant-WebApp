@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.66
+**Document Version:** 1.67
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -685,6 +685,8 @@ Account: user confirms account deletion
     users.identity_data_retained_until = the last day on which they stay
     (core/identity_data_retention.py; billing.service gives the newest invoice)
     all letters deleted as above, all data exports ended
+    all cases deleted after the letters (cases.service; the row of the user stays,
+    so no cascade does it)
     push subscriptions deleted; Stripe subscription cancelled (planned, T-338)
 → transaction and invoice records stay (PRD H-05)
 → after the commit: end all sessions, disable the Supabase Auth user and save
@@ -1264,7 +1266,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `IDENTITY_HASH_KEY` | Secret key for the HMAC identity hash used by the duplicate check (DATA_MODEL.md). One key of 32 random bytes in standard base64, no versions; must not be equal to any key in `ENCRYPTION_KEYS`. Required. Permanent: replaced only if it leaked (SECURITY §5.4, MEMORY D-124) |
 | `RATE_LIMIT_IP_HASH_KEY` | Secret key for the HMAC of client IP addresses in the rate limit counters, so Redis never holds an address. Also used for the HMAC of `email:` and the lowercase email in the limits per email of the signup code check, of the signup code resend and of the password reset request, so Redis never holds an email (MEMORY D-191, D-192, D-193). One key of 32 random bytes in standard base64, no versions; must not be equal to `IDENTITY_HASH_KEY` or to any key in `ENCRYPTION_KEYS`. Required (SECURITY §11, MEMORY D-181) |
 | `REACTIVATION_CODE_HASH_KEY` | Secret key for the HMAC of reactivation codes, so the database never holds a code (SECURITY §5.5, MEMORY D-195). One key of 32 random bytes in standard base64, no versions; must not be equal to `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY` or any key in `ENCRYPTION_KEYS`. Required (MEMORY D-196) |
-| `CASE_REFERENCE_HASH_KEY` | Secret key for the HMAC that finds a case by its reference number (SECURITY §5.6, MEMORY D-252). One key of 32 random bytes in standard base64, no versions; must not be equal to `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY`, `REACTIVATION_CODE_HASH_KEY` or any key in `ENCRYPTION_KEYS`. Required from T-410 on |
+| `CASE_REFERENCE_HASH_KEY` | Secret key for the HMAC that finds a case by its reference number (SECURITY §5.6, MEMORY D-252). One key of 32 random bytes in standard base64, no versions; must not be equal to `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY`, `REACTIVATION_CODE_HASH_KEY` or any key in `ENCRYPTION_KEYS`. Required, without a default (MEMORY D-382) |
 | `MAX_UPLOAD_MB` | Upload size limit (10) |
 | `MAX_PAGES_PER_LETTER` | Page limit per letter (10) |
 | `MAX_UPLOAD_REQUEST_MB` | Size limit of a whole upload request (30, API_DESIGN §1.8) |
@@ -1762,3 +1764,4 @@ pull request that changes this workflow, the test stack, the full-stack tests or
 | 2026-12-31 | 1.64 | §9.3, §13.3: scenario 1 of the full-stack tests with the start data; Allure results of the Playwright tests, searched before the upload, and one report of all shards (T-359, T-360, MEMORY D-167) |
 | 2026-12-31 | 1.65 | §7.4, §7.10, §11.1, §12.2, §13.5: the last day of the identity data of a deleted account, its two settings and the command `set_missing_identity_data_periods` (T-344, MEMORY D-381); §9.3, §12.3: scenario 8 of the full-stack tests and push in the test stack (T-365, MEMORY D-168) |
 | 2026-12-31 | 1.66 | The letter chat: §4.2: what both chats share and the new modules; §7.2: its way; §7.11: the largest excess of one letter with two chats; §11.1: `PROMPT_VERSION_EXPLANATION_CHAT` exists (T-416, MEMORY D-390) |
+| 2026-12-31 | 1.67 | §7.4: the deletion of an account takes the cases after the letters; §11.1: `CASE_REFERENCE_HASH_KEY` is required now (T-410, MEMORY D-382) |

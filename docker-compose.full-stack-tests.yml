@@ -38,6 +38,7 @@ x-backend: &backend
     IDENTITY_HASH_KEY: ZnVsbC1zdGFjay10ZXN0cy1pZGVudGl0eS1rZXktLS0=
     RATE_LIMIT_IP_HASH_KEY: ZnVsbC1zdGFjay10ZXN0cy1pcC1hZGRyZXNzLWtleS0=
     REACTIVATION_CODE_HASH_KEY: ZnVsbC1zdGFjay10ZXN0cy1yZWFjdGl2YXRpb24ta2U=
+    CASE_REFERENCE_HASH_KEY: ZnVsbC1zdGFjay10ZXN0cy1jYXNlLXJlZmVyZW5jZS0=
     # All tests come from one address. The limits per user and per email keep
     # their normal values.
     RATE_LIMIT_PER_MINUTE_IP: "10000"

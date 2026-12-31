@@ -18,6 +18,7 @@ import pytest
 from app.core.config import load_settings
 from app.core.encryption import (
     AUTHENTICATION_TAG_LENGTH_IN_BYTES,
+    CASE_REFERENCE_HASH_KEY_LENGTH_IN_BYTES,
     IDENTITY_HASH_KEY_LENGTH_IN_BYTES,
     KEY_LENGTH_IN_BYTES,
     NONCE_LENGTH_IN_BYTES,
@@ -27,6 +28,7 @@ from app.core.encryption import (
     JsonValue,
     _compute_hmac_sha256_hex,
     _encrypt_bytes_with_nonce,
+    build_case_reference_lookup_hash,
     build_identity_hash,
     build_reactivation_code_hash,
     decrypt_bytes,
@@ -99,6 +101,13 @@ TEST_BENGALI_TEXT = "ফর্মটি পূরণ করুন"
 
 # The rule the identity hash tests check (SECURITY §5.4, MEMORY D-124).
 IDENTITY_HASH_STORY = "SECURITY §5.4"
+
+# The rule the case reference hash tests check, with an invented key and
+# invented ids (SECURITY §5.6, MEMORY D-382).
+CASE_REFERENCE_HASH_STORY = "SECURITY §5.6"
+TEST_CASE_REFERENCE_HASH_KEY = bytes([6]) * CASE_REFERENCE_HASH_KEY_LENGTH_IN_BYTES
+TEST_CASE_USER_ID = UUID("12345678-1234-5678-1234-567812345678")
+TEST_CASE_AUTHORITY_ID = UUID("87654321-4321-8765-4321-876543218765")
 
 # The rule the reactivation code hash tests check, and an invented key for them
 # (SECURITY §5.5, MEMORY D-196).
@@ -1105,3 +1114,89 @@ def test_build_reactivation_code_hash_differs_when_user_id_differs() -> None:
 
     # Assert
     assert first_hash != second_hash
+
+
+def _build_case_hash(
+    reference_value: str,
+    user_id: UUID = TEST_CASE_USER_ID,
+    authority_id: UUID = TEST_CASE_AUTHORITY_ID,
+    case_reference_hash_key: bytes = TEST_CASE_REFERENCE_HASH_KEY,
+) -> str:
+    return build_case_reference_lookup_hash(
+        reference_value,
+        user_id=user_id,
+        authority_id=authority_id,
+        case_reference_hash_key=case_reference_hash_key,
+    )
+
+
+@pytest.mark.parametrize(
+    "reference_value",
+    [
+        "BG-\u00c4/12345",
+        "BG-A\u0308/12345",
+        "bg-\u00e4/12345",
+        " BG-\u00c4 / 123 45\n",
+        "BG-\u00c4/123\u00a045",
+        "BG-\u00c4/123\u202f45",
+        "\tbg-a\u0308/\u20091 2345",
+    ],
+    ids=[
+        "normalised",
+        "decomposed_letter",
+        "lower_case",
+        "spaces_and_line_break",
+        "no_break_space",
+        "narrow_no_break_space",
+        "all_together",
+    ],
+)
+def test_case_reference_hash_gives_the_known_answer(reference_value: str) -> None:
+    allure.dynamic.story(CASE_REFERENCE_HASH_STORY)
+
+    # The answer was computed once without our code, over the text
+    # `case-reference:<user id>:<authority id>:BG-Ä/12345`. A change of it would
+    # make every stored case unfindable.
+    assert _build_case_hash(reference_value) == (
+        "a7110cd2c0bdc59d8e9de0efd73ae540ddde0f9fe75864fad9f8fb44cd1bdf2f"
+    )
+
+
+@pytest.mark.parametrize(
+    "other_value",
+    ["12345", "12-345", "12/3450", "012/345", "12/345."],
+    ids=["no_slash", "hyphen", "one_digit_more", "leading_zero", "full_stop"],
+)
+def test_case_reference_hash_keeps_every_other_character(other_value: str) -> None:
+    allure.dynamic.story(CASE_REFERENCE_HASH_STORY)
+
+    # "12/345" and "12345" can be two cases (MEMORY D-382).
+    assert _build_case_hash(other_value) != _build_case_hash("12/345")
+
+
+def test_case_reference_hash_differs_for_another_user_authority_or_key() -> None:
+    allure.dynamic.story(CASE_REFERENCE_HASH_STORY)
+
+    # Act
+    hashes = {
+        _build_case_hash("12/345"),
+        _build_case_hash("12/345", user_id=UUID(int=1)),
+        _build_case_hash("12/345", authority_id=UUID(int=1)),
+        _build_case_hash("12/345", case_reference_hash_key=bytes([7]) * 32),
+        # The two ids are not interchangeable.
+        _build_case_hash(
+            "12/345", user_id=TEST_CASE_AUTHORITY_ID, authority_id=TEST_CASE_USER_ID
+        ),
+    }
+
+    # Assert
+    assert len(hashes) == 5
+
+
+@pytest.mark.parametrize("empty_value", ["", " \t\n\u00a0"], ids=["empty", "spaces"])
+def test_case_reference_hash_refuses_an_empty_value(empty_value: str) -> None:
+    allure.dynamic.story(CASE_REFERENCE_HASH_STORY)
+
+    # All letters without a number would else land in one case.
+    with pytest.raises(ValueError, match="must not be empty"):
+        _build_case_hash(empty_value)

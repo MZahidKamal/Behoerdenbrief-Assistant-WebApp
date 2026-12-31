@@ -52,6 +52,12 @@ TABLES_LEFT_OUT: Final = {
     "shared_identity_permissions": (
         "Only the email, which is in the export, and it is there for days."
     ),
+    # Nothing writes these four tables before T-411, which puts them into the
+    # export.
+    "user_authority_cases": "Always empty until T-411.",
+    "letter_cases": "Always empty until T-411.",
+    "case_reference_numbers": "Always empty until T-411.",
+    "case_contact_versions": "Always empty until T-411.",
 }
 
 

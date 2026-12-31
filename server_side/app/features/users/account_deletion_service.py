@@ -29,6 +29,7 @@ from app.core.security import (
     VerifiedAccessToken,
 )
 from app.features.billing import invoice_service
+from app.features.cases import service as cases_service
 from app.features.file_deletion import service as file_deletion_service
 from app.features.letters import service as letters_service
 from app.features.notifications import push_subscription_service
@@ -65,7 +66,7 @@ async def delete_account(
     identity_data_retention: IdentityDataRetention,
     clock: Clock,
 ) -> None:
-    """Delete the account of the token with all its letters.
+    """Delete the account of the token with all its letters and cases.
 
     The email, the identity, the transactions, the plan and the invoices stay
     (DATA_MODEL §5). `identity_data_retained_until` says how long the email and
@@ -115,6 +116,9 @@ async def delete_account(
         ),
     )
     await letters_service.delete_all_letters_of_user(database_session, user_id)
+    # After the letters, in the order of the locks (MEMORY D-382). The row of
+    # the user stays, so no cascade takes the cases.
+    await cases_service.delete_all_cases_of_user(database_session, user_id)
     # No device of the user may get a message any more.
     await push_subscription_service.delete_all_push_subscriptions_of_user(
         database_session, user_id

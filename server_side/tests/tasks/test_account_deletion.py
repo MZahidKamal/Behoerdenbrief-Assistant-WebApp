@@ -71,10 +71,14 @@ DELETED_TABLES: Final = {
     "reply_previews",
     "reply_documents",
     "reminders",
+    "letter_cases",
+    "case_reference_numbers",
+    "case_contact_versions",
 }
 
-# These rows go away only with the account.
-TABLES_DELETED_WITH_THE_ACCOUNT: Final = {"push_subscriptions"}
+# These rows go away only with the account. A case without letters stays until
+# T-411 deletes it together with its last letter.
+TABLES_DELETED_WITH_THE_ACCOUNT: Final = {"push_subscriptions", "user_authority_cases"}
 
 # Every table here needs a reason. Only the owner of the project may add one.
 KEPT_TABLES: Final = {
@@ -369,6 +373,12 @@ def test_nothing_of_the_letters_is_left(
     # Assert: only the rows of the other user are left in these tables.
     for table_name in DELETED_TABLES:
         assert new_rows[table_name] == foreign_rows[table_name], table_name
+    # The case of the user goes with the account, the one of the other user stays.
+    assert len(old_rows["user_authority_cases"]) == 2
+    kept_cases = (foreign_rows if is_account_deleted else old_rows)[
+        "user_authority_cases"
+    ]
+    assert new_rows["user_authority_cases"] == kept_cases
     # The places of the files wait in one table and are nowhere else.
     waiting_rows = new_rows.pop("pending_file_deletions")
     dumped_rows = json.dumps(new_rows, ensure_ascii=False)
