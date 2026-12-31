@@ -104,6 +104,7 @@ async def test_get_letter_shows_exactly_the_planned_fields(
         "authority_changed_by_user_at": "2026-12-05T12:00:00Z",
         "letter_kind": "uploaded",
         "letter_date": "2026-11-30",
+        "is_header_confirmed": False,
         "deadline": {
             "extracted_deadline": "2026-12-20",
             "user_deadline": "2026-12-18",

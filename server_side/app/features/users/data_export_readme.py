@@ -13,6 +13,7 @@ If there is more than one part, please download all of them.
 
 What is inside:
 - account.json: your profile, your address and your settings
+- cases.json: your cases with their numbers and contacts
 - transactions.json: the list of your transactions
 - billing.json: your subscription and your invoices
 - letters: one folder for each letter, with the original pages, the text, the
@@ -33,6 +34,7 @@ ZIP ফাইলের সংখ্যা (অংশ): {part_count}
 
 ভেতরে যা আছে:
 - account.json: আপনার প্রোফাইল, ঠিকানা ও সেটিংস
+- cases.json: অফিসে আপনার চলমান বিষয়গুলো (Vorgang), সেগুলোর নম্বর ও যোগাযোগের তথ্য
 - transactions.json: আপনার চিঠির কাজের তালিকা
 - billing.json: আপনার সাবস্ক্রিপশন ও ইনভয়েস
 - letters: প্রতিটি চিঠির জন্য একটি করে ফোল্ডার। এতে আছে মূল পৃষ্ঠা, চিঠির লেখা,

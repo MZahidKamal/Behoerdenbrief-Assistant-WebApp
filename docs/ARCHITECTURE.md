@@ -330,6 +330,8 @@ Both chats of a letter share what is the same (MEMORY D-390): `chat_answer_start
 
 The `billing/` feature has `overview_service.py` for the page of the plan. It asks `transactions` for the usage, and `transactions` asks `billing/service.py` for the plan, so both in one module would be an import circle (MEMORY D-226).
 
+`letters` and `cases` need each other: `letters/header_service.py` and `letters/service.py` call `cases`, and `cases` reads the header and the confirmation times. So of `letters`, `cases` imports only `current_header_service.py`, `header_repository.py` and the schemas of the header. The first two must never import another feature (MEMORY D-383).
+
 The `users/` feature has `notification_settings_service.py` for the reminder settings. New days change the reminders of all letters, so it asks `letters/service.py`, which asks `notifications/service.py`. `letters/service.py` asks `users/service.py` for the days, so both in one module would be an import circle (MEMORY D-228). A test proves the import direction. The data export has the same split into two modules (§7.10, MEMORY D-371). `account_deletion_service.py` deletes an account and asks `letters/service.py` for its letters, so it is a module of its own too (MEMORY D-373).
 
 The `file_deletion/` feature imports no other feature, so each of them can hand over files (MEMORY D-373).
@@ -546,8 +548,9 @@ client_side/
 8.  Browser shows the header box (Confirm, Edit), the Bengali translation with bold reference numbers, the
     letter chat, and the explanation: recognised authority, deadline on top, actions, reply needed (yes/no),
     sources, disclaimer
-8a. User confirms or corrects the header → letters.service saves it (a correction is a new version)
-    → cases.service rebuilds the cases, reference numbers and contacts of this letter in the same transaction
+8a. User confirms or corrects the header → letters.header_service saves it (a correction is a new version)
+    → cases.case_rebuild_service rebuilds the cases, reference numbers and contacts of this letter in the
+    same transaction. Locks: the user, the letter, then the cases of this user (MEMORY D-228, D-383)
 9.  User corrects or adds the deadline → letters.service saves the user value
     → notifications.service reschedules the reminders in the same transaction: missing days are added,
       scheduled ones that no longer fit are deleted. New days in the settings do the same for all letters
@@ -669,8 +672,10 @@ Letter: user confirms deletion dialog
 → letters.service (one database transaction, lock order MEMORY D-228):
     lock the account (shared) and the letter
     write the places of all page files and reply PDFs into pending_file_deletions
+    lock the cases of the user (cases.service)
     delete the letter: pages, extracted text, explanation, Bengali preview, chat, draft,
-    versions and reminders go with it
+    versions, reminders and its rows in the cases go with it
+    delete the cases that no uploaded letter supports any more
     transaction record stays (letter reference removed; tokens and dates kept)
     end all data exports of the user (§7.10)
 → after the commit: send delete_pending_files
@@ -1765,3 +1770,4 @@ pull request that changes this workflow, the test stack, the full-stack tests or
 | 2026-12-31 | 1.65 | §7.4, §7.10, §11.1, §12.2, §13.5: the last day of the identity data of a deleted account, its two settings and the command `set_missing_identity_data_periods` (T-344, MEMORY D-381); §9.3, §12.3: scenario 8 of the full-stack tests and push in the test stack (T-365, MEMORY D-168) |
 | 2026-12-31 | 1.66 | The letter chat: §4.2: what both chats share and the new modules; §7.2: its way; §7.11: the largest excess of one letter with two chats; §11.1: `PROMPT_VERSION_EXPLANATION_CHAT` exists (T-416, MEMORY D-390) |
 | 2026-12-31 | 1.67 | §7.4: the deletion of an account takes the cases after the letters; §11.1: `CASE_REFERENCE_HASH_KEY` is required now (T-410, MEMORY D-382) |
+| 2026-12-31 | 1.68 | §4.2: how `letters` and `cases` use each other; §7.1: the services and locks of step 8a; §7.4: a deleted letter takes the cases without an uploaded letter with it (T-409, T-411, T-413, MEMORY D-383) |

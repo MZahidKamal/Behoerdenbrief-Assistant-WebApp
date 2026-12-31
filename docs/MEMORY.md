@@ -1169,6 +1169,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (reviewer), settings: days from the largest to the smallest, so equal settings look equal. New days change all letters with a deadline after today, also letters that are not ready, with sets and not letter by letter. Measured with 1,000 letters on the TestDB: 7 statements for the whole request, 0.7 to 0.8 seconds for 60 days (60,000 rows added), 0.2 to 0.3 seconds back to one day.
 - Chosen in the work, lock order: **row of the user, then letters by `id`, then reminders.** A new deadline takes `FOR SHARE` on the user, so two letters of one user change together, then the `UPDATE` of the letter. The settings take `FOR NO KEY UPDATE` on the user and `FOR KEY SHARE` on the letters, so no letter disappears in between.
 - Compared with the lock order: the day of the last login, the change of the own data, registration and identity hash, the upload, the deletion of a letter, the claim of background work and the job for stuck work. None locks a letter first and the user afterwards, so no deadlock was found. A new place that locks both must follow the order.
+- Added with D-383 (T-411): the lock for the cases of one user comes **after the letters and before every row of a case**. So the whole order is: user, letters by `id`, cases of the user, rows of the cases. Nobody may wait for a user row or a letter while holding the lock of the cases.
 - Chosen in the work, deleted in between: a letter gives 404, a missing account 401, an account set to deleted 403 `account_deleted` as everywhere (API_DESIGN §2.2). Nothing is left behind.
 - Decision (reviewer), later tasks: the daily job sets `sent` after the provider has accepted the message, because a missed deadline is worse than a second message; email and push are separate (T-321). A letter task whose account, user row or letter is gone ends without a result and without a retry, but records its used tokens where the rows allow it (T-230).
 - Known limit: when the user changes the deadline or the days away and back on the same day, the reminder of today does not come back.
@@ -1416,6 +1417,28 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: the tables hold personal data, so a mistake in the code of T-411 must not mix two users or two letters.
 - Alternatives (all not chosen): the hash as bytea; a check of the owner only in the service; single foreign keys to letters, cases and versions; `source_letter_date` always required; `other` in the history; one rule for all five contact values together.
 - Details: `core/encryption.py`, `core/config.py`, `features/cases/`, migration `add_case_tables`; DATA_MODEL §3.12, §4, §5, §7–§9; SECURITY §5.3, §5.6; ARCHITECTURE §7.4, §11.1; API_DESIGN §4.4; TASKS T-411, T-412, T-413, T-338; MEMORY D-228, D-252, D-334, D-371, D-373
+
+#### D-383 · 2026-12-31 · T-409, T-411, T-412, T-413: the header API and the cases
+- Status: confirmed by the developer (2026-12-31). Source of the decisions: the reviewer; "chosen in the work" marks own choices.
+- Decision (developer), wording: a case is "চলমান বিষয় (Vorgang)" in Bengali, because "কেস" can be read as a court case. T-414 and the pages for the cases use it too, until the developer approves other texts.
+- Decision, first edit: a correction before the first confirmation makes version 2, confirmed at once. Version 1 stays unconfirmed, and a later confirmation gives `409 header_already_confirmed`.
+- Decision, limit: at most 100 header versions for one letter, because `GET` returns all of them; then `409 header_version_limit_reached`.
+- Decision, one after the other: all work that changes the cases of one user takes one lock for this user, after the lock of the letter. Without it, one transaction can delete a case "without a letter" while another one links a letter to it, and the `CASCADE` removes the new link without an error.
+- Decision, current numbers: for each kind, all numbers of the newest letter with this kind are current. The number of the case comes first, every further tie has a fixed order.
+- Decision: a header that the API accepts, and every header of the AI, can be saved with its cases. Many invented headers with fixed seeds prove it.
+- Chosen in the work, texts of the user: a control character, a half of a character or only invisible signs give `422`; a number needs a letter or a digit, as for the AI.
+- Chosen in the work, texts of the AI: a field with only invisible signs becomes empty, and the email has the same check as for the user. So the user can always save the header of the AI again.
+- Chosen in the work: every field of a sent header is required, so a forgotten one never deletes a value.
+- Chosen in the work: a ready letter without a header version (until T-405) gives `409 invalid_state`.
+- Chosen in the work, rebuild: a case that stays keeps its id, label and number. The same number twice in one header is one case with the label of the first one, but each entry has its own row in the history.
+- Chosen in the work, lock: an advisory lock with the name `cases:<user id>`. A lock of the user row would also stop work that changes no case.
+- Chosen in the work, export: one file `cases.json` for all cases, without ids; the letters name their numbers in their own files.
+- Known limit: the label is not encrypted (D-382), so a text that the user types there is readable in the database.
+- Known limit: a page that reads a case while a letter of it changes can show the state between two queries once; the next read is right.
+- Known limit: the email library refuses addresses that end in `.test`, so the tests that send a header use `.example`.
+- Reason: rules in the task prompt; the cases hold personal data, and a lost link gives no error.
+- Alternatives (all not chosen): no lock for the cases; only one current number for each kind (the rule of API_DESIGN §4.4 before this task).
+- Details: `features/letters/header_service.py`, `features/cases/case_rebuild_service.py`; `test_letter_header.py`, `test_cases.py`, `test_case_races.py`, `test_invented_headers.py`; API_DESIGN §1.12, §4.3–§4.5; DATA_MODEL §5; TASKS T-281, T-405, T-414, T-417, T-418; MEMORY D-228, D-252, D-255, D-371, D-382
 
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349, D-390 – D-409)
 
@@ -3717,3 +3740,5 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-31 | 2.83 | D-390 confirmed by the developer; when its trial runs |
 | 2026-12-31 | 2.84 | D-382: the tables of the cases and their hash key (T-410, pending) |
 | 2026-12-31 | 2.85 | D-382 confirmed by the developer |
+| 2026-12-31 | 2.86 | D-383: the header API and the cases (T-409, T-411, T-412, T-413, pending); D-228: the lock for the cases in the lock order |
+| 2026-12-31 | 2.87 | D-383 confirmed by the developer, with the Bengali word for a case and the third known limit |

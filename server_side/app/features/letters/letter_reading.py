@@ -14,13 +14,14 @@ error holds a text of the letter (SECURITY §15).
 from collections.abc import Sequence
 from datetime import date
 
-from email_validator import EmailNotValidError, validate_email
 from pydantic import JsonValue
 
 from app.features.letters.answer_checks import (
     check_deadline,
     collapse_spaces,
     cut_text,
+    has_visible_text,
+    is_email_address,
     log_shorter_field,
     read_answer_date,
     tidy_line,
@@ -35,7 +36,6 @@ from app.features.letters.constants import (
     MAX_EXTRACTED_TEXT_CHARACTERS,
     MAX_HEADER_ADDRESS_CHARACTERS,
     MAX_HEADER_ADDRESS_LINES,
-    MAX_HEADER_EMAIL_CHARACTERS,
     MAX_LETTER_PAGE_IMAGES,
     MAX_LETTER_SEARCH_QUERIES,
     MAX_OFFICER_NAME_CHARACTERS,
@@ -268,7 +268,7 @@ def _check_phone(phone: str | None) -> str | None:
     if len(phone_text) > MAX_PHONE_CHARACTERS:
         log_shorter_field("sender.phone", len(phone_text), 0)
         return None
-    return phone_text or None
+    return phone_text if has_visible_text(phone_text) else None
 
 
 def _check_email(email: str | None) -> str | None:
@@ -276,13 +276,7 @@ def _check_email(email: str | None) -> str | None:
     email_text = collapse_spaces(email)
     if not email_text:
         return None
-    try:
-        validate_email(email_text, check_deliverability=False, allow_smtputf8=False)
-    except EmailNotValidError:
-        is_valid = False
-    else:
-        is_valid = len(email_text) <= MAX_HEADER_EMAIL_CHARACTERS
-    if is_valid:
+    if is_email_address(email_text):
         return email_text
     log_shorter_field("sender.email", len(email_text), 0)
     return None
@@ -308,7 +302,7 @@ def _check_address(address: str | None, field_name: str) -> str | None:
     # The city stands at the end. A cut address would send a reply to a wrong
     # place, so a too long one is dropped.
     lines = [collapse_spaces(line) for line in (address or "").split("\n")]
-    filled_lines = [line for line in lines if line]
+    filled_lines = [line for line in lines if has_visible_text(line)]
     full_address = "\n".join(filled_lines)
     if (
         len(filled_lines) > MAX_HEADER_ADDRESS_LINES

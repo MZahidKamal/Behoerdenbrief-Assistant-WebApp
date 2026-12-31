@@ -47,6 +47,7 @@ from app.integrations.storage.base import (
     StorageRequestRefusedError,
 )
 from tests.support.allure_stories import story
+from tests.support.case_rows import INVENTED_REFERENCE_VALUE
 from tests.support.data_exports import (
     ACCOUNT_ADDRESS,
     AUTHORITY_NAME,
@@ -188,6 +189,7 @@ def test_the_export_has_every_value_of_the_account(world: DataExportWorld) -> No
         f"{FIRST_FOLDER}/reply-version-1.pdf",
         f"{FIRST_FOLDER}/reply-draft.pdf",
         "account.json",
+        "cases.json",
         "transactions.json",
         "billing.json",
         "README.txt",
@@ -239,6 +241,23 @@ def test_the_export_has_every_value_of_the_account(world: DataExportWorld) -> No
         "profile_completed_at": _show_time(user.profile_completed_at),
         "last_login_at": _show_time(user.last_login_at),
         "created_at": _show_time(user.created_at),
+    }
+    # The other user has a case too. Only the own one is here, without an id.
+    case_reference = {
+        "kind": "aktenzeichen",
+        "label": "Aktenzeichen",
+        "value": INVENTED_REFERENCE_VALUE,
+    }
+    source = {"source_letter_date": "2026-11-28", "is_current": True}
+    assert _read_json(part, "cases.json") == {
+        "cases": [
+            {
+                "authority": AUTHORITY_NAME,
+                "case_reference": case_reference,
+                "reference_numbers": [case_reference | source],
+                "contacts": [LETTER_HEADER["sender"] | source],
+            }
+        ]
     }
     assert _read_json(part, "transactions.json") == {
         "transactions": [
@@ -575,6 +594,7 @@ def test_an_empty_account_gets_an_export_too(world: DataExportWorld) -> None:
     part = world.open_parts(export_id)[0]
     assert list(part) == [
         "account.json",
+        "cases.json",
         "transactions.json",
         "billing.json",
         "README.txt",
@@ -585,6 +605,7 @@ def test_an_empty_account_gets_an_export_too(world: DataExportWorld) -> None:
         "postal_code": None,
         "city": None,
     }
+    assert _read_json(part, "cases.json") == {"cases": []}
     assert _read_json(part, "transactions.json") == {"transactions": []}
     assert _read_json(part, "billing.json") == {"subscriptions": [], "invoices": []}
 

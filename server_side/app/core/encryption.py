@@ -641,6 +641,23 @@ def build_reactivation_code_hash(
     )
 
 
+def normalise_case_reference_value(reference_value: str) -> str:
+    """Bring a reference number into the form that identifies its case.
+
+    Two numbers with the same form are the same case. Nobody stores or shows
+    this form: the user sees the number as it is printed.
+
+    Args:
+        reference_value: The number as the header has it.
+
+    Returns:
+        The number in NFC, without white space and in upper case.
+    """
+    # `split` without an argument knows every white space of Unicode, for
+    # example the no-break space that a PDF often has inside a number.
+    return "".join(unicodedata.normalize("NFC", reference_value).split()).upper()
+
+
 def build_case_reference_lookup_hash(
     reference_value: str,
     *,
@@ -673,11 +690,7 @@ def build_case_reference_lookup_hash(
     Raises:
         ValueError: The value has only white space. The message never shows it.
     """
-    # `split` without an argument knows every white space of Unicode, for
-    # example the no-break space that a PDF often has inside a number.
-    normalised_value = "".join(
-        unicodedata.normalize("NFC", reference_value).split()
-    ).upper()
+    normalised_value = normalise_case_reference_value(reference_value)
     if not normalised_value:
         raise ValueError("The reference value must not be empty.")
     hashed_text = (

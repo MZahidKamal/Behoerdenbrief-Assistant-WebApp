@@ -1286,6 +1286,111 @@ export interface paths {
         patch: operations["update_letter"];
         trace?: never;
     };
+    "/api/v1/letters/{letter_id}/header": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Letter Header
+         * @description Show the header of a letter with all its versions (API_DESIGN §4.5).
+         *
+         *     Access: User, also with a read-only account. `current` is the newest
+         *     confirmed version, or version 1 while nothing is confirmed.
+         *
+         *     Args:
+         *         letter_id: The letter.
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *         encryption_keys: The keys for the headers.
+         *
+         *     Returns:
+         *         The current version and all versions, the newest first.
+         */
+        get: operations["get_letter_header"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/letters/{letter_id}/header/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Letter Header
+         * @description Confirm the header that the AI found (API_DESIGN §4.5).
+         *
+         *     Access: User, also with a read-only account. It works once. After a
+         *     correction there is a confirmed version, so it gives
+         *     `409 header_already_confirmed`. The confirmed header updates the cases.
+         *
+         *     Args:
+         *         letter_id: The letter.
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *         clock: Gives the time of the confirmation.
+         *         encryption_keys: The keys for the header and the cases.
+         *         case_reference_hash_key: The key that finds a case by its number.
+         *
+         *     Returns:
+         *         The confirmed version.
+         */
+        post: operations["confirm_letter_header"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/letters/{letter_id}/header/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Letter Header Version
+         * @description Save a corrected header as a new version (API_DESIGN §4.5).
+         *
+         *     Access: User, also with a read-only account. The new version is confirmed at
+         *     once, also before the first confirmation. Every field is required, and
+         *     `null` means "not known". The deadlines are copied from the version before;
+         *     a sent `deadlines` gives `422 validation_failed`. The new header updates the
+         *     cases.
+         *
+         *     Args:
+         *         letter_id: The letter.
+         *         request_body: The whole corrected header.
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *         clock: Gives the time of the confirmation.
+         *         encryption_keys: The keys for the header and the cases.
+         *         case_reference_hash_key: The key that finds a case by its number.
+         *
+         *     Returns:
+         *         The new version.
+         */
+        post: operations["create_letter_header_version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/letters/{letter_id}/pages/{letter_page_id}/download-token": {
         parameters: {
             query?: never;
@@ -1397,6 +1502,73 @@ export interface paths {
          *         The letter; the answer is `queued` again.
          */
         post: operations["retry_explanation_chat_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Cases
+         * @description List the own cases (API_DESIGN §4.4).
+         *
+         *     Access: User, also with a read-only account. The cases come by the name of
+         *     the authority, then the newest letter date first. Cases without any letter
+         *     date come last. An unknown authority gives an empty list.
+         *
+         *     Args:
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *         encryption_keys: The keys for the numbers.
+         *         authority_id: Only the cases at this authority, or nothing for all.
+         *
+         *     Returns:
+         *         All cases of the user.
+         */
+        get: operations["list_cases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cases/{case_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Case
+         * @description Show one case with its numbers and contacts (API_DESIGN §4.4).
+         *
+         *     Access: User, also with a read-only account. The newest letter comes first,
+         *     and letters without a date come last. For each kind, every number of the
+         *     newest letter with this kind is current. The case of another user and an
+         *     unknown id give the same `404 not_found`.
+         *
+         *     Args:
+         *         case_id: The case.
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *         encryption_keys: The keys for the numbers and contacts.
+         *
+         *     Returns:
+         *         The case with its history.
+         */
+        get: operations["get_case"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2054,6 +2226,169 @@ export interface components {
             remaining_this_month: number;
         };
         /**
+         * CaseAuthorityResponse
+         * @description The authority of a case.
+         *
+         *     Attributes:
+         *         id: The authority id.
+         *         display_name: The name of the authority.
+         */
+        CaseAuthorityResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string;
+        };
+        /**
+         * CaseContactResponse
+         * @description One contact in the history of a case.
+         *
+         *     Attributes:
+         *         department: The part of the authority, or `None`.
+         *         officer_name: The person who works on the case, or `None`.
+         *         phone: The phone number, or `None`.
+         *         email: The email address, or `None`.
+         *         address: The postal address with its line breaks, or `None`.
+         *         source_letter_id: The letter that printed it.
+         *         source_letter_date: The date of this letter, or `None`.
+         *         is_current: Whether this is the newest contact of the case.
+         */
+        CaseContactResponse: {
+            /** Department */
+            department: string | null;
+            /** Officer Name */
+            officer_name: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Email */
+            email: string | null;
+            /** Address */
+            address: string | null;
+            /**
+             * Source Letter Id
+             * Format: uuid
+             */
+            source_letter_id: string;
+            /** Source Letter Date */
+            source_letter_date: string | null;
+            /** Is Current */
+            is_current: boolean;
+        };
+        /**
+         * CaseListResponse
+         * @description All cases of the user.
+         *
+         *     Attributes:
+         *         items: The cases by authority, then the newest letter first.
+         */
+        CaseListResponse: {
+            /** Items */
+            items: components["schemas"]["CaseSummaryResponse"][];
+        };
+        /**
+         * CaseNumberResponse
+         * @description One number in the history of a case.
+         *
+         *     Attributes:
+         *         kind: The kind of the number.
+         *         label: The label of the number.
+         *         value: The number.
+         *         source_letter_id: The letter that printed it.
+         *         source_letter_date: The date of this letter, or `None`.
+         *         is_current: Whether the newest letter with a number of this kind has
+         *             this number. Several numbers of one kind can be current.
+         */
+        CaseNumberResponse: {
+            kind: components["schemas"]["CaseReferenceKind"];
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+            /**
+             * Source Letter Id
+             * Format: uuid
+             */
+            source_letter_id: string;
+            /** Source Letter Date */
+            source_letter_date: string | null;
+            /** Is Current */
+            is_current: boolean;
+        };
+        /**
+         * CaseReferenceKind
+         * @description The kinds of a reference number that identify a case (PRD C-01).
+         *
+         *     The header of a letter also knows the kind `other`. Such a number never
+         *     makes a case and never stands in its history (MEMORY D-382).
+         * @enum {string}
+         */
+        CaseReferenceKind: "aktenzeichen" | "kundennummer" | "bg_nummer" | "versichertennummer";
+        /**
+         * CaseReferenceResponse
+         * @description The number that identifies a case.
+         *
+         *     Attributes:
+         *         kind: The kind of the number.
+         *         label: The label of the number.
+         *         value: The number.
+         */
+        CaseReferenceResponse: {
+            kind: components["schemas"]["CaseReferenceKind"];
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
+        /**
+         * CaseResponse
+         * @description One case with its whole history.
+         *
+         *     Attributes:
+         *         id: The case id.
+         *         authority: The authority of the case.
+         *         case_reference: The number that identifies the case.
+         *         reference_numbers: All numbers, the newest letter first.
+         *         contacts: All contacts, the newest letter first.
+         */
+        CaseResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            authority: components["schemas"]["CaseAuthorityResponse"];
+            case_reference: components["schemas"]["CaseReferenceResponse"];
+            /** Reference Numbers */
+            reference_numbers: components["schemas"]["CaseNumberResponse"][];
+            /** Contacts */
+            contacts: components["schemas"]["CaseContactResponse"][];
+        };
+        /**
+         * CaseSummaryResponse
+         * @description One case in the list.
+         *
+         *     Attributes:
+         *         id: The case id.
+         *         authority: The authority of the case.
+         *         case_reference: The number that identifies the case.
+         *         newest_letter_date: The newest date of its letters, or `None` when no
+         *             letter has a date.
+         */
+        CaseSummaryResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            authority: components["schemas"]["CaseAuthorityResponse"];
+            case_reference: components["schemas"]["CaseReferenceResponse"];
+            /** Newest Letter Date */
+            newest_letter_date: string | null;
+        };
+        /**
          * ChatAnswerBasis
          * @description What a chat answer is based on (RAG §7.5).
          * @enum {string}
@@ -2507,6 +2842,227 @@ export interface components {
          */
         LetterErrorCode: "malware_detected" | "letter_unreadable" | "authority_not_supported" | "transaction_limit_reached" | "invalid_llm_output" | "llm_unavailable" | "internal_error";
         /**
+         * LetterHeader
+         * @description The header of a letter, as a header version stores it (DATA_MODEL §3.5).
+         *
+         *     Attributes:
+         *         sender: Who wrote the letter.
+         *         receiver: Who got the letter.
+         *         letter_date: The date on the letter, or `None` when it is not known.
+         *         deadlines: The deadlines in the order of the letter.
+         *         reference_numbers: The numbers in the order of the letter.
+         */
+        LetterHeader: {
+            sender: components["schemas"]["LetterHeaderSender"];
+            receiver: components["schemas"]["LetterHeaderReceiver"];
+            /** Letter Date */
+            letter_date: string | null;
+            /** Deadlines */
+            deadlines: components["schemas"]["LetterHeaderDeadline"][];
+            /** Reference Numbers */
+            reference_numbers: components["schemas"]["LetterHeaderReferenceNumber"][];
+        };
+        /**
+         * LetterHeaderDeadline
+         * @description One deadline of a letter.
+         *
+         *     Attributes:
+         *         date: The last day.
+         *         quote: The German words of the letter that name this day.
+         */
+        LetterHeaderDeadline: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Quote */
+            quote: string;
+        };
+        /**
+         * LetterHeaderReceiver
+         * @description The receiver in a letter header.
+         *
+         *     Attributes:
+         *         name: The name of the person.
+         *         address: The postal address with its line breaks.
+         */
+        LetterHeaderReceiver: {
+            /** Name */
+            name: string | null;
+            /** Address */
+            address: string | null;
+        };
+        /**
+         * LetterHeaderReceiverRequest
+         * @description The receiver in a corrected header. `null` means "not known".
+         *
+         *     Attributes:
+         *         name: The name of the person.
+         *         address: The postal address with at most 6 lines.
+         */
+        LetterHeaderReceiverRequest: {
+            /** Name */
+            name: string | null;
+            /** Address */
+            address: string | null;
+        };
+        /**
+         * LetterHeaderReferenceNumber
+         * @description One reference number of a letter.
+         *
+         *     Attributes:
+         *         kind: The kind of the number.
+         *         label: The label as printed.
+         *         value: The number as printed.
+         */
+        LetterHeaderReferenceNumber: {
+            kind: components["schemas"]["ReferenceNumberKind"];
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
+        /**
+         * LetterHeaderReferenceNumberRequest
+         * @description One reference number in a corrected header.
+         *
+         *     Attributes:
+         *         kind: The kind of the number.
+         *         label: The label of the number.
+         *         value: The number. It needs a letter or a digit.
+         */
+        LetterHeaderReferenceNumberRequest: {
+            kind: components["schemas"]["ReferenceNumberKind"];
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
+        /**
+         * LetterHeaderRequest
+         * @description The whole corrected header, without the deadlines (PRD E-11).
+         *
+         *     Attributes:
+         *         sender: Who wrote the letter.
+         *         receiver: Who got the letter.
+         *         letter_date: The date on the letter, or `null` when it has none.
+         *         reference_numbers: At most 10 numbers.
+         */
+        LetterHeaderRequest: {
+            sender: components["schemas"]["LetterHeaderSenderRequest"];
+            receiver: components["schemas"]["LetterHeaderReceiverRequest"];
+            /** Letter Date */
+            letter_date: string | null;
+            /** Reference Numbers */
+            reference_numbers: components["schemas"]["LetterHeaderReferenceNumberRequest"][];
+        };
+        /**
+         * LetterHeaderResponse
+         * @description The header of a letter with all its versions.
+         *
+         *     Attributes:
+         *         current: The newest confirmed version, or version 1 while nothing is
+         *             confirmed.
+         *         items: All versions, the newest first.
+         */
+        LetterHeaderResponse: {
+            current: components["schemas"]["LetterHeaderVersionResponse"];
+            /** Items */
+            items: components["schemas"]["LetterHeaderVersionResponse"][];
+        };
+        /**
+         * LetterHeaderSender
+         * @description The sender in a letter header, without the name of the authority.
+         *
+         *     The authority changes only with its own action (PRD E-09).
+         *
+         *     Attributes:
+         *         department: The part of the authority.
+         *         officer_name: The person who works on the case.
+         *         phone: The phone number as printed.
+         *         email: The email address.
+         *         address: The postal address with its line breaks.
+         */
+        LetterHeaderSender: {
+            /** Department */
+            department: string | null;
+            /** Officer Name */
+            officer_name: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Email */
+            email: string | null;
+            /** Address */
+            address: string | null;
+        };
+        /**
+         * LetterHeaderSenderRequest
+         * @description The sender in a corrected header. `null` means "not known".
+         *
+         *     Attributes:
+         *         department: The part of the authority.
+         *         officer_name: The person who works on the case.
+         *         phone: The phone number.
+         *         email: The email address.
+         *         address: The postal address with at most 6 lines.
+         */
+        LetterHeaderSenderRequest: {
+            /** Department */
+            department: string | null;
+            /** Officer Name */
+            officer_name: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Email */
+            email: string | null;
+            /** Address */
+            address: string | null;
+        };
+        /**
+         * LetterHeaderVersionCreateRequest
+         * @description The request for a new header version.
+         *
+         *     Attributes:
+         *         header: The corrected header.
+         */
+        LetterHeaderVersionCreateRequest: {
+            header: components["schemas"]["LetterHeaderRequest"];
+        };
+        /**
+         * LetterHeaderVersionResponse
+         * @description One version of the header of a letter.
+         *
+         *     Attributes:
+         *         id: The id of the version.
+         *         version_number: The number, from 1.
+         *         version_source: Who made the version.
+         *         confirmed_at: When the user confirmed it, or `None`.
+         *         header: The header with its deadlines.
+         */
+        LetterHeaderVersionResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version Number */
+            version_number: number;
+            version_source: components["schemas"]["LetterHeaderVersionSource"];
+            /** Confirmed At */
+            confirmed_at: string | null;
+            header: components["schemas"]["LetterHeader"];
+        };
+        /**
+         * LetterHeaderVersionSource
+         * @description Who made a header version (DATA_MODEL §3.5).
+         *
+         *     `EXTRACTED` comes from the AI, `USER` is a correction of the user, and
+         *     `CASE` is the first version of a composed letter.
+         * @enum {string}
+         */
+        LetterHeaderVersionSource: "extracted" | "user" | "case";
+        /**
          * LetterKind
          * @description How a letter came into the app (PRD U-08, C-04).
          *
@@ -2618,6 +3174,7 @@ export interface components {
          *         authority_changed_by_user_at: When the user chose another authority.
          *         letter_kind: Uploaded, or made from a case.
          *         letter_date: The date on the letter, or `None` when it is not known.
+         *         is_header_confirmed: Whether a confirmed header version exists.
          *         deadline: The three dates of the deadline.
          *         pages: The uploaded files in their order.
          *         explanation_chat: The chat about the letter. It is `None` for a letter
@@ -2645,6 +3202,8 @@ export interface components {
             letter_kind: components["schemas"]["LetterKind"];
             /** Letter Date */
             letter_date: string | null;
+            /** Is Header Confirmed */
+            is_header_confirmed: boolean;
             deadline: components["schemas"]["LetterDeadlineResponse"];
             /** Pages */
             pages: components["schemas"]["LetterPageResponse"][];
@@ -3105,6 +3664,12 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * ReferenceNumberKind
+         * @description The kind of a reference number in the header (API_DESIGN §1.12).
+         * @enum {string}
+         */
+        ReferenceNumberKind: "aktenzeichen" | "kundennummer" | "bg_nummer" | "versichertennummer" | "other";
         /**
          * RegistrationRequest
          * @description The body of `POST /api/v1/registrations` (API_DESIGN §4.2).
@@ -5192,6 +5757,235 @@ export interface operations {
             };
         };
     };
+    get_letter_header: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                letter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LetterHeaderResponse"];
+                };
+            };
+            /** @description The user has no letter with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The letter is not ready, or it has no header. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_letter_header: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                letter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LetterHeaderVersionResponse"];
+                };
+            };
+            /** @description The user has no letter with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description A version is confirmed already (`header_already_confirmed`), the letter is not ready, or it has no header. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_letter_header_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                letter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LetterHeaderVersionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LetterHeaderVersionResponse"];
+                };
+            };
+            /** @description The user has no letter with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The letter has 100 versions (`header_version_limit_reached`), it is not ready, or it has no header. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_letter_page_download_token: {
         parameters: {
             query?: never;
@@ -5436,6 +6230,91 @@ export interface operations {
             };
             /** @description This is not a failed answer at the end of the chat, the letter is not ready, or it was made from a case. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_cases: {
+        parameters: {
+            query?: {
+                /** @description Only the cases at this authority. */
+                authority_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_case: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseResponse"];
+                };
+            };
+            /** @description The user has no case with this id. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

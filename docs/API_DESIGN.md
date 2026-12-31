@@ -165,9 +165,11 @@ Validated by the request schemas; a violation returns `422 validation_failed` wi
 | Header: `phone` | 1–30 characters |
 | Header: `email` | 3–254 characters, an email address |
 | Header: `name` (receiver) | 1–100 characters |
-| Header: `address` (sender, receiver) | 1–200 characters, at most 6 lines. A longer one from the AI is dropped, never cut (RAG §8.1) |
-| Header: `reference_numbers[]` | at most 10 items; `label` 1–50 characters, `value` 1–50 characters, `kind` one of `aktenzeichen`, `kundennummer`, `bg_nummer`, `versichertennummer`, `other` |
-| Header: `deadlines[]` | read-only: never sent by the client; copied unchanged from the version before (PRD E-07, E-11); `quote` 1–300 characters |
+| Header: `address` (sender, receiver) | 1–200 characters, at most 6 lines (`too_long`). Each line is trimmed and empty lines are removed. A longer one from the AI is dropped, never cut (RAG §8.1) |
+| Header: `letter_date` | ISO text `YYYY-MM-DD` only (`invalid_format`); from `2000-01-01` to `2100-12-31` (`out_of_range`) |
+| Header: `reference_numbers[]` | at most 10 items; `label` 1–50 characters, `value` 1–50 characters with at least one letter or digit (`invalid_format`), `kind` one of `aktenzeichen`, `kundennummer`, `bg_nummer`, `versichertennummer`, `other` |
+| Header: every text | No control character, no line break (only between the lines of an address), no half of a character and not only invisible signs (`invalid_format`, MEMORY D-383). `null` means "not known" and is allowed for every value of the sender and the receiver and for `letter_date` |
+| Header: `deadlines[]` | read-only: a request with `deadlines` gets `422` (`invalid_format`); copied unchanged from the version before (PRD E-07, E-11); `quote` 1–300 characters |
 | `message_text` (chat) | 1–1,000 characters (`REPLY_CHAT_MESSAGE_MAX_CHARACTERS`) |
 | `device_description` | 0–200 characters; no control characters |
 | `email` | Checked with `email-validator` (`validate_email`, `check_deliverability=False`, `allow_smtputf8=False`), at most 254 characters, stored in lowercase by the service (MEMORY D-189) |
@@ -635,7 +637,7 @@ Response `201`: `{ "id": "…", "device_description": "Chrome on Android", "crea
 
 Access: User, also with a read-only account. Rate limit **export**: only a really new export counts (MEMORY D-371).
 
-- `POST /me/data-exports` → `202` DataExport (`export_status: queued`). Contents: PRD H-06. While an export is `queued` or `processing`, the answer is this one, and no second one starts; the database guarantees it.
+- `POST /me/data-exports` → `202` DataExport (`export_status: queued`). Contents: PRD H-06; the cases with their numbers and contacts are in `cases.json`, without an internal id. While an export is `queued` or `processing`, the answer is this one, and no second one starts; the database guarantees it.
 - `GET /me/data-exports` → `200` `{ "items": [DataExport] }` (newest first, at most 30; poll here).
 - `POST /me/data-exports/{data_export_id}/download-token` with `{ "part_number": 1 }` → `200` `{ "download_url": "…", "expires_at": "…" }` (§1.8). One token opens one part, always as `attachment`.
 
@@ -670,7 +672,7 @@ Only active authorities are listed, ordered by `display_name` without case, then
 
 #### `GET /api/v1/cases` — Own cases
 
-Access: User. Query: `authority_id` (optional). Response `200` `{ "items": [CaseSummary] }`, ordered by the authority `display_name` without case, then by the newest `source_letter_date` (newest first; cases without any letter date come last). `newest_letter_date` is `null` when no letter of the case has a date:
+Access: User (also read-only). Query: `authority_id` (optional; an unknown one gives an empty list). Response `200` `{ "items": [CaseSummary] }`, ordered by the authority `display_name` without case, then by the newest `source_letter_date` (newest first; cases without any letter date come last), then by the newest confirmation, then by `id`. `newest_letter_date` is `null` when no letter of the case has a date:
 
 ```json
 {
@@ -683,7 +685,7 @@ Access: User. Query: `authority_id` (optional). Response `200` `{ "items": [Case
 
 #### `GET /api/v1/cases/{case_id}` — Case with contact history
 
-Access: User. Another user's case → `404 not_found`. Response `200`:
+Access: User (also read-only). Another user's case and an unknown one → the same `404 not_found`. Response `200`:
 
 ```json
 {
@@ -699,7 +701,10 @@ Access: User. Another user's case → `404 not_found`. Response `200`:
 }
 ```
 
-- Rows are ordered by `source_letter_date` (newest first), then by the confirmation time of their header version (newest first). `source_letter_date` is `null` when the header of the letter has no date. These rows come after all rows with a date, so one of them is current only when no row with a date exists. `is_current` is `true` only for the newest contact and for the newest number of each kind; older rows are history (PRD C-02).
+- Rows are ordered by `source_letter_date` (newest first), then by the confirmation time of their header version (newest first). `source_letter_date` is `null` when the header of the letter has no date. These rows come after all rows with a date, so one of them is current only when no row with a date exists.
+- `is_current` of a contact is `true` only for the newest contact. A newer letter without a contact changes nothing.
+- `is_current` of a number is `true` for **every** number of the newest letter that has this kind, because a letter can print two numbers of one kind. Older rows are history (PRD C-02, MEMORY D-383).
+- Inside one letter the number that identifies the case comes first, then the order of the kinds (`aktenzeichen`, `kundennummer`, `bg_nummer`, `versichertennummer`), then the number and its label. So the order is the same after every correction.
 - A case exists only while at least one uploaded letter supports it; a composed letter never supports a case (PRD H-04).
 
 ### 4.5 Letters
@@ -829,7 +834,7 @@ Access: User. Poll while `processing_status` is `queued` or `processing`, also w
 }
 ```
 
-- Not in the answer yet, because nothing writes their data: `translation` (T-408), `explanation` (T-230), `is_header_confirmed` (T-409) and `can_change_authority` (T-280). The field is missing, not `null`; the named task adds it (MEMORY D-225).
+- Not in the answer yet, because nothing writes their data: `translation` (T-408), `explanation` (T-230) and `can_change_authority` (T-280). The field is missing, not `null`; the named task adds it (MEMORY D-225).
 - `explanation_chat` is the letter chat. It has the form of `chat` in §4.6, with the messages of this chat only. It is `null` for exactly the letters whose chat refuses every question with `409`: a letter that is not `ready` and a composed letter. A read-only account still gets the messages; `user_message_limit` is then `null`. Every answer that is a letter has this field, also after `PATCH` and `POST` (MEMORY D-390).
 - `processing_step` is `null` unless `processing_status = processing`. `is_retryable` follows the last column of §3.4.
 - `pages` has one entry per uploaded file, in the order of the upload; a PDF with more pages is one entry. The answer never has a storage path.
@@ -889,7 +894,17 @@ HeaderVersion:
 }
 ```
 
-The authority is not part of `header`; it changes only through the authority change (§4.5). Every confirmed version updates the cases (PRD C-01, C-02); a sent reply version keeps its PDF (PRD R-09). `letters.letter_date` follows the current version.
+The authority is not part of `header`; it changes only through the authority change (§4.5). Every confirmed version updates the cases (PRD C-01, C-02) in the same transaction; a sent reply version keeps its PDF (PRD R-09). `letters.letter_date` follows the current version of an uploaded letter and becomes `null` when the header has no date. A composed letter has no letter date and changes no case.
+
+A correction is allowed before the first confirmation. It makes version 2, which is confirmed at once; version 1 then stays unconfirmed for ever (MEMORY D-383). Every field of `header` is required, and `null` means "not known", so a forgotten field never deletes a value.
+
+| Status | `code` | When |
+|---|---|---|
+| 404 | `not_found` | Unknown letter or a letter of another user |
+| 409 | `invalid_state` | Letter not `ready` (`detail` names the status), or a ready letter without any header version |
+| 409 | `header_already_confirmed` | Confirmation, when a confirmed version exists; also the second of two at the same moment |
+| 409 | `header_version_limit_reached` | Correction, when the letter has 100 versions. `GET …/header` returns all of them, so their number needs a limit |
+| 422 | `validation_failed` | A value breaks §1.12, or a field is unknown or missing |
 
 #### Letter chat — `/api/v1/letters/{letter_id}/explanation/chat-messages`
 
@@ -1697,3 +1712,4 @@ The output of a tool is one text block with JSON. The catalog is `{"authorities"
 | 2026-12-30 | 0.70 | §6: the MCP server over HTTP: only `POST`, body limit, calls at the same time, time limit, all refusals in their order; corrected: for an unknown method the SDK repeats its name to the client; §1.9: the two limits of the group mcp (T-290 – T-292, MEMORY D-277) |
 | 2026-12-31 | 0.71 | §4.5: the letter chat is built: `explanation_chat` in every answer that is a letter, when it is `null`, both routes with their errors, and that the reply never stops this chat (T-416, MEMORY D-390) |
 | 2026-12-31 | 0.72 | §4.4: `source_letter_date` and `newest_letter_date` can be `null`; rows and cases without a date come last (T-410, MEMORY D-382) |
+| 2026-12-31 | 0.73 | §1.12, §4.5: the letter header is built: its checks, its errors with the limit of 100 versions, and `is_header_confirmed` (T-409). §4.4: every number of the newest letter with a kind is current, and each tie has a fixed order (T-412). §4.3: `cases.json` in the export (T-413, MEMORY D-383) |

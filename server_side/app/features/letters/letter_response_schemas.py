@@ -43,6 +43,7 @@ class LetterResponse(BaseModel):
         authority_changed_by_user_at: When the user chose another authority.
         letter_kind: Uploaded, or made from a case.
         letter_date: The date on the letter, or `None` when it is not known.
+        is_header_confirmed: Whether a confirmed header version exists.
         deadline: The three dates of the deadline.
         pages: The uploaded files in their order.
         explanation_chat: The chat about the letter. It is `None` for a letter
@@ -62,6 +63,7 @@ class LetterResponse(BaseModel):
     authority_changed_by_user_at: datetime | None
     letter_kind: LetterKind
     letter_date: date | None
+    is_header_confirmed: bool
     deadline: LetterDeadlineResponse
     pages: list[LetterPageResponse]
     explanation_chat: ReplyChatResponse | None

@@ -9,7 +9,6 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Any
 from uuid import UUID, uuid4
 
 import allure
@@ -41,12 +40,12 @@ from tests.support.authenticated_requests import (
     build_bearer_header,
     sign_token_with_authentications,
 )
+from tests.support.blocked_work import wait_until_blocked
 from tests.support.database_rows import save_and_commit_rows, save_subscription_of_user
 from tests.support.encrypted_account_rows import (
     TEST_ENCRYPTION_KEYS,
     build_user_with_encrypted_values,
 )
-from tests.support.knowledge_requests import wait_until_a_statement_waits
 from tests.support.letter_requests import (
     LETTERS_ROUTE_PATH,
     build_page_files,
@@ -139,6 +138,17 @@ class RacingUser:
             headers=self.header,
         )
 
+    async def confirm_header(self) -> httpx.Response:
+        """Confirm the header of the letter, which also builds its cases.
+
+        Returns:
+            The answer.
+        """
+        return await self.client.post(
+            f"{LETTERS_ROUTE_PATH}/{self.letter_id}/header/confirmation",
+            headers=self.header,
+        )
+
     async def count_rows(self, model: type[Letter | Reminder | DataExport]) -> int:
         """Count all rows of one table.
 
@@ -195,17 +205,6 @@ async def racing_user(
     )
 
 
-async def _wait_until_blocked(engine: AsyncEngine, work: asyncio.Future[Any]) -> None:
-    # Work that ends before the other transaction has missed its lock.
-    is_blocked = asyncio.create_task(wait_until_a_statement_waits(engine))
-    await asyncio.wait({is_blocked, work}, return_when=asyncio.FIRST_COMPLETED)
-    if work.done():
-        is_blocked.cancel()
-        await asyncio.wait({is_blocked})
-    assert not work.done(), "The work did not wait for the other transaction."
-    await is_blocked
-
-
 @asynccontextmanager
 async def _open_account_deletion(
     racing_user: RacingUser,
@@ -232,10 +231,19 @@ async def _open_account_deletion(
         RacingUser.start_export,
         RacingUser.change_address,
         RacingUser.change_deadline,
+        RacingUser.confirm_header,
         RacingUser.delete_letter,
         RacingUser.delete_account,
     ],
-    ids=["upload", "export", "address", "deadline", "delete_letter", "delete_account"],
+    ids=[
+        "upload",
+        "export",
+        "address",
+        "deadline",
+        "confirm_header",
+        "delete_letter",
+        "delete_account",
+    ],
 )
 async def test_nothing_is_saved_when_the_account_deletion_is_first(
     send_request: Callable[[RacingUser], Awaitable[httpx.Response]],
@@ -248,7 +256,7 @@ async def test_nothing_is_saved_when_the_account_deletion_is_first(
     # Act: the request has passed its access check and waits for the deletion.
     async with _open_account_deletion(racing_user) as session:
         request = asyncio.ensure_future(send_request(racing_user))
-        await _wait_until_blocked(racing_user.engine, request)
+        await wait_until_blocked(racing_user.engine, request)
         await session.commit()
     response = await request
 
@@ -279,7 +287,7 @@ async def test_chat_question_finds_no_letter_when_the_deletion_is_first(
                 headers=racing_user.header,
             )
         )
-        await _wait_until_blocked(racing_user.engine, request)
+        await wait_until_blocked(racing_user.engine, request)
         await session.commit()
     response = await request
 
@@ -306,7 +314,7 @@ async def test_account_deletion_finds_the_rows_of_an_upload_that_was_first(
 
         # Act
         request = asyncio.create_task(racing_user.delete_account())
-        await _wait_until_blocked(racing_user.engine, request)
+        await wait_until_blocked(racing_user.engine, request)
         await session.commit()
     response = await request
 
@@ -418,7 +426,7 @@ async def test_letter_deletion_waits_for_a_deadline_and_removes_its_reminders(
 
         # Act
         request = asyncio.create_task(racing_user.delete_letter())
-        await _wait_until_blocked(racing_user.engine, request)
+        await wait_until_blocked(racing_user.engine, request)
         await session.commit()
     response = await request
 
@@ -439,7 +447,7 @@ async def test_trial_command_gives_a_deleted_account_no_trial(
             listing = asyncio.create_task(
                 users_repository.list_first_time_active_user_ids(command_session)
             )
-            await _wait_until_blocked(racing_user.engine, listing)
+            await wait_until_blocked(racing_user.engine, listing)
             await session.commit()
         user_ids = await listing
 
@@ -515,7 +523,7 @@ async def test_letter_deletion_finds_a_pdf_that_was_saved_just_before(
 
         # Act
         request = asyncio.create_task(racing_user.delete_letter())
-        await _wait_until_blocked(racing_user.engine, request)
+        await wait_until_blocked(racing_user.engine, request)
         await session.commit()
     response = await request
 

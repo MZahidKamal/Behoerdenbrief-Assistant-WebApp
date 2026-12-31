@@ -15,10 +15,13 @@ from datetime import date
 from typing import Final
 from uuid import UUID
 
+from email_validator import EmailNotValidError, validate_email
+
 from app.features.letters.constants import (
     EARLIEST_LETTER_DATE,
     LATEST_LETTER_DATE,
     MAX_DEADLINE_QUOTE_CHARACTERS,
+    MAX_HEADER_EMAIL_CHARACTERS,
     MIN_BENGALI_LETTER_PERCENT,
 )
 from app.features.letters.letter_text_comparison import (
@@ -184,6 +187,25 @@ def has_visible_text(text: str) -> bool:
     )
 
 
+def is_email_address(text: str) -> bool:
+    """Find out whether a text is one email address.
+
+    The AI and the user have the same check. So the user can always save the
+    address of the AI again.
+
+    Args:
+        text: The trimmed text.
+
+    Returns:
+        Whether the form is right. Nobody asks whether the address exists.
+    """
+    try:
+        validate_email(text, check_deliverability=False, allow_smtputf8=False)
+    except EmailNotValidError:
+        return False
+    return len(text) <= MAX_HEADER_EMAIL_CHARACTERS
+
+
 def collapse_spaces(text: str | None) -> str:
     """Write a text on one line with single spaces.
 
@@ -205,9 +227,10 @@ def tidy_line(text: str | None, max_characters: int, field_name: str) -> str | N
         field_name: The name for the log line.
 
     Returns:
-        The text, or `None` when nothing is left.
+        The text, or `None` when nothing is left that a user could see.
     """
-    return cut_text(collapse_spaces(text), max_characters, field_name) or None
+    line = cut_text(collapse_spaces(text), max_characters, field_name)
+    return line if has_visible_text(line) else None
 
 
 def cut_text(text: str, max_characters: int, field_name: str) -> str:

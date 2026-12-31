@@ -2940,6 +2940,439 @@
         }
       }
     },
+    "/api/v1/letters/{letter_id}/header": {
+      "get": {
+        "tags": [
+          "letters"
+        ],
+        "summary": "Get Letter Header",
+        "description": "Show the header of a letter with all its versions (API_DESIGN §4.5).\n\nAccess: User, also with a read-only account. `current` is the newest\nconfirmed version, or version 1 while nothing is confirmed.\n\nArgs:\n    letter_id: The letter.\n    current_user: The user who asks.\n    database_session: The session of the request.\n    encryption_keys: The keys for the headers.\n\nReturns:\n    The current version and all versions, the newest first.",
+        "operationId": "get_letter_header",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "letter_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Letter Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterHeaderResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The user has no letter with this id.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The letter is not ready, or it has no header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/letters/{letter_id}/header/confirmation": {
+      "post": {
+        "tags": [
+          "letters"
+        ],
+        "summary": "Confirm Letter Header",
+        "description": "Confirm the header that the AI found (API_DESIGN §4.5).\n\nAccess: User, also with a read-only account. It works once. After a\ncorrection there is a confirmed version, so it gives\n`409 header_already_confirmed`. The confirmed header updates the cases.\n\nArgs:\n    letter_id: The letter.\n    current_user: The user who asks.\n    database_session: The session of the request.\n    clock: Gives the time of the confirmation.\n    encryption_keys: The keys for the header and the cases.\n    case_reference_hash_key: The key that finds a case by its number.\n\nReturns:\n    The confirmed version.",
+        "operationId": "confirm_letter_header",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "letter_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Letter Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterHeaderVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The user has no letter with this id.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A version is confirmed already (`header_already_confirmed`), the letter is not ready, or it has no header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/letters/{letter_id}/header/versions": {
+      "post": {
+        "tags": [
+          "letters"
+        ],
+        "summary": "Create Letter Header Version",
+        "description": "Save a corrected header as a new version (API_DESIGN §4.5).\n\nAccess: User, also with a read-only account. The new version is confirmed at\nonce, also before the first confirmation. Every field is required, and\n`null` means \"not known\". The deadlines are copied from the version before;\na sent `deadlines` gives `422 validation_failed`. The new header updates the\ncases.\n\nArgs:\n    letter_id: The letter.\n    request_body: The whole corrected header.\n    current_user: The user who asks.\n    database_session: The session of the request.\n    clock: Gives the time of the confirmation.\n    encryption_keys: The keys for the header and the cases.\n    case_reference_hash_key: The key that finds a case by its number.\n\nReturns:\n    The new version.",
+        "operationId": "create_letter_header_version",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "letter_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Letter Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LetterHeaderVersionCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterHeaderVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The user has no letter with this id.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The letter has 100 versions (`header_version_limit_reached`), it is not ready, or it has no header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/letters/{letter_id}/pages/{letter_page_id}/download-token": {
       "post": {
         "tags": [
@@ -3428,6 +3861,159 @@
           },
           "409": {
             "description": "This is not a failed answer at the end of the chat, the letter is not ready, or it was made from a case.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cases": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "List Cases",
+        "description": "List the own cases (API_DESIGN §4.4).\n\nAccess: User, also with a read-only account. The cases come by the name of\nthe authority, then the newest letter date first. Cases without any letter\ndate come last. An unknown authority gives an empty list.\n\nArgs:\n    current_user: The user who asks.\n    database_session: The session of the request.\n    encryption_keys: The keys for the numbers.\n    authority_id: Only the cases at this authority, or nothing for all.\n\nReturns:\n    All cases of the user.",
+        "operationId": "list_cases",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "authority_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the cases at this authority.",
+              "title": "Authority Id"
+            },
+            "description": "Only the cases at this authority."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cases/{case_id}": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Get Case",
+        "description": "Show one case with its numbers and contacts (API_DESIGN §4.4).\n\nAccess: User, also with a read-only account. The newest letter comes first,\nand letters without a date come last. For each kind, every number of the\nnewest letter with this kind is current. The case of another user and an\nunknown id give the same `404 not_found`.\n\nArgs:\n    case_id: The case.\n    current_user: The user who asks.\n    database_session: The session of the request.\n    encryption_keys: The keys for the numbers and contacts.\n\nReturns:\n    The case with its history.",
+        "operationId": "get_case",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The user has no case with this id.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4942,6 +5528,292 @@
         "title": "AuthorityUsageResponse",
         "description": "The letters of this month for one authority.\n\nAttributes:\n    authority_id: The authority.\n    display_name: The name of the authority.\n    used_this_month: The letters that count.\n    remaining_this_month: The free places, never below 0."
       },
+      "CaseAuthorityResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "CaseAuthorityResponse",
+        "description": "The authority of a case.\n\nAttributes:\n    id: The authority id.\n    display_name: The name of the authority."
+      },
+      "CaseContactResponse": {
+        "properties": {
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "officer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Officer Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "source_letter_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Letter Id"
+          },
+          "source_letter_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Letter Date"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current"
+          }
+        },
+        "type": "object",
+        "required": [
+          "department",
+          "officer_name",
+          "phone",
+          "email",
+          "address",
+          "source_letter_id",
+          "source_letter_date",
+          "is_current"
+        ],
+        "title": "CaseContactResponse",
+        "description": "One contact in the history of a case.\n\nAttributes:\n    department: The part of the authority, or `None`.\n    officer_name: The person who works on the case, or `None`.\n    phone: The phone number, or `None`.\n    email: The email address, or `None`.\n    address: The postal address with its line breaks, or `None`.\n    source_letter_id: The letter that printed it.\n    source_letter_date: The date of this letter, or `None`.\n    is_current: Whether this is the newest contact of the case."
+      },
+      "CaseListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CaseSummaryResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "CaseListResponse",
+        "description": "All cases of the user.\n\nAttributes:\n    items: The cases by authority, then the newest letter first."
+      },
+      "CaseNumberResponse": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/CaseReferenceKind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "source_letter_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Letter Id"
+          },
+          "source_letter_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Letter Date"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "value",
+          "source_letter_id",
+          "source_letter_date",
+          "is_current"
+        ],
+        "title": "CaseNumberResponse",
+        "description": "One number in the history of a case.\n\nAttributes:\n    kind: The kind of the number.\n    label: The label of the number.\n    value: The number.\n    source_letter_id: The letter that printed it.\n    source_letter_date: The date of this letter, or `None`.\n    is_current: Whether the newest letter with a number of this kind has\n        this number. Several numbers of one kind can be current."
+      },
+      "CaseReferenceKind": {
+        "type": "string",
+        "enum": [
+          "aktenzeichen",
+          "kundennummer",
+          "bg_nummer",
+          "versichertennummer"
+        ],
+        "title": "CaseReferenceKind",
+        "description": "The kinds of a reference number that identify a case (PRD C-01).\n\nThe header of a letter also knows the kind `other`. Such a number never\nmakes a case and never stands in its history (MEMORY D-382)."
+      },
+      "CaseReferenceResponse": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/CaseReferenceKind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "value"
+        ],
+        "title": "CaseReferenceResponse",
+        "description": "The number that identifies a case.\n\nAttributes:\n    kind: The kind of the number.\n    label: The label of the number.\n    value: The number."
+      },
+      "CaseResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "authority": {
+            "$ref": "#/components/schemas/CaseAuthorityResponse"
+          },
+          "case_reference": {
+            "$ref": "#/components/schemas/CaseReferenceResponse"
+          },
+          "reference_numbers": {
+            "items": {
+              "$ref": "#/components/schemas/CaseNumberResponse"
+            },
+            "type": "array",
+            "title": "Reference Numbers"
+          },
+          "contacts": {
+            "items": {
+              "$ref": "#/components/schemas/CaseContactResponse"
+            },
+            "type": "array",
+            "title": "Contacts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "authority",
+          "case_reference",
+          "reference_numbers",
+          "contacts"
+        ],
+        "title": "CaseResponse",
+        "description": "One case with its whole history.\n\nAttributes:\n    id: The case id.\n    authority: The authority of the case.\n    case_reference: The number that identifies the case.\n    reference_numbers: All numbers, the newest letter first.\n    contacts: All contacts, the newest letter first."
+      },
+      "CaseSummaryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "authority": {
+            "$ref": "#/components/schemas/CaseAuthorityResponse"
+          },
+          "case_reference": {
+            "$ref": "#/components/schemas/CaseReferenceResponse"
+          },
+          "newest_letter_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Newest Letter Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "authority",
+          "case_reference",
+          "newest_letter_date"
+        ],
+        "title": "CaseSummaryResponse",
+        "description": "One case in the list.\n\nAttributes:\n    id: The case id.\n    authority: The authority of the case.\n    case_reference: The number that identifies the case.\n    newest_letter_date: The newest date of its letters, or `None` when no\n        letter has a date."
+      },
       "ChatAnswerBasis": {
         "type": "string",
         "enum": [
@@ -5723,6 +6595,469 @@
         "title": "LetterErrorCode",
         "description": "Why the work on a letter failed (API_DESIGN §3.4).\n\n`INTERNAL_ERROR` has the same value as in `CommonErrorCode`: the background\nwork stores it when no other code fits (MEMORY D-273)."
       },
+      "LetterHeader": {
+        "properties": {
+          "sender": {
+            "$ref": "#/components/schemas/LetterHeaderSender"
+          },
+          "receiver": {
+            "$ref": "#/components/schemas/LetterHeaderReceiver"
+          },
+          "letter_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Letter Date"
+          },
+          "deadlines": {
+            "items": {
+              "$ref": "#/components/schemas/LetterHeaderDeadline"
+            },
+            "type": "array",
+            "title": "Deadlines"
+          },
+          "reference_numbers": {
+            "items": {
+              "$ref": "#/components/schemas/LetterHeaderReferenceNumber"
+            },
+            "type": "array",
+            "title": "Reference Numbers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sender",
+          "receiver",
+          "letter_date",
+          "deadlines",
+          "reference_numbers"
+        ],
+        "title": "LetterHeader",
+        "description": "The header of a letter, as a header version stores it (DATA_MODEL §3.5).\n\nAttributes:\n    sender: Who wrote the letter.\n    receiver: Who got the letter.\n    letter_date: The date on the letter, or `None` when it is not known.\n    deadlines: The deadlines in the order of the letter.\n    reference_numbers: The numbers in the order of the letter."
+      },
+      "LetterHeaderDeadline": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "quote"
+        ],
+        "title": "LetterHeaderDeadline",
+        "description": "One deadline of a letter.\n\nAttributes:\n    date: The last day.\n    quote: The German words of the letter that name this day."
+      },
+      "LetterHeaderReceiver": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "address"
+        ],
+        "title": "LetterHeaderReceiver",
+        "description": "The receiver in a letter header.\n\nAttributes:\n    name: The name of the person.\n    address: The postal address with its line breaks."
+      },
+      "LetterHeaderReceiverRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "address"
+        ],
+        "title": "LetterHeaderReceiverRequest",
+        "description": "The receiver in a corrected header. `null` means \"not known\".\n\nAttributes:\n    name: The name of the person.\n    address: The postal address with at most 6 lines."
+      },
+      "LetterHeaderReferenceNumber": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ReferenceNumberKind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "value"
+        ],
+        "title": "LetterHeaderReferenceNumber",
+        "description": "One reference number of a letter.\n\nAttributes:\n    kind: The kind of the number.\n    label: The label as printed.\n    value: The number as printed."
+      },
+      "LetterHeaderReferenceNumberRequest": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ReferenceNumberKind"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "value"
+        ],
+        "title": "LetterHeaderReferenceNumberRequest",
+        "description": "One reference number in a corrected header.\n\nAttributes:\n    kind: The kind of the number.\n    label: The label of the number.\n    value: The number. It needs a letter or a digit."
+      },
+      "LetterHeaderRequest": {
+        "properties": {
+          "sender": {
+            "$ref": "#/components/schemas/LetterHeaderSenderRequest"
+          },
+          "receiver": {
+            "$ref": "#/components/schemas/LetterHeaderReceiverRequest"
+          },
+          "letter_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Letter Date"
+          },
+          "reference_numbers": {
+            "items": {
+              "$ref": "#/components/schemas/LetterHeaderReferenceNumberRequest"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Reference Numbers"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sender",
+          "receiver",
+          "letter_date",
+          "reference_numbers"
+        ],
+        "title": "LetterHeaderRequest",
+        "description": "The whole corrected header, without the deadlines (PRD E-11).\n\nAttributes:\n    sender: Who wrote the letter.\n    receiver: Who got the letter.\n    letter_date: The date on the letter, or `null` when it has none.\n    reference_numbers: At most 10 numbers."
+      },
+      "LetterHeaderResponse": {
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/LetterHeaderVersionResponse"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LetterHeaderVersionResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "current",
+          "items"
+        ],
+        "title": "LetterHeaderResponse",
+        "description": "The header of a letter with all its versions.\n\nAttributes:\n    current: The newest confirmed version, or version 1 while nothing is\n        confirmed.\n    items: All versions, the newest first."
+      },
+      "LetterHeaderSender": {
+        "properties": {
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "officer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Officer Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          }
+        },
+        "type": "object",
+        "required": [
+          "department",
+          "officer_name",
+          "phone",
+          "email",
+          "address"
+        ],
+        "title": "LetterHeaderSender",
+        "description": "The sender in a letter header, without the name of the authority.\n\nThe authority changes only with its own action (PRD E-09).\n\nAttributes:\n    department: The part of the authority.\n    officer_name: The person who works on the case.\n    phone: The phone number as printed.\n    email: The email address.\n    address: The postal address with its line breaks."
+      },
+      "LetterHeaderSenderRequest": {
+        "properties": {
+          "department": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "officer_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Officer Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 254,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "department",
+          "officer_name",
+          "phone",
+          "email",
+          "address"
+        ],
+        "title": "LetterHeaderSenderRequest",
+        "description": "The sender in a corrected header. `null` means \"not known\".\n\nAttributes:\n    department: The part of the authority.\n    officer_name: The person who works on the case.\n    phone: The phone number.\n    email: The email address.\n    address: The postal address with at most 6 lines."
+      },
+      "LetterHeaderVersionCreateRequest": {
+        "properties": {
+          "header": {
+            "$ref": "#/components/schemas/LetterHeaderRequest"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "header"
+        ],
+        "title": "LetterHeaderVersionCreateRequest",
+        "description": "The request for a new header version.\n\nAttributes:\n    header: The corrected header."
+      },
+      "LetterHeaderVersionResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "version_number": {
+            "type": "integer",
+            "title": "Version Number"
+          },
+          "version_source": {
+            "$ref": "#/components/schemas/LetterHeaderVersionSource"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "header": {
+            "$ref": "#/components/schemas/LetterHeader"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version_number",
+          "version_source",
+          "confirmed_at",
+          "header"
+        ],
+        "title": "LetterHeaderVersionResponse",
+        "description": "One version of the header of a letter.\n\nAttributes:\n    id: The id of the version.\n    version_number: The number, from 1.\n    version_source: Who made the version.\n    confirmed_at: When the user confirmed it, or `None`.\n    header: The header with its deadlines."
+      },
+      "LetterHeaderVersionSource": {
+        "type": "string",
+        "enum": [
+          "extracted",
+          "user",
+          "case"
+        ],
+        "title": "LetterHeaderVersionSource",
+        "description": "Who made a header version (DATA_MODEL §3.5).\n\n`EXTRACTED` comes from the AI, `USER` is a correction of the user, and\n`CASE` is the first version of a composed letter."
+      },
       "LetterKind": {
         "type": "string",
         "enum": [
@@ -5957,6 +7292,10 @@
             ],
             "title": "Letter Date"
           },
+          "is_header_confirmed": {
+            "type": "boolean",
+            "title": "Is Header Confirmed"
+          },
           "deadline": {
             "$ref": "#/components/schemas/LetterDeadlineResponse"
           },
@@ -5996,13 +7335,14 @@
           "authority_changed_by_user_at",
           "letter_kind",
           "letter_date",
+          "is_header_confirmed",
           "deadline",
           "pages",
           "explanation_chat",
           "created_at"
         ],
         "title": "LetterResponse",
-        "description": "One letter of the user (API_DESIGN §4.5).\n\nAttributes:\n    id: The letter id.\n    authority: The authority, or `None` until the AI has recognised it.\n    transaction_number: The number that the user sees, for example\n        `TX-2026-000123`.\n    processing_status: The state of the background work.\n    processing_step: What the work does now; only while the status is\n        `processing`.\n    error_code: Why the work failed; only for a failed letter.\n    is_retryable: Whether the user can start the work again.\n    authority_recognition_confidence: How sure the AI is, or `None` until\n        it has recognised the authority.\n    authority_changed_by_user_at: When the user chose another authority.\n    letter_kind: Uploaded, or made from a case.\n    letter_date: The date on the letter, or `None` when it is not known.\n    deadline: The three dates of the deadline.\n    pages: The uploaded files in their order.\n    explanation_chat: The chat about the letter. It is `None` for a letter\n        that is not ready and for a letter made from a case, because nobody\n        can ask there.\n    created_at: When the letter was uploaded."
+        "description": "One letter of the user (API_DESIGN §4.5).\n\nAttributes:\n    id: The letter id.\n    authority: The authority, or `None` until the AI has recognised it.\n    transaction_number: The number that the user sees, for example\n        `TX-2026-000123`.\n    processing_status: The state of the background work.\n    processing_step: What the work does now; only while the status is\n        `processing`.\n    error_code: Why the work failed; only for a failed letter.\n    is_retryable: Whether the user can start the work again.\n    authority_recognition_confidence: How sure the AI is, or `None` until\n        it has recognised the authority.\n    authority_changed_by_user_at: When the user chose another authority.\n    letter_kind: Uploaded, or made from a case.\n    letter_date: The date on the letter, or `None` when it is not known.\n    is_header_confirmed: Whether a confirmed header version exists.\n    deadline: The three dates of the deadline.\n    pages: The uploaded files in their order.\n    explanation_chat: The chat about the letter. It is `None` for a letter\n        that is not ready and for a letter made from a case, because nobody\n        can ask there.\n    created_at: When the letter was uploaded."
       },
       "LetterUpdateRequest": {
         "properties": {
@@ -6951,6 +8291,18 @@
         ],
         "title": "PushSubscriptionResponse",
         "description": "One browser of the user. It never shows the address or a key.\n\nAttributes:\n    id: The subscription id.\n    device_description: The browser and the device, or `null`.\n    created_at: When the user turned push on in this browser."
+      },
+      "ReferenceNumberKind": {
+        "type": "string",
+        "enum": [
+          "aktenzeichen",
+          "kundennummer",
+          "bg_nummer",
+          "versichertennummer",
+          "other"
+        ],
+        "title": "ReferenceNumberKind",
+        "description": "The kind of a reference number in the header (API_DESIGN §1.12)."
       },
       "RegistrationRequest": {
         "properties": {

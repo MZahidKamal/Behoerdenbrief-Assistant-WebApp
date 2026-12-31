@@ -115,6 +115,7 @@ async def test_upload_letter_saves_the_letter_and_returns_it(
         "authority_changed_by_user_at": None,
         "letter_kind": "uploaded",
         "letter_date": None,
+        "is_header_confirmed": False,
         "deadline": {
             "extracted_deadline": None,
             "user_deadline": None,
