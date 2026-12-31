@@ -1386,7 +1386,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: `core/sentry.py`, `core/error_reports.py`, `core/error_report_event.py`, `core/error_report_limit.py`, `worker/worker_error_reports.py`; SECURITY §15; MEMORY D-302, D-343, D-370, D-372
 
 #### D-381 · 2026-12-31 · T-344: how long the identity data of a deleted account stays
-- Status: pending; source of the decisions: the reviewer. "Chosen in the work" marks the rest.
+- Status: confirmed by the developer (2026-12-31). Source of the decisions: the reviewer; "chosen in the work" marks own choices.
 - Decision (developer): an account without an issued invoice keeps email, name and date of birth for 90 days after its deletion.
 - Decision: with an issued invoice, until 31 December of (year of the newest invoice + 8), but never less than these 90 days. All days are Berlin days. `identity_data_retained_until` is the last day on which the data stays; T-345 purges on the day after.
 - Decision: two optional settings (8 years, 90 days); less than 8 years or less than 1 day stops the start. `DELETE /me` saves the day in its own transaction, under its lock; one pure function holds the rule.
@@ -2466,7 +2466,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: RULES §10.3; ARCHITECTURE §9.3, §13.3; README "Test reports"; MEMORY D-104, D-153, D-163, D-166
 
 #### D-168 · 2026-12-31 · T-365: reminders and push on the full stack
-- Status: pending; source of the decisions: the reviewer. "Chosen in the work" marks the rest.
+- Status: confirmed by the developer (2026-12-31). Source of the decisions: the reviewer; "chosen in the work" marks own choices.
 - Decision: the push functions of the browser are fake, the API and the database are real. The test stack has its own invented, public pair of VAPID keys. Both tests take the steps from the registration to the logout from `tests/full-stack/support/account-steps.ts`.
 - Chosen in the work, one fake for both kinds of tests: `installFakePush` now gives browser keys that the real API accepts (a point on the curve P-256 and 16 bytes), and it shows no second question after an answer, as a real browser does.
 - Chosen in the work, only the API gets the VAPID keys and the worker gets none, so nothing can be sent. A test compares the public key of the compose file with the one of the Playwright config and checks that no other service has a key.
@@ -3675,4 +3675,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-30 | 2.78 | D-166: full-stack tests with their own stack and one invented AI answer per step (T-357, T-358, pending); K-06 done; K-39: both Compose files; D-380 confirmed by the developer; new K-136 (typed password in the hidden registration page) |
 | 2026-12-30 | 2.79 | K-136 done: typed secrets are cleared when the page is left; D-166 confirmed by the developer, and a run stops when the containers have other code |
 | 2026-12-31 | 2.80 | D-167: Allure for the Playwright tests with safe public results, and the registration scenario (T-359, T-360, confirmed by the developer); K-137 done (sent secrets and the 2FA setup key); K-136: also after a failed request |
-| 2026-12-31 | 2.81 | D-381: how long the identity data of a deleted account stays (T-344, pending); D-168: reminders and push on the full stack (T-365, pending); K-34: 8 years with the sources, one question for a lawyer stays open; notes at D-373 and at the decision about deletion |
+| 2026-12-31 | 2.81 | D-381: how long the identity data of a deleted account stays (T-344, confirmed by the developer); D-168: reminders and push on the full stack (T-365, confirmed by the developer); K-34: 8 years with the sources, one question for a lawyer stays open; notes at D-373 and at the decision about deletion |
