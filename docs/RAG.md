@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.51
+**Document Version:** 0.54
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -122,7 +122,26 @@ Recognition notes (in the prompt, §7.9): a Familienkasse letter also shows "Bun
 
 ### 3.2 Launch sources (seed data)
 
-These URLs are in `seed/initial_data.toml` (DATA_MODEL §12), one block per authority. Every source is crawled with the robots.txt check of §4; robots.txt of tk.de allowed the TK pages (checked 2026-11-19); robots.txt of the other sites and the terms of use of all sites must be checked before launch **(verify)**. Since 1 July 2026 the Jobcenter benefit is called **Grundsicherungsgeld** instead of Bürgergeld; Jobcenter letters can still use the old name for a while.
+T-192 puts these sources into `seed/initial_data.toml` (DATA_MODEL §12), one block per authority. Until then the file has none.
+
+**How each source comes in (decided by the developer on 2026-12-31, MEMORY D-279):**
+
+- **Crawled:** only the pages of gesetze-im-internet.de, with the robots.txt check of §4.
+- **Our own text block:** every other page below, so all sources of the Jobcenter, the Agentur für Arbeit and the Familienkasse, and the pages of the ministry for the Wohngeldstelle and the Wohnungsamt. tk.de and verwaltung.bund.de are unclear and are treated the same way until there is an answer.
+- **How a text block is written:** from the facts of the page, in our own words. No sentence is copied. Each block names the address of the official page and the date of reading. The addresses below are the pages to read and to link, not pages to crawl.
+- At the same time the developer asks arbeitsagentur.de and bmwsb.bund.de for permission, by hand. No crawl of these two sites without a written permission.
+
+robots.txt of all five sites allows the pages below, and none of the five files has a reservation for text and data mining (read 2026-12-31). The terms of use are a different question, see the table. Since 1 July 2026 the Jobcenter benefit is called **Grundsicherungsgeld** instead of Bürgergeld; Jobcenter letters can still use the old name for a while.
+
+**Terms of use of the sites (T-191, read on 2026-12-31).** This is our reading of the pages, not legal advice.
+
+| Site | Result | What the site says | Way out |
+|---|---|---|---|
+| gesetze-im-internet.de | **allowed** | The [notes](https://www.gesetze-im-internet.de/hinweise.html) offer the laws as XML for automated processing and allow deep links. No limit on commercial use, no duty to name the source and no reservation is written there | Not needed. We still name the source |
+| arbeitsagentur.de (Jobcenter, Agentur für Arbeit, Familienkasse) | **not allowed** without permission | The [terms](https://www.arbeitsagentur.de/nutzungsbedingungen) forbid robots and web spiders. The [imprint](https://www.arbeitsagentur.de/impressum) asks for permission before texts are copied or used in own works, and for a fixed form of the source, also for storing | Decided: our own text blocks with a link, and a request for permission. No crawl without a written permission |
+| bmwsb.bund.de | **not allowed** without permission | The [imprint](https://www.bmwsb.bund.de/DE/tools-services/impressum/impressum_node.html) forbids copying and spreading texts without consent. It says nothing about automatic reading or data mining. robots.txt asks for a pause of 1 second | Decided: our own text blocks with a link, and a request for permission. No crawl without a written permission |
+| tk.de | **unclear** | The [terms](https://www.tk.de/techniker/unternehmensseiten/nutzungs-und-teilnahmebedingungen/nutzungsbedingungen-tk-webseite-dezember-2024-2178552) and the [imprint](https://www.tk.de/techniker/impressum-2013112) say nothing about copying, commercial use, automatic reading or data mining | Until there is an answer: our own text blocks with a link, no crawl |
+| verwaltung.bund.de | **unclear** | The [imprint](https://verwaltung.bund.de/portal/DE/impressum) has no text without JavaScript, so it could not be read | Read it in a browser; the content comes as a text block anyway |
 
 **Techniker Krankenkasse (TK)**
 
@@ -167,7 +186,7 @@ These URLs are in `seed/initial_data.toml` (DATA_MODEL §12), one block per auth
 
 | Title | URL |
 |---|---|
-| Wohngeld (Bundesministerium für Wohnen, Stadtentwicklung und Bauwesen) | https://www.bmwsb.bund.de/Webs/BMWSB/DE/themen/stadt-wohnen/wohnraumfoerderung/wohngeld/wohngeld-node.html — **answers 404 (2026-12-24)**, to be replaced in T-192 |
+| Wohngeld (Bundesministerium für Wohnen, Stadtentwicklung und Bauwesen) | https://www.bmwsb.bund.de/Webs/BMWSB/DE/themen/stadt-wohnen/wohnraumfoerderung/wohngeld/wohngeld-node.html — **answers 404 (2026-12-24)**, to be replaced in T-192, candidates below |
 | Wohngeldgesetz (WoGG) | https://www.gesetze-im-internet.de/wogg/ |
 
 **Wohnungsamt** (nationwide information on the Wohnberechtigungsschein)
@@ -176,6 +195,11 @@ These URLs are in `seed/initial_data.toml` (DATA_MODEL §12), one block per auth
 |---|---|
 | Wohnberechtigungsschein beantragen (Verwaltungsportal des Bundes) | https://verwaltung.bund.de/leistungsverzeichnis/de/leistung/99107022012000 — **almost no text without JavaScript (464 characters, 2026-12-24)**, needs a text block or another official page (T-192) |
 | Wohnraumförderungsgesetz § 27 (Wohnberechtigungsschein) | https://www.gesetze-im-internet.de/wofg/__27.html |
+
+Pages for the text blocks of T-192, read on 2026-12-31. All are on bmwsb.bund.de, so they are only a source of facts and a link in our own text block:
+
+- Wohngeld: [Wohngeld-Plus](https://www.bmwsb.bund.de/DE/wohnen/wohngeld/wohngeld-plus/wohngeld-plus_node.html) and the [questions and answers](https://www.bmwsb.bund.de/SharedDocs/faqs/DE/wohnen/wohngeld/wohngeld-faq-liste.html). Both answer and have their text without JavaScript.
+- Wohnberechtigungsschein: the [questions and answers about social housing](https://www.bmwsb.bund.de/SharedDocs/faqs/DE/buergerkom/SWB/SWB-FAQ-Artikel.html) have their text without JavaScript. They say who gets the certificate and which documents are needed. The limits of income are set by each Land.
 
 PDF links on these pages (same domain, at most 10 per source) are crawled too (§4). If a page gives too little text after extraction (for example a page built mostly with JavaScript), the source ends as `empty_content` and admin adds the content as a PDF or text block. Admin adds further sources and authorities (later AOK and Ausländerbehörde, PRD §4) in the admin panel.
 
@@ -904,3 +928,5 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-30 | 0.50 | §7.10: address and content of the authority catalog, name of the MCP prompt and the checks of its two values (T-289, MEMORY D-276) |
 | 2026-12-31 | 0.51 | The letter chat is built: §7.1: its prompt and its trial; §7.3: corrected inputs (`knowledge`, but no `translation` and no `header`); §7.5, §7.8: same result and loop, only two tools; §8.3: its limits (T-416, MEMORY D-390) |
 | 2026-12-31 | 0.52 | §7.6: what a reply takes from the current confirmed header, read once, and no date line for a letter from a case (T-417, MEMORY D-384) |
+| 2026-12-31 | 0.53 | §3.2: robots.txt and terms of use of the five seed sites, one result for each, and candidates for Wohngeld and the Wohnberechtigungsschein (T-191, MEMORY D-279); the version in the header had stayed at 0.51 |
+| 2026-12-31 | 0.54 | §3.2: decided how each source comes in: only gesetze-im-internet.de is crawled, all others are text blocks of our own with a link and a date (T-192, MEMORY D-279) |

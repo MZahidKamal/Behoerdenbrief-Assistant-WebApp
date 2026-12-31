@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.61
+**Document Version:** 2.63
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -2096,7 +2096,7 @@ Total: 467 tasks.
   - Learn: Rebuilding an index after a change
   - Note: Done on 2026-12-26: it clears `content_hash`, leaves out and counts the sources that are `processing`, needs no Redis and says that it costs money. It must not be used on a live system before letters have their own worker or queue (T-219). Old vectors stay out of the search by `embedding_model`, which T-195 builds (MEMORY D-331)
 
-- [ ] **T-191** **[Check K-36, K-37]** · Terms of use and robots.txt of the seed sites
+- [x] **T-191** **[Check K-36, K-37]** · Terms of use and robots.txt of the seed sites
   - Part: other
   - Done when: Terms of use and robots.txt of tk.de, arbeitsagentur.de, bmwsb.bund.de, gesetze-im-internet.de and verwaltung.bund.de are checked for crawling by a commercial product; results in MEMORY.md
   - Depends on: —
@@ -2105,16 +2105,20 @@ Total: 467 tasks.
   - Note: The robots.txt of tk.de and arbeitsagentur.de do not block our seed pages (read as a copy of 2026-12-22). The terms of use stay open (MEMORY K-36, K-37)
   - Note: `CRAWLER_USER_AGENT` needs a web address where the owner of a site can learn about our crawler and reach us. The domain does not exist yet, so this is decided before the launch
   - Note: Seen on 2026-12-24: robots.txt allows the crawler on all seven pages that were read (MEMORY D-078). The old Wohngeld address of bmwsb.bund.de answers 404; candidates are https://www.bmwsb.bund.de/DE/wohnen/wohngeld/wohngeld-plus/wohngeld-plus_node.html and https://www.bmwsb.bund.de/SharedDocs/faqs/DE/wohnen/wohngeld/wohngeld-faq-liste.html, so check their terms of use too
+  - Note: Done on 2026-12-31. The result per site is in RAG §3.2 (our reading, not legal advice): gesetze-im-internet.de allowed; arbeitsagentur.de and bmwsb.bund.de not allowed without permission; tk.de and verwaltung.bund.de unclear. Both Wohngeld pages answer and have text without JavaScript (MEMORY D-279, K-36, K-37)
 
 - [ ] **T-192** · Seed sources of the six launch authorities and the re-crawl interval
   - Part: backend
-  - Done when: The seed adds the URL sources of RAG §3.2 for all six authorities (`pending`, crawl due now) and `recrawl_interval_days = 30` only if missing; locally the worker indexes them
+  - Done when: The seed adds the sources of RAG §3.2 for all six authorities (`pending`) and `recrawl_interval_days = 30` only if missing: the pages of gesetze-im-internet.de as URL sources (crawl due now), all others as our own text blocks, each with the link to the official page and the date of reading; no address of another site is in the seed as a URL source, and a test checks this; locally the worker indexes them
   - Depends on: T-116, T-188, T-191
   - Read: DATA_MODEL §12; RAG §3.2
   - Learn: Bootstrapping a knowledge base
   - Note: The seeded sources are `pending`, so the job for stuck work starts them, not `recrawl_due_sources` (DATA_MODEL §12, MEMORY D-331)
   - Note: Seen on 2026-12-24 (MEMORY D-078): the Wohngeld address of bmwsb.bund.de in RAG §3.2 is dead, two candidates are in T-191. verwaltung.bund.de has almost no text without JavaScript, so its content comes as a text block or from another official page. The pages of tk.de about the Familienversicherung and the Krankengeld are overviews with short answers; the full answers are on sub pages, which need sources of their own. Check the whole seed list again before the launch. Solve MEMORY K-110 here: an authority that an admin has renamed is inserted again by the next seed, and its sources would come again too
   - Note: The two PDFs of the Familienkasse (Merkblatt Kindergeld, Merkblatt Kinderzuschlag) are encrypted with an empty password and stay refused (decided on 2026-12-26). Take their content from the official web pages of the Familienkasse, or as a text block when a page does not have it, and correct the list in RAG §3.2 (MEMORY D-079, K-118)
+  - Note: Decided by the developer on 2026-12-31 (MEMORY D-279, RAG §3.2): the sources of the Jobcenter, the Agentur für Arbeit, the Familienkasse and the Wohngeldstelle become text blocks of our own. They are written from the facts and not copied, each with the link and the date of reading. tk.de and verwaltung.bund.de are unclear, so they are treated the same way until there is an answer. gesetze-im-internet.de may be crawled. This decision goes before the older Notes above where they speak of crawling these sites
+  - Note: The developer asks arbeitsagentur.de and bmwsb.bund.de for permission by hand; the reviewer writes the texts. No crawl of these two sites without a written permission. With a permission, a text block can become a web page again
+  - Note: To solve here: a text block has no `source_url` (DATA_MODEL §3.3), so the link and the date stand in its text, and the seed needs another natural key for it, for example the authority with the title. A text block is not read again by itself: plan how somebody checks it when the official page changes
 
 - [ ] **T-193** **[Check K-28]** · Seed pages give enough text
   - Part: backend
@@ -3953,7 +3957,8 @@ Total: 467 tasks.
   - Depends on: —
   - Read: ARCHITECTURE §13.5; SECURITY §5.2, §6, §12
   - Learn: Comparing hosting options
-  - Note: Measure a large data export again with the real storage and invented letters (300 letters with 4 pages of 2 MB): it must stay well below its time limit of 1,700 seconds (MEMORY K-128). Count the storage errors too: a single temporary one starts the whole export again from the first file, and this export makes about 1,260 requests. Decide the storage plan with the space of the letters and of the exports (MEMORY K-129, K-98)
+  - Note: Read on 2026-12-31 (MEMORY D-279, ARCHITECTURE §13.5): regions, prices, free limits, encryption and backups have an answer. One point keeps this task open: the documentation of Render does not say whether connections to Key Value inside the private network use TLS (MEMORY K-13). It falls away with hosting choice B. The hosting is the decision of the developer (MEMORY K-98)
+  - Note: Decided on 2026-12-31: the storage plan is Supabase Free (MEMORY D-170, D-279); the hosting stays open until before T-374. The measurement of a large data export moved to T-375
 
 - [ ] **T-373** **[Check K-22]** · Processor evidence
   - Part: other
@@ -3961,6 +3966,7 @@ Total: 467 tasks.
   - Depends on: T-372
   - Read: SECURITY §9.2; MEMORY §5
   - Learn: Processor agreements under the DSGVO
+  - Note: The table of MEMORY §5 is filled (2026-12-31). By hand, in this order: (1) decide the hosting before T-374 (MEMORY K-98). (2) Google Cloud: check that the account has accepted the data processing addendum; turn off the cache of the project with the command `cacheConfig` of the [Google page](https://docs.cloud.google.com/gemini/platform/resources/zero-data-retention) (role `roles/aiplatform.admin`). (3) Ask the support of Google five things: a way out of the storage for abuse monitoring, the group of `gemini-3.8-flash` in it (normal model or "Google Frontier Model"), cache and storage of the embedding model, whether Claude counts under the spend cap, and turning off the Claude cache for the project. (4) Set the spend cap in the budgets of Cloud Billing. (5) The host: for Hetzner, accept the agreement in the customer account (accounts.hetzner.com/account/dpa) and name the kinds of data, also health data; for netcup, in the Customer Control Panel under Master Data, Order Processing; for Render it is part of the terms. (6) Sentry: Legal & Compliance in the menu of the organisation, as Owner or Billing; also turn off the generative AI features of the organisation. (7) Supabase, Netlify, Mailjet and Stripe: the agreement is part of the terms; save a copy with its date. (8) Stripe: Settings, Payment methods, PayPal, recurring payments (T-301). (9) Confirm the answers of MEMORY K-123, then write "yes" in the column "DPA signed"
   - Note: Answer the four questions of MEMORY K-123 about Google Vertex AI here: training with customer data, the cache, the storage for abuse monitoring, the spend cap for Claude. Until then only invented letters go to the models, so no real letter of a user before this task is done (MEMORY D-339)
 
 - [ ] **T-374** **[Developer]** · Production Supabase
@@ -3971,6 +3977,12 @@ Total: 467 tasks.
   - Learn: Separating environments
   - Note: Check that new tables in `public` get no Data API rights (MEMORY D-058): the setting for new tables in Integrations > Data API is off, and `pg_default_acl` gives `anon`, `authenticated` and `service_role` no rights in `public`. Supabase turned this off for all projects on 2026-10-30, so it should already be off **(verify)**
   - Note: Choose the kind of connection: the direct connection or the Session pooler. The app needs session features (advisory locks, `SET`), and the server and the two worker processes together can need 23 connections or more. Compare this with the limit of the plan (MEMORY D-346)
+  - Note: Decided by the developer on 2026-12-31: production stays on the Supabase Free plan (MEMORY D-170). The risks and the official limits are accepted and stand in MEMORY D-279: no backups, 500 MB database, 1 GB files, a pause after one week with too little use. "Backups" in "Done when" means our own backup, see the Notes below. The hosting must be decided before this task starts (MEMORY K-98)
+  - Note: Read on 2026-12-31: the Free plan allows 60 direct connections and 200 on the pooler, but the pool has only 15 places, fewer than our 23, so raise it. The direct connection needs IPv6. Render and GitHub Actions have no IPv6, so they need the Session pooler
+  - Note: Decided by the reviewer, only a plan, nothing is built: before the launch we need our own regular backup of the database and of the letter files. It is encrypted, lies outside Supabase, and the way back is tested once with invented letters. Supabase itself advises Free projects to export their data regularly and to keep it elsewhere. Still to decide: the place (in the EU, with an agreement in MEMORY §5), how often, how long, and who holds the key. The key of the backup and the keys of the app never lie beside it
+  - Note: The retention rules of SECURITY §16 also apply to this backup: what a user or a job deletes must disappear from the backups too, after a fixed and short time, and after a restore the deletions are applied again (SECURITY §16.3)
+  - Note: Decided by the reviewer, only a plan: a warning before the space for files (1 GB) is full, and one for the database (500 MB). Over the limit, uploads and downloads can be refused with `402` (MEMORY K-129)
+  - Note: Open: whether our worker with Beat keeps the project awake. Supabase names requests of an app and visits of the dashboard as use, gives no guarantee and does not name scheduled jobs. Look at the mail of the owner: a warning comes about one week before a pause (MEMORY D-279)
   - Note: Read the idle timeouts of the real database with `SHOW`: `idle_in_transaction_session_timeout`, `idle_session_timeout`, `statement_timeout`. The transaction of the work is idle while a model works, for up to 600 seconds. When it is cut, a chat answer is not lost, but other work starts again and pays again (MEMORY D-346)
 
 - [ ] **T-375** **[Developer]** · Production Render services
@@ -3981,6 +3993,8 @@ Total: 467 tasks.
   - Learn: Platform-as-a-service hosting
   - Note: Create a new production encryption key for `ENCRYPTION_KEYS` (with `ENCRYPTION_KEY_CURRENT_VERSION`) and set it only in Render. It must never be the same as a local or test key (MEMORY D-121). Keep a backup outside Render, for example in a password manager (SECURITY §13).
   - Note: Create a new production `IDENTITY_HASH_KEY` and set it only in Render. It must never be the same as a local or test key, or as an encryption key. Back it up in a password manager before the first registration: it is permanent, and a lost key lets purged people get a second trial (MEMORY D-124).
+  - Note: This task changes with the hosting (ARCHITECTURE §13.5, MEMORY K-98). A: a scanner container with a disk. B: a server with Compose in place of Render, with updates, firewall and the network check of MEMORY D-214 on Linux; `stop_grace_period` in Compose takes the place of `maxShutdownDelaySeconds`. C: both, with a protected connection to the scanner. With Key Value, turn on its internal authentication, which is off by default (MEMORY K-13)
+  - Note: Moved here from T-372, because it needs the real storage (T-374) and the worker: measure a large data export again with invented letters (300 letters with 4 pages of 2 MB). It must stay well below its time limit of 1,700 seconds (MEMORY K-128). Count the storage errors too: a single temporary one starts the whole export again from the first file, and this export makes about 1,260 requests
   - Note: Set fixed pool sizes for the server and for each worker process before the launch, so that all of them together stay below the connection limit chosen in T-374. A chat answer needs 4 connections of its worker process at the same moment (MEMORY D-346)
   - Note: Render can reset outgoing connections ([documentation](https://render.com/docs/outbound-connection-resets)). A chat answer is saved in a new connection for this reason; check it once in production with a long answer (MEMORY D-346)
   - Note: Decided by the reviewer: the waiting time of the host at a stop must be about 90 seconds (`maxShutdownDelaySeconds` at Render, default 30, at most 300). A request to `/mcp` can take 60 seconds, plus up to 15 to stop. With a shorter time, a call that is ended by force loses its paid tokens without a log line. Check here too whether Uvicorn needs a limit of its own just below this value (`--timeout-graceful-shutdown`, today none), so a hanging connection cannot use up the whole time (MEMORY D-277, D-278)
@@ -3992,6 +4006,7 @@ Total: 467 tasks.
   - Depends on: T-375
   - Read: ARCHITECTURE §13
   - Learn: Static and hybrid frontend hosting
+  - Note: Do not use "Stopped builds": it stops the build hooks too. An ignore command that always ends with 0 stops the build of a push but not the build of a hook; try both here (MEMORY K-12). The free plan has 300 credits per month, a production deploy costs 15, and at the limit the site stops. So take Personal (9 $) for the launch (MEMORY K-11)
 
 - [ ] **T-377** · Deploy workflow
   - Part: other
@@ -4002,6 +4017,7 @@ Total: 467 tasks.
   - Note: `migrations/env.py` reads the URL through the settings (T-037). The migrate job sets `DATABASE_URL` to the `PRODUCTION_DATABASE_URL` secret and also sets the other required settings (`APP_ENV`, `FRONTEND_BASE_URL`, `CORS_ALLOWED_ORIGINS`), or the settings check stops Alembic
   - Note: Decided by the reviewer, needed before the launch: stop the workers, then migrate, then start the new code. After a migration with a new required column, an old worker cannot write its token rows any more. `migrations/env.py` sets no `lock_timeout` today; this task adds one, so a migration that waits for a lock ends with an error and does not block the app (MEMORY D-344)
   - Note: `deploy.yml` exists since T-358 with only the `e2e` job (MEMORY D-166). This task adds the migrate and deploy jobs. They must not run for a pull request, which also starts this workflow
+  - Note: The runners of GitHub have no IPv6, so the migrate job reaches Supabase only through the Session pooler or with the IPv4 add-on (Supabase, 2026-12-31). With hosting choice B the Render hooks are replaced by a deploy over SSH, and stopping the workers is a command on the server; with choice A or C the hooks of Render stay (ARCHITECTURE §13.5, MEMORY K-98)
 
 - [ ] **T-378** · First production deploy and smoke test
   - Part: other
@@ -4330,3 +4346,5 @@ Total: 467 tasks.
 | 2026-12-31 | 2.59 | T-409, T-411, T-412 and T-413 done (one package, MEMORY D-383); T-409 depends on T-404 and not on T-405; Notes in T-281, T-338, T-405, T-414, T-417 and T-418 |
 | 2026-12-31 | 2.60 | T-417 and T-418 done (one package, MEMORY D-384, K-70); Notes in T-260, T-264, T-281, T-419 and T-422 |
 | 2026-12-31 | 2.61 | T-421 done (MEMORY D-357); Notes in T-242 (link to the source letter), T-244, T-414 and T-422 (refresh the cases); the version in the header had stayed at 2.58 |
+| 2026-12-31 | 2.62 | T-191 done (MEMORY D-279); T-372 and T-373 stay open, with Notes about what is missing and the list for the developer; the measurement of a large export moved from T-372 to T-375; Notes in T-192, T-374, T-375, T-376 and T-377 |
+| 2026-12-31 | 2.63 | Decisions of the developer (MEMORY D-279): T-192 has a new "Done when" (web pages only from gesetze-im-internet.de, all others as our own text blocks); T-374 stays on Supabase Free, with Notes about our own backup, the retention, a warning and the pause; T-372 and T-373: the hosting is decided before T-374 |
