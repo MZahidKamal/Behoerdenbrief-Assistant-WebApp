@@ -161,6 +161,11 @@ CREATE_REPLY_PREVIEW_TASK_NAME: Final = (
 REPLY_CHAT_TOOL_NAMES: Final = frozenset(
     {"search_official_sources", "get_letter_details", "update_reply_preview"}
 )
+# The letter chat never changes the reply, so it has no tool for that. The length,
+# the temperature and the output limit below count for both chats.
+EXPLANATION_CHAT_TOOL_NAMES: Final = frozenset(
+    {"search_official_sources", "get_letter_details"}
+)
 # A question of the user, counted after the cleaning (RAG §8.3). It is a part of
 # the API contract, so it is no setting.
 REPLY_CHAT_MESSAGE_MAX_CHARACTERS: Final = 1_000

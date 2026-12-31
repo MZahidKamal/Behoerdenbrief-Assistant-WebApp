@@ -50,8 +50,8 @@ from tests.support.allure_stories import story
 from tests.support.data_exports import (
     ACCOUNT_ADDRESS,
     AUTHORITY_NAME,
+    EXPLANATION_CHAT_QUESTION,
     EXPORT_TIME,
-    FORBIDDEN_EXPLANATION_CHAT,
     FORBIDDEN_SEARCH_QUERY,
     FOREIGN_INVOICE_NUMBER,
     FOREIGN_PAGE,
@@ -349,6 +349,22 @@ def test_the_export_has_every_value_of_the_account(world: DataExportWorld) -> No
             "open_questions": ["কত আয়?"],
             "text_changed_at": "2026-12-01T08:00:00+00:00",
         },
+        "explanation_chat": [
+            {
+                "sender_role": "user",
+                "message_text": EXPLANATION_CHAT_QUESTION,
+                "answer_basis": None,
+                "sources": [],
+                "created_at": "2026-12-01T08:02:00+00:00",
+            },
+            {
+                "sender_role": "assistant",
+                "message_text": "চিঠির ব্যাখ্যা।",
+                "answer_basis": "letter",
+                "sources": [],
+                "created_at": "2026-12-01T08:03:00+00:00",
+            },
+        ],
         "reply_chat": [
             {
                 "sender_role": "user",
@@ -498,7 +514,6 @@ def test_the_export_has_no_internal_and_no_foreign_value(
     internal_values = world.use_database(read_internal_values)
     fixed_values = [
         FORBIDDEN_SEARCH_QUERY,
-        FORBIDDEN_EXPLANATION_CHAT,
         FOREIGN_TEXT,
         FOREIGN_PLAN_NAME,
         FOREIGN_INVOICE_NUMBER,

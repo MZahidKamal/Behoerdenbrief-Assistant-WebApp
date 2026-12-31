@@ -114,6 +114,12 @@ async def test_get_letter_shows_exactly_the_planned_fields(
             {"id": page_ids[2], "page_number": 2, "content_type": "image/png"},
             {"id": page_ids[3], "page_number": 3, "content_type": "application/pdf"},
         ],
+        "explanation_chat": {
+            "user_messages_used": 0,
+            "user_message_limit": 9,
+            "is_usage_limit_reached": False,
+            "messages": [],
+        },
         "created_at": "2026-12-04T12:00:00Z",
     }
 

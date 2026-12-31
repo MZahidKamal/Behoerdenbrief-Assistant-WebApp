@@ -70,7 +70,7 @@ def clean_question_text(message_text: str) -> str:
 
 
 class ReplyChatMessageCreateRequest(HiddenValuesModel):
-    """The body of `POST /letters/{letter_id}/reply/chat-messages`.
+    """A new question in the reply chat or in the letter chat.
 
     Attributes:
         message_text: The question, cleaned and checked.
@@ -126,7 +126,7 @@ class UsedSourceResponse(HiddenValuesModel):
 
 
 class ReplyChatMessageResponse(HiddenValuesModel):
-    """One message of the reply chat.
+    """One message of the reply chat or of the letter chat.
 
     Attributes:
         id: The message id.
@@ -134,7 +134,8 @@ class ReplyChatMessageResponse(HiddenValuesModel):
         message_text: The text, or `None` while the answer is not ready.
         processing_status: The state of the answer. A question is always ready.
         error_code: Why the work failed; only for a failed answer.
-        preview_was_updated: Whether this answer changed the preview.
+        preview_was_updated: Whether this answer changed the preview. In the
+            letter chat it is always `False`.
         answer_basis: What a ready answer is based on, else `None`.
         sources: The official sources of a ready answer.
         created_at: When the message was sent.
@@ -152,7 +153,7 @@ class ReplyChatMessageResponse(HiddenValuesModel):
 
 
 class ReplyChatResponse(HiddenValuesModel):
-    """The reply chat of a letter.
+    """One chat of a letter: the reply chat or the letter chat.
 
     Attributes:
         user_messages_used: The questions of the user in both chats of the
@@ -162,7 +163,7 @@ class ReplyChatResponse(HiddenValuesModel):
         is_usage_limit_reached: Whether this letter has used all the AI work
             that it may use. Then no question and no retry is possible any more.
             The preview and the German letter still work.
-        messages: The messages of the reply chat, the oldest first.
+        messages: The messages of this chat, the oldest first.
     """
 
     user_messages_used: int

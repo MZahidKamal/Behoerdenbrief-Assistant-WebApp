@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.81
+**Document Version:** 2.83
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -1399,7 +1399,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): 10 years (the old law); a data step in the migration; counting only open and paid invoices; no CHECK; a guessed day for an account without `deleted_at`.
 - Details: `core/identity_data_retention.py`, `users/account_deletion_service.py`, `billing/invoice_service.py`; SECURITY §16.4; DATA_MODEL §3.1, §5; ARCHITECTURE §7.4, §11.1, §12.2; TASKS T-090, T-309, T-338, T-345, T-350, T-379; MEMORY D-373, K-34
 
-### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
+### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349, D-390 – D-409)
 
 #### D-060 · 2026-11-19 · Models on Vertex AI in the EU
 - Decision: Gemini on Vertex AI in Frankfurt as primary model; Claude on Vertex AI in an EU region as fallback; both through one Google Cloud account. **Region and models changed in D-339 (2026-12-27).**
@@ -1914,7 +1914,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 
 #### D-345 · 2026-12-27 · T-255 – T-258: the reply chat, from the question to the saved answer
 - Decision (reviewer), question: the letter row is locked first. Then the states are read, both chats are counted, and question and waiting answer are saved, all in one transaction. The task is sent after the commit. A refused question is neither saved nor counted, and a letter without a transaction is an error, never a free chat.
-- Decision (reviewer), task: one Celery task for `letter_chat_messages`, which chooses its service function by `chat_kind`. A row of the letter chat ends as `internal_error` until T-416.
+- Decision (reviewer), task: one Celery task for `letter_chat_messages`, which chooses its service function by `chat_kind`. A row of the letter chat ended as `internal_error` until T-416 built its answer (D-390).
 - Decision (reviewer), sessions: the transaction of the work may stay open while the loop runs, because it holds only the advisory lock. The loop has a session of its own. The task module gives the session factory.
 - Decision (reviewer), blocks: the chunks of the explanation that still exist. A missing one is left out in the chat; the new search stays in T-249.
 - Decision (reviewer), save: everything together, only when the answer still belongs to this start. A new preview is saved only when id, text and questions are those that the model got. Otherwise the answer fails with the new code `preview_changed`, without an automatic second run. An answer without a new preview is saved also beside a changed one.
@@ -2026,6 +2026,25 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Rules in the task prompt. Every start costs money, and the preview is the base of the German letter.
 - Alternatives (all not chosen): build a switch for the reply chat now.
 - Details: API_DESIGN §3.4, §4.6; ARCHITECTURE §7.2, §7.11; RAG §6.2, §7.3, §7.8, §8.1; SECURITY §10, §11; `test_reply_sources.py`, `test_create_reply_preview.py`, `test_reply_preview_start.py`; TASKS T-230, T-249, T-250, T-252, T-264, T-274, T-281, T-382; MEMORY D-336, D-337, D-341, D-343 – D-346, K-126
+
+#### D-390 · 2026-12-31 · T-416: the letter chat (backend)
+- Decision (reviewer), shape: no migration and no second task. Both chats share what is the same (lock, limits, saving a question and its open answer, retry, loop, saving the answer, releasing the work session), and the reply chat stays as it was.
+- Decision (reviewer), rules: only a ready, uploaded letter; a composed letter gives `409`. The state of the reply stops nothing. One open answer in each chat. The questions of both chats count together against the plan under the lock of the letter, and the usage limit is asked at the same places as in the reply chat.
+- Decision (reviewer), model: a request builder and a prompt of its own, only `search_official_sources` and `get_letter_details`, never the preview, its open questions or a message of the reply chat. `read_chat_answer` stays the one check of both answers.
+- Decision (reviewer), prompt: the corrected rules of `reply_chat_answer_v2.md`; a wish about the reply is sent to the reply part of the app; the deadline of the explanation counts; no advice about chances or legal steps.
+- Decision (reviewer), trial: built, not run. It runs after the merge, before T-354, with an approval of its own, because it costs money. K-126 covers this chat too.
+- Decision (developer, 2026-12-31): `explanation_chat` is `null` for a composed letter and for a letter that is not ready. A ready letter without a question has a chat with an empty list.
+- Decision (developer, 2026-12-31): both `POST` routes answer `202` with the whole letter, as the reply chat answers with its whole state.
+- Decision (developer, 2026-12-31): the fixed Bengali text for `not_found` is used in both chats, because it speaks only of the letter and the official information. No new Bengali text.
+- Decision (developer, 2026-12-31): history, output limit and temperature are the same as in the reply chat.
+- Decision (developer, 2026-12-31): the data export has this chat as `explanation_chat` in `reply.json`, without `preview_was_updated`, which is always `false` there.
+- Chosen in the work: the model also gets the chunks of the explanation (`knowledge`), but no `translation` and no `header`, as RAG §7.3 had said: the letter text holds the same, and each block costs tokens in every round.
+- Chosen in the work: the answer with the chat is built in `letters/letter_response_service.py`, because `replies/` uses `letters/service.py`. A test checks that no import circle appears.
+- Cost: one letter can go over its usage limit by at most about 3,980,000 units, because each chat can have one open answer (ARCHITECTURE §7.11). The trial is calculated at about 0.60 to 0.90 EUR for three rounds with 45 answers, and its script stops before 2.50 EUR.
+- Tested: the TestDB with two real sessions at the same moment, one test from the question to the answer, and a scripted model. 23 of 25 mutations were caught in the first run. Row 14 had no effect, because the chat rate limit needs a plan user too; with both protections removed it is caught. Row 20 showed a missing test: a search returns the neighbours of a hit as well, so only an answer without a search proves that the sources of the explanation are known. Both are caught now. No real model was called.
+- Reason: Rules in the task prompt. This chat never changes the reply, so the reply must not stop it; and two chats must not double what a plan allows.
+- Alternatives (all not chosen): Q1 (loop): a second service with its own copy of the save or one class with a subclass for each chat; Q2 (`null`): an empty chat with the counter or a missing field; Q3 (answer of the two `POST` routes): only the chat or an empty `202`; Q4 (export): a file of its own or a key in `letter.json`; Q5 (letter without an explanation in the worker): an answer without this block or a new error code; Q6 (history and output tokens): a second setting or a smaller limit before it was measured.
+- Details: API_DESIGN §4.5; RAG §7.1, §7.3, §7.5, §7.8, §8.3; ARCHITECTURE §4.2, §7.2, §7.11, §11.1; SECURITY §16.3; `explanation_chat_v1.md`, `scripts/try_explanation_chat.py`; TASKS T-354, T-416, T-420; MEMORY D-254, D-337, D-345, D-346, D-348, D-371, K-126
 
 ### 2.5 API (D-080 – D-089)
 
@@ -3269,7 +3288,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-116 | The bottom bar of the user area on a real iPhone: the links must stand above the home indicator (safe area). It can only be checked by hand; the developer does it together with the HEIC test | T-458, D-328; TASKS T-134, T-135 | open | |
 | K-123 | Before real letters of users go to Google Vertex AI, four answers: (1) the sentence in the terms of Google about training with customer data, with its link; (2) how to turn off the cache for the project; (3) the storage for abuse monitoring and how to opt out; (4) whether Claude counts under the spend cap of the project | SECURITY §9.2; D-339 | open | Until all four are answered, only invented letters go to the models. Where to start: [data retention and cache](https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/zero-data-retention), [spend cap](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps) |
 | K-124 | Wrong texts of the real model, seen with invented letters (T-149, T-150). To solve in this order: (a) the preview claims things that the user has not said: papers are attached, a form is signed, and a proof is listed although the letter wants it only when it exists; (b) the German letter turns an open question into a fact ("Da es mir nicht möglich ist, den Betrag auf einmal zu zahlen"); (c) the explanation says "before this date" and names no date, or says "pay immediately" although the letter names a date (the second one only in the first measurement, not in the smoke runs); (d) wrong words: "তাকিদপত্র" in place of "তাগিদপত্র", and "অবদান" for "Beitrag"; (e) the summary leaves out the most costly result (the highest contribution from 01.02.2027); (f) a bank account "in the letter" that the letter does not have; (g) `reply_needed` is true for a bill that only has to be paid; (h) a wrong time limit for old claims ("within four years" for "four years after the end of the year") | RAG §7.3, §8.3; D-340, D-341; TASKS T-250, T-264, T-465 | open | Closed on 2026-12-27 with version 2 of the prompts (numbers in D-341): (a) and (b) with no error in 35 previews and 35 German letters, and our code refuses an invented attachment; (e) and (g); the words of (d). (f) was not seen again. **Still open:** (c) a time is sometimes named without its date, in a side sentence (7 times in 42 explanations; version 1: 15 times in 33); (h) is right in the last of two long translations, so the proof is thin; new: "প্রশংসাপত্র" for "Bescheinigung" (4 texts before the word was fixed; right in the one letter with this word after it); the explanation says that the letter names no objection (1 of 11), or leaves out the last day of a residence permit (seen once); the preview of a refusal has no open question, so the letter only repeats the refusal (the user starts such a reply himself, T-250); the explanation of a refusal does not say that the decision becomes final after the month; the explanation of an appointment leaves out the last day of the permit (28.02.2027) in every field, and names the last day to cancel (12.01.2027) only in the text of the action and in `reply_needed_reason`. T-354 measures them before the launch |
-| K-126 | **Blocks the launch of the reply chat:** version 2 of its prompt is active, but it has not passed its trial (three final runs, D-348). The chat must not go live before T-354 has passed. As soon as previews (T-250) and ready letters (T-230) exist, the chat can be used through the API, also when no page shows it | RAG §7.1, §7.8; D-347 – D-349; TASKS T-256, T-354, T-382 | open | T-354 decides before its first call how many errors of which kind are allowed in how many answers, with more than 60 answers. Hiding the page is not enough: before the launch, either T-354 has passed, or the two routes of the reply chat are closed in the API too. There is no switch for this yet |
+| K-126 | **Blocks the launch of both chats of a letter.** Reply chat: version 2 of its prompt is active, but it has not passed its trial (three final runs, D-348). Letter chat: version 1 of its prompt is active, but no real model has seen it; its trial is built and has not run (D-390). Neither chat may go live before T-354 has passed. As soon as previews (T-250) and ready letters (T-230) exist, both chats can be used through the API, also when no page shows them | RAG §7.1, §7.8; D-347 – D-349, D-390; TASKS T-256, T-354, T-382, T-416 | open | T-354 decides before its first call how many errors of which kind are allowed in how many answers, with more than 60 answers. Hiding the page is not enough: before the launch, either T-354 has passed, or the two routes of each chat are closed in the API too. There is no switch for this yet |
 
 ### 3.2 Known issues
 
@@ -3676,3 +3695,5 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-30 | 2.79 | K-136 done: typed secrets are cleared when the page is left; D-166 confirmed by the developer, and a run stops when the containers have other code |
 | 2026-12-31 | 2.80 | D-167: Allure for the Playwright tests with safe public results, and the registration scenario (T-359, T-360, confirmed by the developer); K-137 done (sent secrets and the 2FA setup key); K-136: also after a failed request |
 | 2026-12-31 | 2.81 | D-381: how long the identity data of a deleted account stays (T-344, confirmed by the developer); D-168: reminders and push on the full stack (T-365, confirmed by the developer); K-34: 8 years with the sources, one question for a lawyer stays open; notes at D-373 and at the decision about deletion |
+| 2026-12-31 | 2.82 | D-390: the letter chat (T-416, partly pending); §2.4: new numbers D-390 – D-409; K-126 covers both chats; note in D-345 |
+| 2026-12-31 | 2.83 | D-390 confirmed by the developer; when its trial runs |

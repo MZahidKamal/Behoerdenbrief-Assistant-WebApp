@@ -128,6 +128,7 @@ async def test_upload_letter_saves_the_letter_and_returns_it(
             }
             for saved_page in saved_pages
         ],
+        "explanation_chat": None,
     }
     assert created_at.endswith("Z")
     assert transaction_number.startswith("TX-")

@@ -2269,7 +2269,7 @@
           "letters"
         ],
         "summary": "Upload Letter",
-        "description": "Upload the pages of a new letter (API_DESIGN §4.5).\n\nAccess: Plan user, with the upload rate limit. The form has only the field\n`pages` with 1 to 10 files in page order. Each upload creates a new letter,\nwhich counts for the monthly limit. Its work runs in the background, so the\nanswer has the status `queued`. An error about one file names its position,\ncounted from 0. When the files cannot be stored, there is no letter and\nnothing counts (`503 service_unavailable`).\n\nThe header `Idempotency-Key` makes the upload safe to send twice. A second\nrequest with the same key gets the letter of the first one: nothing new is\nsaved, and nothing counts again. While the first one still runs, the answer\nis `429 rate_limited`.\n\nA user has only one upload at a time (`429 rate_limited`). When too many\nusers upload at once, the request waits up to 10 seconds, and then the\nanswer is `503 service_unavailable`. Both have a `Retry-After` header.\n\nArgs:\n    plan_user: The user who uploads.\n    letter_upload: The key and the files, read after the access checks, or\n        the letter that the key already has.\n    database_session: The session of the request.\n    clock: Gives the time of the upload.\n    storage_adapter: Stores the encrypted files.\n    encryption_keys: The keys for the files.\n    task_sender: Sends the background task.\n\nReturns:\n    The new letter, or the one that the same key made before.",
+        "description": "Upload the pages of a new letter (API_DESIGN §4.5).\n\nAccess: Plan user, with the upload rate limit. The form has only the field\n`pages` with 1 to 10 files in page order. Each upload creates a new letter,\nwhich counts for the monthly limit. Its work runs in the background, so the\nanswer has the status `queued`. An error about one file names its position,\ncounted from 0. When the files cannot be stored, there is no letter and\nnothing counts (`503 service_unavailable`).\n\nThe header `Idempotency-Key` makes the upload safe to send twice. A second\nrequest with the same key gets the letter of the first one: nothing new is\nsaved, and nothing counts again. While the first one still runs, the answer\nis `429 rate_limited`.\n\nA user has only one upload at a time (`429 rate_limited`). When too many\nusers upload at once, the request waits up to 10 seconds, and then the\nanswer is `503 service_unavailable`. Both have a `Retry-After` header.\n\nArgs:\n    plan_user: The user who uploads.\n    letter_upload: The key and the files, read after the access checks, or\n        the letter that the key already has.\n    database_session: The session of the request.\n    clock: Gives the time of the upload.\n    storage_adapter: Stores the encrypted files.\n    letter_usage_limit: How much AI work one letter may use.\n    encryption_keys: The keys for the files and the letter chat.\n    task_sender: Sends the background task.\n\nReturns:\n    The new letter, or the one that the same key made before.",
         "operationId": "upload_letter",
         "security": [
           {
@@ -2616,7 +2616,7 @@
           "letters"
         ],
         "summary": "Get Letter",
-        "description": "Show one letter of the user (API_DESIGN §4.5).\n\nAccess: User, also with a read-only account. The frontend asks again while\nthe status is `queued` or `processing`. A letter of another user, a deleted\nletter and an unknown id give the same `404 not_found`.\n\nArgs:\n    letter_id: The letter.\n    current_user: The user who asks.\n    database_session: The session of the request.\n\nReturns:\n    The letter.",
+        "description": "Show one letter of the user (API_DESIGN §4.5).\n\nAccess: User, also with a read-only account. The frontend asks again while\nthe status is `queued` or `processing`, or while an answer in\n`explanation_chat` is open. A letter of another user, a deleted letter and\nan unknown id give the same `404 not_found`.\n\nArgs:\n    letter_id: The letter.\n    current_user: The user who asks.\n    database_session: The session of the request.\n    clock: Gives the time for the limit of the plan.\n    letter_usage_limit: How much AI work one letter may use.\n    encryption_keys: The keys for the letter chat.\n\nReturns:\n    The letter.",
         "operationId": "get_letter",
         "security": [
           {
@@ -2709,7 +2709,7 @@
           "letters"
         ],
         "summary": "Update Letter",
-        "description": "Correct the deadline of a letter (API_DESIGN §4.5).\n\nAccess: User, also with a read-only account. A date sets the deadline of\nthe user, `null` removes it, and an empty body changes nothing. The date of\nthe AI always stays. A letter that is not ready gives `409 invalid_state`.\nThe reminders of the letter follow the valid deadline at once.\n\nArgs:\n    letter_id: The letter.\n    letter_update_request: The changes.\n    current_user: The user who asks.\n    database_session: The session of the request.\n    clock: Gives the day of today for the reminders.\n\nReturns:\n    The letter after the change.",
+        "description": "Correct the deadline of a letter (API_DESIGN §4.5).\n\nAccess: User, also with a read-only account. A date sets the deadline of\nthe user, `null` removes it, and an empty body changes nothing. The date of\nthe AI always stays. A letter that is not ready gives `409 invalid_state`.\nThe reminders of the letter follow the valid deadline at once.\n\nArgs:\n    letter_id: The letter.\n    letter_update_request: The changes.\n    current_user: The user who asks.\n    database_session: The session of the request.\n    clock: Gives the day of today for the reminders.\n    letter_usage_limit: How much AI work one letter may use.\n    encryption_keys: The keys for the letter chat.\n\nReturns:\n    The letter after the change.",
         "operationId": "update_letter",
         "security": [
           {
@@ -3034,6 +3034,400 @@
           },
           "409": {
             "description": "The page is not scanned for malware, or browsers cannot show it.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/letters/{letter_id}/explanation/chat-messages": {
+      "post": {
+        "tags": [
+          "letters"
+        ],
+        "summary": "Send Explanation Chat Message",
+        "description": "Send a question to the letter chat (API_DESIGN §4.5).\n\nAccess: Plan user, with the chat rate limit. The question is saved with an\nempty answer that is `queued`; the background work writes it. Ask for the\nletter until the answer in `explanation_chat` is `ready` or `failed`.\n\nThis chat explains the letter and never changes the reply. So it does not\ndepend on the state of the reply, and an open answer in the reply chat does\nnot stop it. The text has the same rules as in the reply chat. The questions\nof both chats of a letter count together. A refused question is not saved\nand not counted.\n\nArgs:\n    letter_id: The letter.\n    request_body: The question.\n    plan_user: The user who asks, with a current plan.\n    database_session: The session of the request.\n    clock: Gives the time for the limit of the plan.\n    letter_usage_limit: How much AI work one letter may use.\n    encryption_keys: The keys for the texts.\n    task_sender: Starts the background work after the commit.\n\nReturns:\n    The letter with the new question and its waiting answer.",
+        "operationId": "send_explanation_chat_message",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "letter_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Letter Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplyChatMessageCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The letter has all questions of the plan (`chat_message_limit_reached`), it has used all its AI work (`letter_usage_limit_reached`), or the account is read-only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The user has no letter with this id.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The letter is not ready, it was made from a case, or the previous answer is not finished.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/letters/{letter_id}/explanation/chat-messages/{chat_message_id}/retry": {
+      "post": {
+        "tags": [
+          "letters"
+        ],
+        "summary": "Retry Explanation Chat Message",
+        "description": "Try a failed answer of the letter chat again (API_DESIGN §4.5).\n\nAccess: Plan user, with the chat rate limit. Only the last message of the\nchat can be tried again, and only when it is a `failed` answer. A retry is\nno new question: it is not counted, and it is possible at the limit of the\nplan. It is refused when the letter has used all its AI work.\n\nArgs:\n    letter_id: The letter.\n    chat_message_id: The failed answer.\n    plan_user: The user who asks, with a current plan.\n    database_session: The session of the request.\n    clock: Gives the time for the limit of the plan.\n    letter_usage_limit: How much AI work one letter may use.\n    encryption_keys: The keys for the texts.\n    task_sender: Starts the background work after the commit.\n\nReturns:\n    The letter; the answer is `queued` again.",
+        "operationId": "retry_explanation_chat_message",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "letter_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Letter Id"
+            }
+          },
+          {
+            "name": "chat_message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Chat Message Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The letter has used all its AI work (`letter_usage_limit_reached`), or the account is read-only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The user has no such message in the letter chat of this letter.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This is not a failed answer at the end of the chat, the letter is not ready, or it was made from a case.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5573,6 +5967,16 @@
             "type": "array",
             "title": "Pages"
           },
+          "explanation_chat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplyChatResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -5594,10 +5998,11 @@
           "letter_date",
           "deadline",
           "pages",
+          "explanation_chat",
           "created_at"
         ],
         "title": "LetterResponse",
-        "description": "One letter of the user (API_DESIGN §4.5).\n\nAttributes:\n    id: The letter id.\n    authority: The authority, or `None` until the AI has recognised it.\n    transaction_number: The number that the user sees, for example\n        `TX-2026-000123`.\n    processing_status: The state of the background work.\n    processing_step: What the work does now; only while the status is\n        `processing`.\n    error_code: Why the work failed; only for a failed letter.\n    is_retryable: Whether the user can start the work again.\n    authority_recognition_confidence: How sure the AI is, or `None` until\n        it has recognised the authority.\n    authority_changed_by_user_at: When the user chose another authority.\n    letter_kind: Uploaded, or made from a case.\n    letter_date: The date on the letter, or `None` when it is not known.\n    deadline: The three dates of the deadline.\n    pages: The uploaded files in their order.\n    created_at: When the letter was uploaded."
+        "description": "One letter of the user (API_DESIGN §4.5).\n\nAttributes:\n    id: The letter id.\n    authority: The authority, or `None` until the AI has recognised it.\n    transaction_number: The number that the user sees, for example\n        `TX-2026-000123`.\n    processing_status: The state of the background work.\n    processing_step: What the work does now; only while the status is\n        `processing`.\n    error_code: Why the work failed; only for a failed letter.\n    is_retryable: Whether the user can start the work again.\n    authority_recognition_confidence: How sure the AI is, or `None` until\n        it has recognised the authority.\n    authority_changed_by_user_at: When the user chose another authority.\n    letter_kind: Uploaded, or made from a case.\n    letter_date: The date on the letter, or `None` when it is not known.\n    deadline: The three dates of the deadline.\n    pages: The uploaded files in their order.\n    explanation_chat: The chat about the letter. It is `None` for a letter\n        that is not ready and for a letter made from a case, because nobody\n        can ask there.\n    created_at: When the letter was uploaded."
       },
       "LetterUpdateRequest": {
         "properties": {
@@ -6666,7 +7071,7 @@
           "message_text"
         ],
         "title": "ReplyChatMessageCreateRequest",
-        "description": "The body of `POST /letters/{letter_id}/reply/chat-messages`.\n\nAttributes:\n    message_text: The question, cleaned and checked."
+        "description": "A new question in the reply chat or in the letter chat.\n\nAttributes:\n    message_text: The question, cleaned and checked."
       },
       "ReplyChatMessageResponse": {
         "properties": {
@@ -6742,7 +7147,7 @@
           "created_at"
         ],
         "title": "ReplyChatMessageResponse",
-        "description": "One message of the reply chat.\n\nAttributes:\n    id: The message id.\n    sender_role: Who wrote it.\n    message_text: The text, or `None` while the answer is not ready.\n    processing_status: The state of the answer. A question is always ready.\n    error_code: Why the work failed; only for a failed answer.\n    preview_was_updated: Whether this answer changed the preview.\n    answer_basis: What a ready answer is based on, else `None`.\n    sources: The official sources of a ready answer.\n    created_at: When the message was sent."
+        "description": "One message of the reply chat or of the letter chat.\n\nAttributes:\n    id: The message id.\n    sender_role: Who wrote it.\n    message_text: The text, or `None` while the answer is not ready.\n    processing_status: The state of the answer. A question is always ready.\n    error_code: Why the work failed; only for a failed answer.\n    preview_was_updated: Whether this answer changed the preview. In the\n        letter chat it is always `False`.\n    answer_basis: What a ready answer is based on, else `None`.\n    sources: The official sources of a ready answer.\n    created_at: When the message was sent."
       },
       "ReplyChatResponse": {
         "properties": {
@@ -6781,7 +7186,7 @@
           "messages"
         ],
         "title": "ReplyChatResponse",
-        "description": "The reply chat of a letter.\n\nAttributes:\n    user_messages_used: The questions of the user in both chats of the\n        letter. They count together.\n    user_message_limit: The limit of the plan, or `None` for a read-only\n        account, which has no plan now.\n    is_usage_limit_reached: Whether this letter has used all the AI work\n        that it may use. Then no question and no retry is possible any more.\n        The preview and the German letter still work.\n    messages: The messages of the reply chat, the oldest first."
+        "description": "One chat of a letter: the reply chat or the letter chat.\n\nAttributes:\n    user_messages_used: The questions of the user in both chats of the\n        letter. They count together.\n    user_message_limit: The limit of the plan, or `None` for a read-only\n        account, which has no plan now.\n    is_usage_limit_reached: Whether this letter has used all the AI work\n        that it may use. Then no question and no retry is possible any more.\n        The preview and the German letter still work.\n    messages: The messages of this chat, the oldest first."
       },
       "ReplyDocumentErrorCode": {
         "type": "string",

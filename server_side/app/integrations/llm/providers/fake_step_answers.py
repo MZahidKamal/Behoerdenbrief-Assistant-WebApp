@@ -119,6 +119,11 @@ FAKE_STEP_ANSWERS: Final[Mapping[PromptStep, Mapping[str, object]]] = MappingPro
             "answer_basis": "letter",
             "used_knowledge_ids": [],
         },
+        PromptStep.EXPLANATION_CHAT: {
+            "answer_text": "চিঠি অনুযায়ী উত্তর দেওয়ার শেষ তারিখ 03.12.2099।",
+            "answer_basis": "letter",
+            "used_knowledge_ids": [],
+        },
         PromptStep.GERMAN_LETTER: {
             "subject": "Formular zu Ihrem Schreiben",
             "body_paragraphs": [

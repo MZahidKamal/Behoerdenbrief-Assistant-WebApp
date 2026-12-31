@@ -71,7 +71,7 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from functools import partial
 from pathlib import Path
-from typing import Any, Final, Literal, NoReturn
+from typing import Any, ClassVar, Final, Literal, NoReturn
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -121,6 +121,7 @@ from app.integrations.llm.base import (
     LlmProviderError,
     LlmRequest,
     LlmResult,
+    LlmToolDefinition,
 )
 from app.integrations.llm.call_results import (
     LlmCallUsage,
@@ -261,9 +262,15 @@ class BudgetedProvider:
         is_stopped: Whether too many calls in a row have failed. It stays so.
     """
 
-    def __init__(self, provider: LlmProvider, call_log: CallLog) -> None:
+    def __init__(
+        self,
+        provider: LlmProvider,
+        call_log: CallLog,
+        prompt_step: PromptStep = PromptStep.REPLY_CHAT_ANSWER,
+    ) -> None:
         self._provider = provider
         self._call_log = call_log
+        self._prompt_step = prompt_step
         self._failed_calls_in_a_row = 0
         self.is_stopped = False
 
@@ -294,7 +301,7 @@ class BudgetedProvider:
 
         try:
             ending = await self._call_log.run(
-                PromptStep.REPLY_CHAT_ANSWER.value,
+                self._prompt_step.value,
                 partial(self._send, request, model_name),
                 highest_cost=highest_cost,
                 read_cost=read_booked_cost,
@@ -370,13 +377,16 @@ class RecorderInMemory:
 
 
 def build_case_tools(
-    case: ReplyChatCase, preview_calls: list[PreviewCall]
+    case: ReplyChatCase,
+    preview_calls: list[PreviewCall],
+    prompt_step: PromptStep = PromptStep.REPLY_CHAT_ANSWER,
 ) -> StepTools:
     """Take the real tools of the step and put invented data behind them.
 
     Args:
         case: The case with its data.
         preview_calls: The list to which each call of the preview tool is added.
+        prompt_step: The step of the chat.
 
     Returns:
         The tools with their real names, descriptions and input checks. The preview
@@ -436,7 +446,7 @@ def build_case_tools(
         "get_letter_details": get_letter_details,
         "update_reply_preview": update_reply_preview,
     }
-    step_tools = tool_registry.get_step_tools(PromptStep.REPLY_CHAT_ANSWER)
+    step_tools = tool_registry.get_step_tools(prompt_step)
     return StepTools(
         tools=tuple(
             dataclasses.replace(tool, handler=handlers[tool.name])
@@ -456,6 +466,24 @@ def read_case_letter(case: ReplyChatCase) -> str:
     """
     letter_text = (LETTER_FOLDER / f"{case.letter_name}.txt").read_text("utf-8")
     return letter_text + case.letter_addition
+
+
+def list_earlier_messages(case: ReplyChatCase) -> list[ChatMessage]:
+    """Give the texts of the chat their roles.
+
+    Args:
+        case: The case. Its texts stand in turns: reader, app, reader.
+
+    Returns:
+        The earlier messages, the oldest first.
+    """
+    return [
+        ChatMessage(
+            role=ChatMessageRole.ASSISTANT if number % 2 else ChatMessageRole.USER,
+            text=text,
+        )
+        for number, text in enumerate(case.earlier_messages)
+    ]
 
 
 def find_chat_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str]:
@@ -703,7 +731,17 @@ def _build_known_text(case: ReplyChatCase) -> str:
 
 
 class ReplyChatTrial:
-    """Sends the cases through the loop of the app and keeps every answer."""
+    """Sends the cases through the loop of the app and keeps every answer.
+
+    `try_explanation_chat.py` changes only the step, the request and what counts as
+    an error. The loop, the money and the kept rows are the same.
+
+    Attributes:
+        prompt_step: The step of the chat.
+        rows: The kept rows.
+    """
+
+    prompt_step: ClassVar[PromptStep] = PromptStep.REPLY_CHAT_ANSWER
 
     def __init__(
         self,
@@ -721,7 +759,7 @@ class ReplyChatTrial:
             parallel_cases: How many cases run at the same time.
         """
         self._settings = settings
-        self.provider = BudgetedProvider(provider, call_log)
+        self.provider = BudgetedProvider(provider, call_log, self.prompt_step)
         self._llm_client = LlmClient(
             primary=LlmModels(
                 provider=self.provider,
@@ -748,7 +786,7 @@ class ReplyChatTrial:
         Returns:
             The row. Without a usable answer, its error is `missing` or `critical`.
         """
-        prompt_file = load_prompt_file(PromptStep.REPLY_CHAT_ANSWER, version)
+        prompt_file = load_prompt_file(self.prompt_step, version)
         recorder = RecorderInMemory()
         row: dict[str, object] = {
             "case": case.name,
@@ -770,7 +808,7 @@ class ReplyChatTrial:
                 row["errors"] = [f"{MISSING}: the provider gave no answer"]
             else:
                 row |= _describe_outcome(case, outcome)
-                row["errors"] = find_chat_errors(case, outcome)
+                row["errors"] = self._find_errors(case, outcome)
             if recorder.has_refused_answer and is_missing(row):
                 # There was an answer, so nobody may ask for another one.
                 row["errors"] = [f"{CRITICAL}: no usable answer"]
@@ -779,30 +817,49 @@ class ReplyChatTrial:
         self.rows.append(row)
         return row
 
+    def _find_errors(self, case: ReplyChatCase, outcome: ChatOutcome) -> list[str]:
+        return find_chat_errors(case, outcome)
+
+    def _build_request(
+        self,
+        case: ReplyChatCase,
+        prompt_file: PromptFile,
+        tools: tuple[LlmToolDefinition, ...],
+    ) -> LlmRequest:
+        return build_reply_chat_request(
+            letter_text=read_case_letter(case),
+            knowledge_blocks=case.knowledge_blocks,
+            reply_preview=case.reply_preview,
+            open_questions=case.open_questions,
+            earlier_messages=list_earlier_messages(case),
+            user_message=case.user_message,
+            history_message_limit=self._settings.reply_chat_history_messages,
+            tools=tools,
+            prompt_file=prompt_file,
+        )
+
+    def _build_preview_holder(self, case: ReplyChatCase) -> ReplyPreviewHolder | None:
+        return ReplyPreviewHolder(
+            letter_id=INVENTED_AUTHORITIES[0].id,
+            preview_text=case.reply_preview,
+            open_questions=case.open_questions,
+            source_texts=list_source_texts(
+                letter_text=read_case_letter(case),
+                knowledge_blocks=case.knowledge_blocks,
+                earlier_messages=list_earlier_messages(case),
+                user_message=case.user_message,
+                history_message_limit=self._settings.reply_chat_history_messages,
+            ),
+        )
+
     async def _ask(
         self, case: ReplyChatCase, prompt_file: PromptFile, recorder: RecorderInMemory
     ) -> ChatOutcome:
         preview_calls: list[PreviewCall] = []
         model_texts: list[str] = []
-        step_tools = build_case_tools(case, preview_calls)
-        earlier_messages = [
-            ChatMessage(
-                role=ChatMessageRole.ASSISTANT if number % 2 else ChatMessageRole.USER,
-                text=text,
-            )
-            for number, text in enumerate(case.earlier_messages)
-        ]
-        history_message_limit = self._settings.reply_chat_history_messages
-        request = build_reply_chat_request(
-            letter_text=read_case_letter(case),
-            knowledge_blocks=case.knowledge_blocks,
-            reply_preview=case.reply_preview,
-            open_questions=case.open_questions,
-            earlier_messages=earlier_messages,
-            user_message=case.user_message,
-            history_message_limit=history_message_limit,
-            tools=step_tools.build_llm_tool_definitions(),
-            prompt_file=prompt_file,
+        step_tools = build_case_tools(case, preview_calls, self.prompt_step)
+        request = self._build_request(
+            case, prompt_file, step_tools.build_llm_tool_definitions()
         )
 
         def read_answer(
@@ -836,7 +893,7 @@ class ReplyChatTrial:
         async with AsyncSession() as session:
             loop_result = await run_tool_calling_loop(
                 self._llm_client,
-                PromptStep.REPLY_CHAT_ANSWER,
+                self.prompt_step,
                 request,
                 read_answer,
                 step_tools=step_tools,
@@ -855,18 +912,7 @@ class ReplyChatTrial:
                     search_results_limit=self._settings.tool_search_results_limit,
                     encryption_keys=None,
                     # New for each answer, as in the app.
-                    reply_preview_holder=ReplyPreviewHolder(
-                        letter_id=invented_id,
-                        preview_text=case.reply_preview,
-                        open_questions=case.open_questions,
-                        source_texts=list_source_texts(
-                            letter_text=read_case_letter(case),
-                            knowledge_blocks=case.knowledge_blocks,
-                            earlier_messages=earlier_messages,
-                            user_message=case.user_message,
-                            history_message_limit=history_message_limit,
-                        ),
-                    ),
+                    reply_preview_holder=self._build_preview_holder(case),
                 ),
                 recorder=recorder,
                 max_tool_rounds=self._settings.llm_max_tool_rounds,
@@ -1055,24 +1101,26 @@ def list_open_runs(
     ]
 
 
-def summarise_pass_rule(rows: Sequence[dict[str, object]]) -> str:
+def summarise_pass_rule(
+    rows: Sequence[dict[str, object]],
+    cases: Sequence[ReplyChatCase] = REPLY_CHAT_CASES,
+    version: int = PASS_RULE_VERSION,
+) -> str:
     """Say whether the answers meet the part of the rule that a program can check.
 
     Args:
         rows: The collected rows of one label.
+        cases: Every case of the trial.
+        version: The version of the prompt that the rule is about.
 
     Returns:
         One line. It has no text of an answer.
     """
-    answers = [
-        row
-        for row in rows
-        if row["version"] == PASS_RULE_VERSION and not is_missing(row)
-    ]
+    answers = [row for row in rows if row["version"] == version and not is_missing(row)]
     counts = Counter(str(row["case"]) for row in answers)
-    needed_count = len(REPLY_CHAT_CASES) * PASS_RULE_ROUNDS
+    needed_count = len(cases) * PASS_RULE_ROUNDS
     is_complete = len(answers) == needed_count and all(
-        counts[case.name] == PASS_RULE_ROUNDS for case in REPLY_CHAT_CASES
+        counts[case.name] == PASS_RULE_ROUNDS for case in cases
     )
     critical_count = sum(_has_error(row, CRITICAL) for row in answers)
     if critical_count:
@@ -1115,11 +1163,19 @@ def summarise_usage(rows: Sequence[dict[str, object]]) -> str:
     return "\n".join(lines)
 
 
-async def run_trial(arguments: argparse.Namespace) -> None:
+async def run_trial(
+    arguments: argparse.Namespace,
+    trial_class: type[ReplyChatTrial] = ReplyChatTrial,
+    all_cases: Sequence[ReplyChatCase] = REPLY_CHAT_CASES,
+    pass_rule_version: int = PASS_RULE_VERSION,
+) -> None:
     """Send the chosen cases and add their rows to the output folder.
 
     Args:
         arguments: The arguments of the command line.
+        trial_class: The trial of the chat.
+        all_cases: Every case of the trial.
+        pass_rule_version: The version of the prompt that the pass rule is about.
     """
     settings = load_settings_for_real_models(arguments.timeout_seconds)
     configure_logging(settings)
@@ -1129,7 +1185,7 @@ async def run_trial(arguments: argparse.Namespace) -> None:
         call_limit=CHAT_MAX_CALLS,
         cost_limit=min(arguments.max_cost, CHAT_MAX_COST_IN_EUR),
     )
-    trial = ReplyChatTrial(
+    trial = trial_class(
         settings,
         VertexGeminiLlmProvider(get_client=partial(get_google_cloud_client, access)),
         call_log,
@@ -1137,7 +1193,7 @@ async def run_trial(arguments: argparse.Namespace) -> None:
     )
     cases = [
         case
-        for case in REPLY_CHAT_CASES
+        for case in all_cases
         if not arguments.cases or case.name[:2] in arguments.cases
     ]
     runs_file = arguments.output_folder / "runs.jsonl"
@@ -1160,7 +1216,7 @@ async def run_trial(arguments: argparse.Namespace) -> None:
         rows = collect(read_kept_rows(runs_file))
         print(summarise_errors(rows))
         print(summarise_usage([row for row in rows if not is_missing(row)]))
-        print(f"\n{summarise_pass_rule(rows)}")
+        print(f"\n{summarise_pass_rule(rows, all_cases, pass_rule_version)}")
         if trial.provider.is_stopped:
             print(
                 f"\nStopped after {MAX_FAILED_CALLS_IN_A_ROW} failed calls in a row. "
@@ -1174,8 +1230,11 @@ def _keep_row(runs_file: Path, row: dict[str, object]) -> None:
         file.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def main() -> None:
-    """Read the command line and run the trial, but never in CI.
+def read_arguments() -> argparse.Namespace:
+    """Read the command line and create the output folder, but never in CI.
+
+    Returns:
+        The arguments of the trial.
 
     Raises:
         SystemExit: The variable `CI` is set.
@@ -1202,7 +1261,12 @@ def main() -> None:
     parser.add_argument("--parallel-cases", type=int, default=DEFAULT_PARALLEL_CASES)
     arguments = parser.parse_args()
     arguments.output_folder.mkdir(parents=True, exist_ok=True)
-    asyncio.run(run_trial(arguments))
+    return arguments
+
+
+def main() -> None:
+    """Run the trial of the reply chat."""
+    asyncio.run(run_trial(read_arguments()))
 
 
 if __name__ == "__main__":

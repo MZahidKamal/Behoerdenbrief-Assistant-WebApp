@@ -5,7 +5,6 @@ A module of its own: it asks the `letters` feature for the letter, and
 circle.
 """
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -19,26 +18,22 @@ from app.core.encryption import (
     decrypt_text_column_value,
 )
 from app.core.letter_usage_limit import LetterUsageLimit
-from app.features.billing import service as billing_service
-from app.features.knowledge.source_reference_service import (
-    UsedSource,
-    build_used_sources,
-)
 from app.features.letters import service as letters_service
 from app.features.letters.ownership_service import select_own_letter_id
 from app.features.replies import repository
-from app.features.replies.constants import DocumentStatus
-from app.features.replies.models import LetterChatMessage, ReplyDocument, ReplyPreview
+from app.features.replies.chat_state_service import (
+    ChatRows,
+    build_chat,
+    read_chat_rows,
+)
+from app.features.replies.constants import ChatKind, DocumentStatus
+from app.features.replies.models import ReplyDocument, ReplyPreview
 from app.features.replies.schemas import (
-    ReplyChatMessageResponse,
-    ReplyChatResponse,
     ReplyDraftResponse,
     ReplyPreviewResponse,
     ReplyStateResponse,
     ReplyVersionResponse,
-    UsedSourceResponse,
 )
-from app.features.transactions import service as transactions_service
 
 
 async def get_reply_state(
@@ -129,13 +124,8 @@ async def get_reply_state_after_change(
 # `repr=False`: the rows hold the texts of the user (SECURITY §15).
 @dataclass(frozen=True, kw_only=True, repr=False)
 class _ReplyRows:
-    user_message_limit: int | None
-    user_messages_used: int
-    is_usage_limit_reached: bool
     preview: ReplyPreview | None
-    messages: list[LetterChatMessage]
-    # The sources of each message, in the order of the messages.
-    used_sources: Sequence[Sequence[UsedSource]]
+    chat: ChatRows
     documents: list[ReplyDocument]
 
 
@@ -150,36 +140,23 @@ async def _read_reply_rows(
     is_letter_ready = await letters_service.is_letter_ready(
         session, user_id=user_id, letter_id=letter_id
     )
-    subscription = await billing_service.get_current_subscription(session, user_id, now)
-    own_letter_id = select_own_letter_id(letter_id, user_id)
-    user_messages_used = await repository.count_user_messages(session, own_letter_id)
-
     preview: ReplyPreview | None = None
-    messages: list[LetterChatMessage] = []
     documents: list[ReplyDocument] = []
     if is_letter_ready:
+        own_letter_id = select_own_letter_id(letter_id, user_id)
         preview = await repository.find_reply_preview(session, own_letter_id)
-        messages = await repository.list_reply_chat_messages(session, own_letter_id)
         documents = await repository.list_reply_documents(session, own_letter_id)
-    used_sources = await build_used_sources(
-        session, [message.source_references for message in messages]
-    )
     return _ReplyRows(
-        user_message_limit=(
-            None if subscription is None else subscription.chat_message_limit_per_letter
-        ),
-        user_messages_used=user_messages_used,
-        is_usage_limit_reached=(
-            await transactions_service.is_usage_limit_of_letter_reached(
-                session,
-                user_id=user_id,
-                letter_id=letter_id,
-                letter_usage_limit=letter_usage_limit,
-            )
-        ),
         preview=preview,
-        messages=messages,
-        used_sources=used_sources,
+        chat=await read_chat_rows(
+            session,
+            chat_kind=ChatKind.REPLY,
+            user_id=user_id,
+            letter_id=letter_id,
+            is_letter_ready=is_letter_ready,
+            now=now,
+            letter_usage_limit=letter_usage_limit,
+        ),
         documents=documents,
     )
 
@@ -198,17 +175,7 @@ def _build_state(
     )
     return ReplyStateResponse(
         preview=None if preview is None else _build_preview(preview, encryption_keys),
-        chat=ReplyChatResponse(
-            user_messages_used=reply_rows.user_messages_used,
-            user_message_limit=reply_rows.user_message_limit,
-            is_usage_limit_reached=reply_rows.is_usage_limit_reached,
-            messages=[
-                _build_message(message, sources, encryption_keys)
-                for message, sources in zip(
-                    reply_rows.messages, reply_rows.used_sources, strict=True
-                )
-            ],
-        ),
+        chat=build_chat(reply_rows.chat, encryption_keys),
         draft=None if draft is None else _build_draft(draft, preview),
         versions=[
             ReplyVersionResponse.model_validate(document, from_attributes=True)
@@ -242,35 +209,6 @@ def _build_preview(
             # No list is stored while there is no text.
             "open_questions": [] if open_questions is None else open_questions,
             "updated_at": preview.text_changed_at,
-        }
-    )
-
-
-def _build_message(
-    message: LetterChatMessage,
-    sources: Sequence[UsedSource],
-    encryption_keys: EncryptionKeys,
-) -> ReplyChatMessageResponse:
-    return ReplyChatMessageResponse.model_validate(
-        {
-            "id": message.id,
-            "sender_role": message.sender_role,
-            "message_text": decrypt_text_column_value(
-                message.message_text_encrypted,
-                LetterChatMessage.__tablename__,
-                "message_text_encrypted",
-                message.id,
-                encryption_keys,
-            ),
-            "processing_status": message.processing_status,
-            "error_code": message.error_code,
-            "preview_was_updated": message.preview_was_updated,
-            "answer_basis": message.answer_basis,
-            "sources": [
-                UsedSourceResponse.model_validate(source, from_attributes=True)
-                for source in sources
-            ],
-            "created_at": message.created_at,
         }
     )
 

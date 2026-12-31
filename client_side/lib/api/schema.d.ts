@@ -1197,7 +1197,8 @@ export interface paths {
          *         database_session: The session of the request.
          *         clock: Gives the time of the upload.
          *         storage_adapter: Stores the encrypted files.
-         *         encryption_keys: The keys for the files.
+         *         letter_usage_limit: How much AI work one letter may use.
+         *         encryption_keys: The keys for the files and the letter chat.
          *         task_sender: Sends the background task.
          *
          *     Returns:
@@ -1222,13 +1223,17 @@ export interface paths {
          * @description Show one letter of the user (API_DESIGN §4.5).
          *
          *     Access: User, also with a read-only account. The frontend asks again while
-         *     the status is `queued` or `processing`. A letter of another user, a deleted
-         *     letter and an unknown id give the same `404 not_found`.
+         *     the status is `queued` or `processing`, or while an answer in
+         *     `explanation_chat` is open. A letter of another user, a deleted letter and
+         *     an unknown id give the same `404 not_found`.
          *
          *     Args:
          *         letter_id: The letter.
          *         current_user: The user who asks.
          *         database_session: The session of the request.
+         *         clock: Gives the time for the limit of the plan.
+         *         letter_usage_limit: How much AI work one letter may use.
+         *         encryption_keys: The keys for the letter chat.
          *
          *     Returns:
          *         The letter.
@@ -1272,6 +1277,8 @@ export interface paths {
          *         current_user: The user who asks.
          *         database_session: The session of the request.
          *         clock: Gives the day of today for the reminders.
+         *         letter_usage_limit: How much AI work one letter may use.
+         *         encryption_keys: The keys for the letter chat.
          *
          *     Returns:
          *         The letter after the change.
@@ -1309,6 +1316,87 @@ export interface paths {
          *         The path of the download and its end time.
          */
         post: operations["create_letter_page_download_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/letters/{letter_id}/explanation/chat-messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Explanation Chat Message
+         * @description Send a question to the letter chat (API_DESIGN §4.5).
+         *
+         *     Access: Plan user, with the chat rate limit. The question is saved with an
+         *     empty answer that is `queued`; the background work writes it. Ask for the
+         *     letter until the answer in `explanation_chat` is `ready` or `failed`.
+         *
+         *     This chat explains the letter and never changes the reply. So it does not
+         *     depend on the state of the reply, and an open answer in the reply chat does
+         *     not stop it. The text has the same rules as in the reply chat. The questions
+         *     of both chats of a letter count together. A refused question is not saved
+         *     and not counted.
+         *
+         *     Args:
+         *         letter_id: The letter.
+         *         request_body: The question.
+         *         plan_user: The user who asks, with a current plan.
+         *         database_session: The session of the request.
+         *         clock: Gives the time for the limit of the plan.
+         *         letter_usage_limit: How much AI work one letter may use.
+         *         encryption_keys: The keys for the texts.
+         *         task_sender: Starts the background work after the commit.
+         *
+         *     Returns:
+         *         The letter with the new question and its waiting answer.
+         */
+        post: operations["send_explanation_chat_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/letters/{letter_id}/explanation/chat-messages/{chat_message_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Explanation Chat Message
+         * @description Try a failed answer of the letter chat again (API_DESIGN §4.5).
+         *
+         *     Access: Plan user, with the chat rate limit. Only the last message of the
+         *     chat can be tried again, and only when it is a `failed` answer. A retry is
+         *     no new question: it is not counted, and it is possible at the limit of the
+         *     plan. It is refused when the letter has used all its AI work.
+         *
+         *     Args:
+         *         letter_id: The letter.
+         *         chat_message_id: The failed answer.
+         *         plan_user: The user who asks, with a current plan.
+         *         database_session: The session of the request.
+         *         clock: Gives the time for the limit of the plan.
+         *         letter_usage_limit: How much AI work one letter may use.
+         *         encryption_keys: The keys for the texts.
+         *         task_sender: Starts the background work after the commit.
+         *
+         *     Returns:
+         *         The letter; the answer is `queued` again.
+         */
+        post: operations["retry_explanation_chat_message"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2532,6 +2620,9 @@ export interface components {
          *         letter_date: The date on the letter, or `None` when it is not known.
          *         deadline: The three dates of the deadline.
          *         pages: The uploaded files in their order.
+         *         explanation_chat: The chat about the letter. It is `None` for a letter
+         *             that is not ready and for a letter made from a case, because nobody
+         *             can ask there.
          *         created_at: When the letter was uploaded.
          */
         LetterResponse: {
@@ -2557,6 +2648,7 @@ export interface components {
             deadline: components["schemas"]["LetterDeadlineResponse"];
             /** Pages */
             pages: components["schemas"]["LetterPageResponse"][];
+            explanation_chat: components["schemas"]["ReplyChatResponse"] | null;
             /**
              * Created At
              * Format: date-time
@@ -3099,7 +3191,7 @@ export interface components {
         };
         /**
          * ReplyChatMessageCreateRequest
-         * @description The body of `POST /letters/{letter_id}/reply/chat-messages`.
+         * @description A new question in the reply chat or in the letter chat.
          *
          *     Attributes:
          *         message_text: The question, cleaned and checked.
@@ -3110,7 +3202,7 @@ export interface components {
         };
         /**
          * ReplyChatMessageResponse
-         * @description One message of the reply chat.
+         * @description One message of the reply chat or of the letter chat.
          *
          *     Attributes:
          *         id: The message id.
@@ -3118,7 +3210,8 @@ export interface components {
          *         message_text: The text, or `None` while the answer is not ready.
          *         processing_status: The state of the answer. A question is always ready.
          *         error_code: Why the work failed; only for a failed answer.
-         *         preview_was_updated: Whether this answer changed the preview.
+         *         preview_was_updated: Whether this answer changed the preview. In the
+         *             letter chat it is always `False`.
          *         answer_basis: What a ready answer is based on, else `None`.
          *         sources: The official sources of a ready answer.
          *         created_at: When the message was sent.
@@ -3147,7 +3240,7 @@ export interface components {
         };
         /**
          * ReplyChatResponse
-         * @description The reply chat of a letter.
+         * @description One chat of a letter: the reply chat or the letter chat.
          *
          *     Attributes:
          *         user_messages_used: The questions of the user in both chats of the
@@ -3157,7 +3250,7 @@ export interface components {
          *         is_usage_limit_reached: Whether this letter has used all the AI work
          *             that it may use. Then no question and no retry is possible any more.
          *             The preview and the German letter still work.
-         *         messages: The messages of the reply chat, the oldest first.
+         *         messages: The messages of this chat, the oldest first.
          */
         ReplyChatResponse: {
             /** User Messages Used */
@@ -5143,6 +5236,205 @@ export interface operations {
                 };
             };
             /** @description The page is not scanned for malware, or browsers cannot show it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_explanation_chat_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                letter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplyChatMessageCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LetterResponse"];
+                };
+            };
+            /** @description The letter has all questions of the plan (`chat_message_limit_reached`), it has used all its AI work (`letter_usage_limit_reached`), or the account is read-only. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The user has no letter with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The letter is not ready, it was made from a case, or the previous answer is not finished. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_explanation_chat_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                letter_id: string;
+                chat_message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LetterResponse"];
+                };
+            };
+            /** @description The letter has used all its AI work (`letter_usage_limit_reached`), or the account is read-only. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The user has no such message in the letter chat of this letter. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description This is not a failed answer at the end of the chat, the letter is not ready, or it was made from a case. */
             409: {
                 headers: {
                     [name: string]: unknown;

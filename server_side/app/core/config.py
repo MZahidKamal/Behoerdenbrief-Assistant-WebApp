@@ -376,6 +376,7 @@ class Settings(BaseSettings):
         prompt_version_explanation: The same for the explanation.
         prompt_version_reply_preview: The same for the Bengali reply preview.
         prompt_version_reply_chat_answer: The same for the reply chat.
+        prompt_version_explanation_chat: The same for the letter chat.
         prompt_version_german_letter: The same for the German letter.
         prompt_version_mcp_explain_official_topic: The same for the prompt that
             the MCP server offers to its clients (RAG §7.10).
@@ -549,6 +550,9 @@ class Settings(BaseSettings):
     prompt_version_reply_chat_answer: int = Field(
         default=2, ge=1, validate_default=True
     )
+    # No version of this prompt has a trial yet, so the letter chat waits for T-354
+    # too (MEMORY K-126).
+    prompt_version_explanation_chat: int = Field(default=1, ge=1, validate_default=True)
     prompt_version_german_letter: int = Field(default=2, ge=1, validate_default=True)
     prompt_version_mcp_explain_official_topic: int = Field(
         default=1, ge=1, validate_default=True
@@ -1399,6 +1403,7 @@ class Settings(BaseSettings):
         "prompt_version_explanation",
         "prompt_version_reply_preview",
         "prompt_version_reply_chat_answer",
+        "prompt_version_explanation_chat",
         "prompt_version_german_letter",
         "prompt_version_mcp_explain_official_topic",
     )

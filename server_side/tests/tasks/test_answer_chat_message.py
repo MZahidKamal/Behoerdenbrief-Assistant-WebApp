@@ -1467,32 +1467,6 @@ def test_whole_loop_runs_again_after_a_temporary_error(
 # --- Mistakes in our own data ---
 
 
-def test_question_of_the_letter_chat_fails_until_it_is_built(
-    chat_case: _ChatCase,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    allure.dynamic.story("MEMORY D-274")
-
-    async def move_to_other_chat(session: AsyncSession) -> None:
-        await session.execute(
-            update(LetterChatMessage)
-            .where(LetterChatMessage.id == chat_case.answer_id)
-            .values(chat_kind=ChatKind.EXPLANATION)
-        )
-
-    asyncio.run(use_own_session(chat_case.database_url, move_to_other_chat))
-
-    with caplog.at_level(logging.INFO, logger="app"):
-        model = _run_task(chat_case, monkeypatch, [])
-
-    answer = chat_case.read_answer()
-    assert (answer.processing_status, answer.error_code) == ("failed", "internal_error")
-    assert model.requests == []
-    levels = [record.levelname for record in _get_app_records(caplog)]
-    assert levels == ["ERROR"]
-
-
 def test_answer_without_a_transaction_costs_nothing(
     chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
