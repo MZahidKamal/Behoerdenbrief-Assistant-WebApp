@@ -26,15 +26,23 @@ Nachweise für den Beitrag
 Bei freiwilligen Mitgliedern hängt der Beitrag vom Einkommen ab. Die Krankenkasse
 kann Nachweise darüber verlangen (§ 240 SGB V).
 
-Fehlen diese Nachweise, rechnet die Krankenkasse mit dem höchsten Einkommen, das für
-Beiträge zählt (§ 240 SGB V). Der Beitrag ist dann also der höchste. Nach der
+Solange diese Nachweise fehlen, rechnet die Krankenkasse mit dem höchsten Einkommen,
+das für Beiträge zählt (§ 240 SGB V). Der Beitrag ist dann also der höchste. Nach der
 Bekanntgabe dieses Beitrags bleiben zwölf Monate Zeit, eine neue Festsetzung zu
 beantragen und die Nachweise zu schicken (§ 240 SGB V).
 
 Selbstständige bekommen den Beitrag zuerst vorläufig. Endgültig wird er mit dem
 Einkommensteuerbescheid. Verlangt die Krankenkasse die Nachweise und kommen sie nicht
 innerhalb von drei Jahren nach dem Ende des Kalenderjahres, gilt auch hier das höchste
-Einkommen (§ 240 SGB V).
+Einkommen (§ 240 SGB V). Dazu gibt es zwei Regeln:
+
+- Gibt es für das Jahr noch keinen Einkommensteuerbescheid, kann man das der
+  Krankenkasse nachweisen, zum Beispiel mit einer Erklärung des Finanzamts. Ab diesem
+  Nachweis setzt sie zwölf Monate lang nicht den höchsten Beitrag fest. Hat sie das
+  schon getan, muss sie es zurücknehmen (§ 240 SGB V).
+- Ist der höchste Beitrag endgültig festgesetzt, kann man innerhalb von zwölf Monaten
+  nach der Bekanntgabe eine neue Festsetzung beantragen. Dafür ist der
+  Einkommensteuerbescheid für das Jahr nötig (§ 240 SGB V).
 
 Rechtsgrundlagen und amtliche Seite
 

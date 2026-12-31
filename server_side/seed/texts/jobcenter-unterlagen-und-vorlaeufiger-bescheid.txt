@@ -31,8 +31,14 @@ Nach dem Ende des Bewilligungszeitraums muss die Person auf Verlangen nachweisen
 für die endgültige Entscheidung wichtig ist (§ 41a SGB II). Fehlen die Nachweise trotz
 Frist und Belehrung, gibt es Leistungen nur für die Monate und in der Höhe, die
 nachgewiesen sind. Für die anderen Monate gilt: Es gab keinen Anspruch (§ 41a SGB II).
-Zu viel gezahltes Geld muss dann zurückgezahlt werden, wenn es insgesamt mindestens
-50 Euro sind (§ 41a SGB II).
+Spätestens ab dem Tag nach der Bekanntgabe des Widerspruchsbescheids zählen neue
+Nachweise nicht mehr. Zu viel gezahltes Geld muss dann zurückgezahlt werden, wenn es
+insgesamt mindestens 50 Euro sind (§ 41a SGB II).
+
+Kommt innerhalb eines Jahres nach dem Ende des Bewilligungszeitraums keine endgültige
+Entscheidung, gelten die vorläufigen Leistungen in der Regel als endgültig. Das gilt
+zum Beispiel nicht, wenn die Person in diesem Jahr selbst eine endgültige Entscheidung
+beantragt (§ 41a SGB II).
 
 Rechtsgrundlagen und amtliche Seite
 

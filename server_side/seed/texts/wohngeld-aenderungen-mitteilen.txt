@@ -1,7 +1,7 @@
 Änderungen beim Wohngeld mitteilen
 
 Die Wohngeldstelle fragt manchmal nach, ob sich etwas geändert hat. Üblich sind auch
-Briefe mit einer neuen Berechnung oder mit einer Rückforderung.
+neue Berechnungen und Rückforderungen.
 
 Was Sie unverzüglich mitteilen müssen
 
@@ -9,38 +9,47 @@ Unverzüglich bedeutet, dass man nicht unnötig wartet. Wer Wohngeld bekommt, mu
 während der Bewilligung mitteilen, wenn sich nicht nur vorübergehend etwas ändert
 (§ 27 WoGG):
 
-- Im Haushalt leben weniger Personen, die beim Wohngeld zählen (§ 27 WoGG).
-- Die Miete oder die Belastung ist um mehr als 15 Prozent niedriger als im Bescheid
-  (§ 27 WoGG).
+- Im Haushalt leben weniger Personen, die beim Wohngeld zählen.
+- Die Miete oder die Belastung ist um mehr als 15 Prozent niedriger als im Bescheid.
 - Die Einnahmen aller Personen im Haushalt sind zusammen um mehr als 15 Prozent höher
-  als im Bescheid (§ 27 WoGG).
+  als im Bescheid.
 
-Auch diese Dinge müssen unverzüglich mitgeteilt werden:
+Auch diese Dinge müssen unverzüglich mitgeteilt werden (§ 28 WoGG):
 
-- Die Wohnung wird nicht mehr genutzt, zum Beispiel nach einem Umzug (§ 28 WoGG).
+- Die Wohnung wird nicht mehr genutzt, zum Beispiel nach einem Umzug.
 - Jemand im Haushalt hat eine Leistung wie das Grundsicherungsgeld (früher Bürgergeld)
-  beantragt oder bekommt sie (§ 28 WoGG).
+  beantragt oder bekommt sie.
 
 Was nach einer Änderung passiert
 
-Die Behörde entscheidet neu, wenn das Wohngeld dadurch wegfällt oder sinkt (§ 27
-WoGG). Zieht der ganze Haushalt aus der Wohnung aus, wird der Bescheid unwirksam (§ 28
-WoGG). Für die neue Wohnung ist dann ein neuer Antrag nötig, denn Wohngeld gibt es nur
-auf Antrag (§ 22 WoGG).
+Die Behörde entscheidet neu, wenn das Wohngeld dadurch wegfällt oder sinkt. Das gilt ab
+der Änderung, bei einer Änderung im Lauf eines Monats ab dem Ersten des nächsten Monats
+(§ 27 WoGG).
 
-Wird eine Änderung nicht mitgeteilt, kann die Behörde auch später noch neu
-entscheiden, und zwar bis zu zehn Jahre nach der Änderung (§ 27 WoGG). Wird ein
-Bescheid aufgehoben, muss das zu viel gezahlte Geld zurückgezahlt werden (§ 50 SGB X).
+Zieht der ganze Haushalt aus, wird der Bescheid ab dem Ersten des Monats unwirksam,
+beim Auszug im Lauf eines Monats ab dem Ersten des nächsten Monats (§ 28 WoGG). Für
+die neue Wohnung ist ein neuer Antrag nötig (§ 22 WoGG). Ist jemand im Haushalt wegen
+einer anderen Leistung vom Wohngeld ausgeschlossen, wird der Bescheid ab diesem
+Zeitpunkt unwirksam (§ 28 WoGG).
+
+Wird eine Änderung nicht mitgeteilt, kann die Behörde noch bis zu zehn Jahre nach der
+Änderung neu entscheiden (§ 27 WoGG). Wird ein Bescheid aufgehoben, muss das zu viel
+gezahlte Geld zurückgezahlt werden (§ 50 SGB X).
 
 Wann es mehr Wohngeld geben kann
 
 Auf Antrag wird neu entschieden, wenn mehr Personen im Haushalt zählen, wenn die Miete
-um mehr als 10 Prozent steigt oder wenn das Einkommen um mehr als 10 Prozent sinkt
-(§ 27 WoGG).
+um mehr als 10 Prozent steigt oder das Einkommen um mehr als 10 Prozent sinkt. Das
+Wohngeld muss dadurch wirklich höher werden (§ 27 WoGG).
+
+Ist die Miete rückwirkend so stark gestiegen, gibt es das höhere Wohngeld auch
+rückwirkend, frühestens ab Beginn der laufenden Bewilligung (§ 27 WoGG). Dafür muss der
+Antrag spätestens im Monat nach dem Monat gestellt werden, in dem man von der Erhöhung
+erfährt (§ 25 WoGG).
 
 Rechtsgrundlagen und amtliche Seite
 
-Dieser Text beruht auf § 22 WoGG, § 27 WoGG, § 28 WoGG und § 50 SGB X.
+Dieser Text beruht auf § 22 WoGG, § 25 WoGG, § 27 WoGG, § 28 WoGG und § 50 SGB X.
 
 Alle Einzelheiten stehen auf der amtlichen Seite:
 https://www.bmwsb.bund.de/SharedDocs/faqs/DE/wohnen/wohngeld/wohngeld-faq-liste.html

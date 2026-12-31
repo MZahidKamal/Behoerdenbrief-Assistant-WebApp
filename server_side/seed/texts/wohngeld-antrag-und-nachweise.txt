@@ -21,6 +21,11 @@ Wohngeld gibt es nur auf Antrag (§ 22 WoGG). Es beginnt in der Regel am Ersten 
 Monats, in dem der Antrag gestellt worden ist (§ 25 WoGG). Bewilligt wird es meistens
 für zwölf Monate (§ 25 WoGG). Danach ist ein neuer Antrag nötig (§ 22 WoGG).
 
+Ist eine Leistung wie das Grundsicherungsgeld abgelehnt worden, beginnt das Wohngeld am
+Ersten des Monats, ab dem sie abgelehnt ist. Dafür muss der Wohngeldantrag spätestens
+im Monat nach dem Monat gestellt werden, in dem man von der Ablehnung erfährt (§ 25
+WoGG).
+
 Was Sie tun müssen
 
 Im Antrag müssen alle Tatsachen stehen, die für das Wohngeld wichtig sind (§ 23 WoGG).

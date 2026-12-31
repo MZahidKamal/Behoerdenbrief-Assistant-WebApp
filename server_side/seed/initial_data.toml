@@ -324,6 +324,12 @@ title = "§ 31a SGB II: Rechtsfolgen bei Pflichtverletzungen"
 source_url = "https://www.gesetze-im-internet.de/sgb_2/__31a.html"
 
 [[web_pages]]
+seed_key = "source:jobcenter:sgb-2-31b"
+authority = "authority:jobcenter"
+title = "§ 31b SGB II: Beginn und Dauer der Minderung"
+source_url = "https://www.gesetze-im-internet.de/sgb_2/__31b.html"
+
+[[web_pages]]
 seed_key = "source:jobcenter:sgb-2-32"
 authority = "authority:jobcenter"
 title = "§ 32 SGB II: Meldeversäumnisse"

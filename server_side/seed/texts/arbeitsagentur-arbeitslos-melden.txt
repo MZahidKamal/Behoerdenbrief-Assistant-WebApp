@@ -13,8 +13,8 @@ Gericht gegen das Ende klagt oder der Arbeitgeber eine Verlängerung in Aussicht
 (§ 38 SGB III). Bei einer betrieblichen Ausbildung gilt sie nicht (§ 38 SGB III).
 
 Wer sich zu spät arbeitsuchend meldet, bekommt eine Sperrzeit von einer Woche, wenn es
-keinen wichtigen Grund gibt (§ 159 SGB III). In dieser Woche ruht das Arbeitslosengeld
-(§ 159 SGB III).
+keinen wichtigen Grund gibt (§ 159 SGB III). Sie beginnt am Tag nach dem Ereignis, das
+sie auslöst. In dieser Woche ruht das Arbeitslosengeld (§ 159 SGB III).
 
 Arbeitslos melden
 
@@ -35,6 +35,9 @@ Wenn Sie wieder arbeiten
 Eine neue Beschäftigung oder eine selbstständige Tätigkeit muss der Agentur für Arbeit
 unverzüglich mitgeteilt werden. Sonst verliert die Arbeitslosmeldung mit dem Beginn
 der Arbeit ihre Wirkung (§ 141 SGB III).
+
+Ist die Arbeitslosigkeit länger als sechs Wochen unterbrochen, verliert die Meldung
+ihre Wirkung in jedem Fall. Dann muss man sich neu arbeitslos melden (§ 141 SGB III).
 
 Rechtsgrundlagen und amtliche Seite
 

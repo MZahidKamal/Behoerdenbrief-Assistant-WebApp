@@ -15,9 +15,11 @@ Wer am selben Tag zu einer anderen Uhrzeit kommt, hat die Pflicht erfüllt, wenn
 Zweck des Termins noch erreicht wird (§ 309 SGB III). Notwendige Reisekosten können auf
 Antrag übernommen werden (§ 309 SGB III).
 
-Wie lange eine Sperrzeit dauert
+Wann eine Sperrzeit beginnt und wie lange sie dauert
 
-Eine Sperrzeit gibt es nur, wenn kein wichtiger Grund vorliegt (§ 159 SGB III).
+Eine Sperrzeit gibt es nur, wenn kein wichtiger Grund vorliegt. Sie beginnt am Tag nach
+dem Ereignis, das sie auslöst. Läuft an diesem Tag schon eine andere Sperrzeit, beginnt
+sie nach deren Ende (§ 159 SGB III).
 
 - Termin trotz Belehrung versäumt: eine Woche (§ 159 SGB III).
 - Zu spät arbeitsuchend gemeldet: eine Woche (§ 159 SGB III).
@@ -26,7 +28,9 @@ Eine Sperrzeit gibt es nur, wenn kein wichtiger Grund vorliegt (§ 159 SGB III).
   abgebrochen: beim ersten Mal drei Wochen, beim zweiten Mal sechs Wochen, danach zwölf
   Wochen (§ 159 SGB III).
 - Arbeit selbst aufgegeben oder die Kündigung durch eigenes Verhalten verursacht: zwölf
-  Wochen, in besonderen Fällen drei oder sechs Wochen (§ 159 SGB III).
+  Wochen. Es sind drei Wochen, wenn die Arbeit ohnehin innerhalb von sechs Wochen
+  geendet hätte. Es sind sechs Wochen, wenn sie ohnehin innerhalb von zwölf Wochen
+  geendet hätte oder bei einer besonderen Härte (§ 159 SGB III).
 
 Was Sie nach dem Brief tun können
 

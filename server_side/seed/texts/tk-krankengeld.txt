@@ -18,7 +18,9 @@ Was Sie bis wann tun müssen
 
 Der Anspruch entsteht an dem Tag, an dem eine Ärztin oder ein Arzt die
 Arbeitsunfähigkeit feststellt (§ 46 SGB V). Bei einer Behandlung im Krankenhaus
-entsteht er mit ihrem Beginn (§ 46 SGB V).
+entsteht er mit ihrem Beginn (§ 46 SGB V). Bei hauptberuflich Selbstständigen mit
+dieser Erklärung entsteht er erst ab der siebten Woche der Arbeitsunfähigkeit (§ 46
+SGB V).
 
 Dauert die Krankheit länger, muss sie rechtzeitig neu festgestellt werden: spätestens
 am nächsten Werktag nach dem letzten bescheinigten Tag. Der Samstag zählt hier nicht

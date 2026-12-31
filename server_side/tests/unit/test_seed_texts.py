@@ -23,7 +23,7 @@ pytestmark = [allure.feature("knowledge"), allure.story("RAG §3.2")]
 INITIAL_DATA = load_initial_data(DEFAULT_SEED_FILE_PATH)
 TEXT_FOLDER = DEFAULT_SEED_FILE_PATH.parent / "texts"
 
-MAXIMUM_WEB_PAGES = 60
+MAXIMUM_WEB_PAGES = 61
 
 # The folder of each law on www.gesetze-im-internet.de.
 LAW_FOLDERS = {
@@ -116,7 +116,7 @@ def test_each_authority_has_its_texts_and_pages() -> None:
     assert len(INITIAL_DATA.authorities) == 6
     for authority in INITIAL_DATA.authorities:
         assert 2 <= text_counts[authority.seed_key] <= 4
-        assert 6 <= page_counts[authority.seed_key] <= 13
+        assert 6 <= page_counts[authority.seed_key] <= 14
     assert len(INITIAL_DATA.web_pages) <= MAXIMUM_WEB_PAGES
 
 
