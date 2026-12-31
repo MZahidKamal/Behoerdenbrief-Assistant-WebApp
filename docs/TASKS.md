@@ -2365,31 +2365,32 @@ Total: 467 tasks.
   - Learn: Nested response schemas
   - Note: Done on 2026-12-25: without the fields whose data nothing writes yet; each owning task has a note (`translation` T-408, `explanation` T-230, `explanation_chat` T-416, `is_header_confirmed` T-409, `can_change_authority` T-280) (MEMORY D-225)
 
-- [ ] **T-409** · Letter header API
+- [x] **T-409** · Letter header API
   - Part: backend
   - Done when: `GET …/header`, `POST …/header/confirmation` (`409 header_already_confirmed`), `POST …/header/versions` (new confirmed version; deadlines copied unchanged from the version before, a sent `deadlines` → `422 validation_failed`); another user's letter → 404; letter not `ready` → `409 invalid_state`; API tests
-  - Depends on: T-218, T-405
+  - Depends on: T-218, T-404
   - Read: API_DESIGN §4.5; PRD E-11, E-12
   - Learn: Versioned resources in a REST API
-  - Note: `GET /letters/{letter_id}` does not have `is_header_confirmed` yet; this task adds it (API_DESIGN §4.5, MEMORY D-225)
+  - Note: Done on 2026-12-31: it needs only the table of T-404, because T-405 only writes version 1. A letter has at most 100 versions (`409 header_version_limit_reached`), and `GET /letters/{letter_id}` has `is_header_confirmed` (MEMORY D-383)
   - Note: `letters.letter_date` follows the current version (API_DESIGN §4.5), but only for an uploaded letter. A composed letter never has a value there, and a CHECK refuses one (DATA_MODEL §3.5, MEMORY D-222)
   - Note: Use the limits of `features/letters/constants.py`; the header of the AI uses the same ones, so a user can always save it again (API_DESIGN §1.12, MEMORY D-334)
 
-- [ ] **T-411** · Build cases from each confirmed header version
+- [x] **T-411** · Build cases from each confirmed header version
   - Part: backend
   - Done when: In one transaction the rows of the same letter are replaced, cases found or created by HMAC, the receiver never copied, composed letters skipped, cases without a link from an uploaded letter deleted (a composed-letter link never keeps a case); unit and integration tests, including "newest letter date wins", an old letter corrected later and a case with only a composed letter left
   - Depends on: T-409, T-410
   - Read: DATA_MODEL §3.12, §5; PRD C-01, C-02; MEMORY D-252
   - Learn: Rebuilding derived data in one transaction
-  - Note: Add the cases with their reference numbers and contacts to the data export: an `export_service.py` in `cases`, called by `users/data_export_build_service.py` (PRD H-06). The test `test_every_table_of_a_user_is_exported_or_has_a_reason` fails as soon as T-410 creates the tables; until this task is done they stand there with a reason (MEMORY D-371)
+  - Note: Done on 2026-12-31: `rebuild_cases_of_letter` in `features/cases/case_rebuild_service.py` builds everything that one letter gives. One lock for the cases of a user lets all changes run one after the other (MEMORY D-228, D-383). The export of the cases came with T-413
   - Note: The tables are there (T-410, MEMORY D-382). Build the hash only with `build_case_reference_lookup_hash`. Save in this order: case, link, history rows; a deleted link takes its history rows with it. A letter can have no date: `source_letter_date` is `NULL` then, and its rows come after all rows with a date. Leave out numbers of the kind `other`, and a contact without any value; the database refuses both. `encrypt` binds a value to the id of its row, so choose the id before the insert
 
-- [ ] **T-412** · Cases API
+- [x] **T-412** · Cases API
   - Part: backend
   - Done when: `GET /cases` (with `authority_id`) and `GET /cases/{case_id}` with newest contact, current numbers and history (`is_current`); another user's case → 404; API tests
   - Depends on: T-411
   - Read: API_DESIGN §4.4; PRD C-02, C-03
   - Learn: Reading current values from a history table
+  - Note: Done on 2026-12-31: every number of the newest letter with a kind is current, not only one of them (API_DESIGN §4.4, MEMORY D-383)
   - Note: `source_letter_date` and `newest_letter_date` can be `null` (API_DESIGN §4.4). Sort with `DESC NULLS LAST`: plain `DESC` of Postgres puts `NULL` first, so an undated letter would become the current one. Test it (MEMORY D-382)
 
 - [ ] **T-219** · `process_letter`: scanning step
@@ -2458,6 +2459,7 @@ Total: 467 tasks.
   - Read: ARCHITECTURE §7.1; DATA_MODEL `letter_header_versions`
   - Learn: Keeping the AI result next to the user's corrections
   - Note: `build_stored_header` gives the header without `authority_name`; the name goes only to the recognition. The id of the version is part of the encryption, so create it before `encrypt_json_column_value`. The result counts `dropped_deadline_count` and `dropped_reference_number_count`: keep them for T-231, because the stored header does not show that something is missing (MEMORY D-334)
+  - Note: Until this task a ready letter without a version gives `409 invalid_state` on all three header routes (T-409). Write the version with `encrypt_header` of `letters/current_header_service.py`. An unconfirmed version changes no case, so do not call the rebuild here (MEMORY D-383)
 
 - [x] **T-406** · Prompt and schema: translation
   - Part: backend
@@ -2582,14 +2584,14 @@ Total: 467 tasks.
   - Note: Call `end_all_exports_of_user` (`users/data_export_service.py`) in the same transaction, after the letter is deleted. Otherwise the letter lives on in an export for up to 7 days (PRD H-04, MEMORY D-371)
   - Note: Done on 2026-12-29 together with T-337 (MEMORY D-373). New feature `features/file_deletion` with the table `pending_file_deletions`, the task `delete_pending_files` and its hourly run; it replaces the planned `delete_letter_files`. The upload now locks the account before it saves its rows; the old Note "needs no lock against the upload" still holds for the letter. A new kind of file of a letter must be added in `_delete_locked_letters`. When T-222 and T-264 build the reading and the draft, each needs its own test that a deleted letter stops it quietly and keeps the tokens; only the reply chat could be tested today
 
-- [ ] **T-413** · Deletion and export of headers, translations and cases
+- [x] **T-413** · Deletion and export of headers, translations and cases
   - Part: backend
   - Done when: Deleting a letter removes its versions, translation, chats, links and case rows and the cases left without a link from an uploaded letter; a composed letter of such a case keeps its header versions and loses only its `letter_cases` row; T-338 and T-340 cover the new tables; tests
   - Depends on: T-411, T-234
   - Read: DATA_MODEL §5; PRD H-04, H-05, H-06; MEMORY D-252
   - Learn: Deleting derived data with its source
-  - Note: The header versions and the translation of a letter are in the data export since T-340; only the cases are missing (T-411, MEMORY D-371)
-  - Note: Since T-410 a deleted letter takes its links and its history rows with it (`CASCADE`), and `delete_account` deletes all cases. Still open: the cases without a link from an uploaded letter. Then move `user_authority_cases` to the deleted tables in `tests/tasks/test_account_deletion.py` (MEMORY D-382)
+  - Note: The header versions and the translation of a letter are in the data export since T-340 (MEMORY D-371)
+  - Note: Done on 2026-12-31: the deletion of a letter also deletes the cases without an uploaded letter, in the same transaction and under the lock of the cases. The export has the cases in `cases.json`, without ids, and no case table is left out any more (MEMORY D-383)
 
 - [x] **T-235** · Original page view
   - Part: backend
@@ -2713,6 +2715,7 @@ Total: 467 tasks.
   - Depends on: T-242, T-409
   - Read: PRD E-11, E-12; SCREENS S-12a; API_DESIGN §4.5
   - Learn: Read view and edit form in the same place
+  - Note: Add the texts for `header_already_confirmed` and `header_version_limit_reached`. Send every field of the header; an empty input is `null`, never an empty text. Do not send `deadlines`. A correction is allowed before the first confirmation, and then no confirmation is needed any more (API_DESIGN §1.12, §4.5, MEMORY D-383)
 
 - [ ] **T-415** · Frontend: translation with bold reference numbers
   - Part: frontend
@@ -3062,6 +3065,7 @@ Total: 467 tasks.
   - Note: Delete the reminders with `notifications.service.delete_scheduled_reminders`, in the same transaction and after the change of the letter row. Sent and canceled rows stay. New reminder days during the new analysis can add rows for the old deadline again; the end of the analysis (T-230) brings the right state (MEMORY D-228)
   - Note: Lock the letter row first, as the chat does. A chat answer that runs meanwhile finds its row gone: it ends quietly and saves nothing except its cost (`_lock_letter_and_answer` in `replies/chat_answer_service.py`). Test it here once with the real change, because the letter is `processing` again at that moment (MEMORY D-345)
   - Note: Delete preview, chat messages and draft together in one transaction. The start of a preview has no check for an open chat answer or a running draft, because without a preview neither can exist (T-252, MEMORY D-349)
+  - Note: A letter with a confirmed header must move to the cases of the new authority: call `rebuild_cases_of_letter` (`cases/case_rebuild_service.py`) in the same transaction, after `authority_id` is written and flushed. The caller holds the locks of the user and of the letter; the function takes the lock of the cases itself (MEMORY D-228, D-383)
 
 - [ ] **T-282** · Authority change after `authority_not_supported`
   - Part: backend
@@ -3103,6 +3107,7 @@ Total: 467 tasks.
   - Read: RAG §7.6; API_DESIGN §4.6; PRD R-03
   - Learn: One source of truth for letter data
   - Note: Give the `value` of every reference number of the current header as `reference_numbers` to `read_german_letter_answer`. It refuses a letter that writes one of them. The prompt forbids them since T-262 (MEMORY D-337)
+  - Note: `find_confirmed_header` (`letters/current_header_service.py`) gives the current header, and `None` when nothing is confirmed: that is the `422 header_not_confirmed` (T-409, MEMORY D-383)
 
 - [ ] **T-418** · Composed letters: data and endpoint
   - Part: backend
@@ -3110,6 +3115,7 @@ Total: 467 tasks.
   - Depends on: T-412, T-216, T-207
   - Read: API_DESIGN §4.5; DATA_MODEL `letters`, `transactions`; MEMORY D-255, K-70
   - Learn: A second entry point into an existing pipeline
+  - Note: Take the lock of the cases (`cases.service.lock_cases_of_user`) after the user and before the case is read, and link the letter in the same transaction. Otherwise the case can go away in between. Nothing else is needed for the cases: the rebuild and the clean-up already skip composed letters (MEMORY D-228, D-383)
 
 - [ ] **T-419** · Reply pipeline without a source letter
   - Part: backend
@@ -3638,7 +3644,7 @@ Total: 467 tasks.
   - Note: Call `end_all_exports_of_user` (`users/data_export_service.py`) in the same transaction, after the letters are deleted: it ends every export, also a running one, and deletes the files after the commit. The rows of the files must stay until the daily job has run, so do not delete the row of the user or its exports here (MEMORY D-371)
   - Note: The cancelled Stripe subscription can bring a last invoice after the deletion, or change an old one. Then the last day of the identity data must move (T-309, MEMORY D-381)
   - Note: This task must handle one rare case: the row of the account is deleted while the worker stores a file of an export, and the worker is killed before its clean-up. Then the rows go by the cascade, and nobody finds this file (MEMORY D-371)
-  - Note: **This task must be finished before payments go live.** T-337 already deletes the letters, their files, the reminders and the address, and ends the exports (MEMORY D-373). Still open here: cancel the Stripe subscription (T-308), or a deleted account would go on paying. The push subscriptions and the cases are done: T-320 and T-410 delete them in the same transaction (MEMORY D-377, D-382). Do the database part inside the transaction of `delete_account`, and call Stripe after the commit with a job that repeats it, like the login. The task `delete_account_files` is not needed: `delete_pending_files` does its work
+  - Note: **This task must be finished before payments go live.** T-337 already deletes the letters, their files, the reminders and the address, and ends the exports (MEMORY D-373). Still open here: cancel the Stripe subscription (T-308), or a deleted account would go on paying. The push subscriptions and the cases are done: T-320 and T-410 delete them in the same transaction (MEMORY D-377, D-382). Since T-413 the test names `user_authority_cases` with the tables that also become empty when every letter is deleted (MEMORY D-383). Do the database part inside the transaction of `delete_account`, and call Stripe after the commit with a job that repeats it, like the login. The task `delete_account_files` is not needed: `delete_pending_files` does its work
   - Note: The Note about a second look at the end is answered: the upload locks the account and ends with `403 account_deleted`. Everything new that saves rows of a user calls `keep_account_open` first in its transaction. The row of the user is never deleted by T-337, so the rare case of the Note above cannot happen there (MEMORY D-373)
 
 - [x] **T-339** · Data export: table and endpoints
@@ -4312,3 +4318,4 @@ Total: 467 tasks.
 | 2026-12-31 | 2.56 | T-344 done (MEMORY D-381, K-34), T-365 done (MEMORY D-168); Notes in T-090, T-309, T-338, T-345, T-350 and T-379 about the last day of the identity data |
 | 2026-12-31 | 2.57 | T-416 done (MEMORY D-390); Notes in T-420 (what the API gives) and T-354 (the letter chat in the evaluation) |
 | 2026-12-31 | 2.58 | T-410 done (MEMORY D-382); Notes in T-411 (order, letters without a date), T-412 (`NULLS LAST`), T-413 (what is still open) and T-338 (the cases are done) |
+| 2026-12-31 | 2.59 | T-409, T-411, T-412 and T-413 done (one package, MEMORY D-383); T-409 depends on T-404 and not on T-405; Notes in T-281, T-338, T-405, T-414, T-417 and T-418 |
