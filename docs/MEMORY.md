@@ -1419,7 +1419,8 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: `core/encryption.py`, `core/config.py`, `features/cases/`, migration `add_case_tables`; DATA_MODEL §3.12, §4, §5, §7–§9; SECURITY §5.3, §5.6; ARCHITECTURE §7.4, §11.1; API_DESIGN §4.4; TASKS T-411, T-412, T-413, T-338; MEMORY D-228, D-252, D-334, D-371, D-373
 
 #### D-383 · 2026-12-31 · T-409, T-411, T-412, T-413: the header API and the cases
-- Status: pending. Source of the decisions: the reviewer; "chosen in the work" marks own choices.
+- Status: confirmed by the developer (2026-12-31). Source of the decisions: the reviewer; "chosen in the work" marks own choices.
+- Decision (developer), wording: a case is "চলমান বিষয় (Vorgang)" in Bengali, because "কেস" can be read as a court case. T-414 and the pages for the cases use it too, until the developer approves other texts.
 - Decision, first edit: a correction before the first confirmation makes version 2, confirmed at once. Version 1 stays unconfirmed, and a later confirmation gives `409 header_already_confirmed`.
 - Decision, limit: at most 100 header versions for one letter, because `GET` returns all of them; then `409 header_version_limit_reached`.
 - Decision, one after the other: all work that changes the cases of one user takes one lock for this user, after the lock of the letter. Without it, one transaction can delete a case "without a letter" while another one links a letter to it, and the `CASCADE` removes the new link without an error.
@@ -1434,6 +1435,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Chosen in the work, export: one file `cases.json` for all cases, without ids; the letters name their numbers in their own files.
 - Known limit: the label is not encrypted (D-382), so a text that the user types there is readable in the database.
 - Known limit: a page that reads a case while a letter of it changes can show the state between two queries once; the next read is right.
+- Known limit: the email library refuses addresses that end in `.test`, so the tests that send a header use `.example`.
 - Reason: rules in the task prompt; the cases hold personal data, and a lost link gives no error.
 - Alternatives (all not chosen): no lock for the cases; only one current number for each kind (the rule of API_DESIGN §4.4 before this task).
 - Details: `features/letters/header_service.py`, `features/cases/case_rebuild_service.py`; `test_letter_header.py`, `test_cases.py`, `test_case_races.py`, `test_invented_headers.py`; API_DESIGN §1.12, §4.3–§4.5; DATA_MODEL §5; TASKS T-281, T-405, T-414, T-417, T-418; MEMORY D-228, D-252, D-255, D-371, D-382
@@ -3739,3 +3741,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-31 | 2.84 | D-382: the tables of the cases and their hash key (T-410, pending) |
 | 2026-12-31 | 2.85 | D-382 confirmed by the developer |
 | 2026-12-31 | 2.86 | D-383: the header API and the cases (T-409, T-411, T-412, T-413, pending); D-228: the lock for the cases in the lock order |
+| 2026-12-31 | 2.87 | D-383 confirmed by the developer, with the Bengali word for a case and the third known limit |
