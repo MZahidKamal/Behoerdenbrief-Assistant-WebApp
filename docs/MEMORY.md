@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.90
+**Document Version:** 2.91
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -3265,7 +3265,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: `lib/auth-request.ts`, `lib/fresh-access-token.ts`, `lib/supabase.ts`, `lib/session-storage.ts`, `lib/AuthSessionProvider.tsx`; `features/profile/hooks/useTotpFactorChanges.ts`; `tests/e2e/auth-time-limit.spec.ts`; SECURITY §4.2; SCREENS §1.1, §2.3; MEMORY D-145, D-234, D-292, D-355
 
 #### D-357 · 2026-12-31 · The lookup of the cases on the home page (T-421)
-- Status: pending; "Decision (reviewer)" and "Own choice" mark the source of each.
+- Status: confirmed by the developer (2026-12-31), with the Bengali texts. "Decision (reviewer)" and "Own choice" mark the source of each.
 - Decision (reviewer), empty: a user without a case, and the first load of the list, see no section. An error of the list is a small card with "Try again".
 - Decision (reviewer), letter: the source is a text with the date of the letter, or a text for a letter without a date, until its page exists (T-242). No button for "Write a new letter" before T-422.
 - Decision (reviewer), links: phone and email are links only when a clean number or one plain address remains; the email address is encoded, so no value can add a subject or a second receiver.
@@ -3776,3 +3776,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-31 | 2.88 | D-384: letters from a case and the header of a reply (T-417, T-418, pending); K-70 done; D-228: the key and the monthly limit at the end of the lock order; notes at two older decisions about K-70 |
 | 2026-12-31 | 2.89 | D-384 confirmed by the developer |
 | 2026-12-31 | 2.90 | D-357: the lookup of the cases on the home page (T-421, pending); the version in the header had stayed at 2.85 |
+| 2026-12-31 | 2.91 | D-357 confirmed by the developer |
