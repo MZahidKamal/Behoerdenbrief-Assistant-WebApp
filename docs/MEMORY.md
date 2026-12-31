@@ -2439,7 +2439,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: ARCHITECTURE §8, §9.3, §12.3, §13.3; README "Full-stack tests"; MEMORY D-077, D-116, D-158, D-188, K-06, K-39, K-136
 
 #### D-167 · 2026-12-31 · T-359, T-360: Allure for the Playwright tests with safe public results, and the registration scenario
-- Status: pending (own choices of the work; the package and the scope are from the developer).
+- Status: confirmed by the developer (2026-12-31). The package and the scope are from the developer; "chosen in the work" marks own choices.
 - Decision, package (developer): `allure-playwright` 3.16.0, exact, development only. It brings `allure-js-commons`, `charenc`, `crypt`, `is-buffer` and `md5`. The mocked E2E tests and the full-stack tests use it; the visual tests do not.
 - Decision, labels (developer): one table, `tests/support/allure-labels.ts`, and a test that fails when a spec file or a line is missing. Chosen in the work: a line can have more than one story, and the test also looks for each story in its document.
 - Chosen in the work, own reporter: `tests/support/allure-reporter.ts` extends the reporter of the package and gives it less. With the plain reporter, step names hold typed values, and a failed test brings its trace and page snapshot. `detail: false` alone removes only the steps. Left are names, labels, `test.step` steps, the first line of an error and screenshots.
@@ -3647,4 +3647,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-30 | 2.77 | D-380: when a log line and an error count as one, and no report of a crash at the start; new K-135 (`ERROR` lines that become `WARNING`) |
 | 2026-12-30 | 2.78 | D-166: full-stack tests with their own stack and one invented AI answer per step (T-357, T-358, pending); K-06 done; K-39: both Compose files; D-380 confirmed by the developer; new K-136 (typed password in the hidden registration page) |
 | 2026-12-30 | 2.79 | K-136 done: typed secrets are cleared when the page is left; D-166 confirmed by the developer, and a run stops when the containers have other code |
-| 2026-12-31 | 2.80 | D-167: Allure for the Playwright tests with safe public results, and the registration scenario (T-359, T-360, pending); K-137 done (sent secrets and the 2FA setup key); K-136: also after a failed request |
+| 2026-12-31 | 2.80 | D-167: Allure for the Playwright tests with safe public results, and the registration scenario (T-359, T-360, confirmed by the developer); K-137 done (sent secrets and the 2FA setup key); K-136: also after a failed request |
