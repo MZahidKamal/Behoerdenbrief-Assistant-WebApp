@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.56
+**Document Version:** 0.57
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -97,7 +97,7 @@ erDiagram
         uuid id PK
         uuid user_id FK
         uuid authority_id FK
-        bytea case_reference_lookup_hash
+        text case_reference_lookup_hash
     }
     push_subscriptions {
         uuid id PK
@@ -957,10 +957,19 @@ CHECK constraints of `mcp_access_tokens` (T-144, MEMORY D-216):
 | `user_id` | uuid | no | → `users.id` (`CASCADE`) |
 | `authority_id` | uuid | no | → `authorities.id` (`RESTRICT`) |
 | `case_reference_kind` | text | no | `aktenzeichen`, `kundennummer`, `bg_nummer`, `versichertennummer` |
-| `case_reference_label` | text | no | Label as printed on the letter that created the case |
+| `case_reference_label` | text | no | Label as printed on the letter that created the case, not encrypted, at most 50 characters (API_DESIGN §1.12) |
 | `case_reference_value_encrypted` | bytea | no | The number |
-| `case_reference_lookup_hash` | bytea | no | HMAC of the normalised value (spaces removed, upper case) with `CASE_REFERENCE_HASH_KEY` (SECURITY §5.6); unique with `user_id` and `authority_id` |
+| `case_reference_lookup_hash` | text | no | HMAC of the normalised value with `CASE_REFERENCE_HASH_KEY` as 64 lowercase hexadecimal characters (SECURITY §5.6); unique with `user_id` and `authority_id` |
 | `created_at`, `updated_at` | timestamptz | no | |
+
+The pair `(id, user_id)` is unique for the foreign key of `letter_cases`. CHECK rules (MEMORY D-382):
+
+| Name | Rule |
+|---|---|
+| `ck_user_authority_cases_case_reference_kind_allowed_values` | One of the four kinds above; `other` never makes a case |
+| `ck_user_authority_cases_case_reference_label_length` | `char_length(case_reference_label) BETWEEN 1 AND 50` |
+| `ck_user_authority_cases_case_reference_label_trimmed` | No space at the start or the end |
+| `ck_user_authority_cases_case_reference_lookup_hash_format` | `case_reference_lookup_hash ~ '^[0-9a-f]{64}$'` |
 
 #### `letter_cases`
 
@@ -968,23 +977,27 @@ Links letters to cases (n : m). The link of an uploaded letter supports the case
 
 | Column | Type | Null | Description |
 |---|---|---|---|
-| `letter_id` | uuid | no | → `letters.id` (`CASCADE`); primary key with `case_id` |
-| `case_id` | uuid | no | → `user_authority_cases.id` (`CASCADE`) |
+| `letter_id` | uuid | no | With `user_id` → `letters (id, user_id)` (`CASCADE`); primary key with `case_id` |
+| `case_id` | uuid | no | With `user_id` → `user_authority_cases (id, user_id)` (`CASCADE`) |
+| `user_id` | uuid | no | The owner of both. It stands in both foreign keys, so the database refuses a link between a letter and a case of two users (MEMORY D-382) |
+| `created_at` | timestamptz | no | |
 
 #### `case_reference_numbers` and `case_contact_versions`
 
-Insert-only history of a case (PRD C-02). Both tables have:
+Insert-only history of a case (PRD C-02). A row exists only while its letter is linked to its case. Both tables have:
 
 | Column | Type | Null | Description |
 |---|---|---|---|
 | `id` | uuid | no | Primary key |
-| `case_id` | uuid | no | → `user_authority_cases.id` (`CASCADE`) |
-| `source_letter_id` | uuid | no | → `letters.id` (`CASCADE`) |
-| `source_header_version_id` | uuid | no | → `letter_header_versions.id` (`CASCADE`) |
-| `source_letter_date` | date | no | `letter_date` of that header version |
+| `case_id` | uuid | no | See `source_letter_id` |
+| `source_letter_id` | uuid | no | With `case_id` → `letter_cases (letter_id, case_id)` (`CASCADE`) |
+| `source_header_version_id` | uuid | no | With `source_letter_id` → `letter_header_versions (id, letter_id)` (`CASCADE`), so the version always belongs to the letter |
+| `source_letter_date` | date | yes | `letter_date` of that header version; NULL when the header has none (RAG §7.5) |
 | `created_at` | timestamptz | no | |
 
 `case_reference_numbers` adds `reference_kind`, `reference_label` and `reference_value_encrypted`. `case_contact_versions` adds `department_encrypted`, `officer_name_encrypted`, `phone_encrypted`, `email_encrypted` and `address_encrypted` (each nullable). The receiver of a header is never stored here.
+
+CHECK rules: `reference_kind` allows the same four kinds as a case, so a number of the kind `other` stays only in the header; `reference_label` has the two label rules of `user_authority_cases`; `ck_case_contact_versions_has_a_value` refuses a contact without any of its five values. An update may only write the same values with another encryption key (§9). A delete is allowed, because a new header version replaces the rows of its letter (§5).
 
 ### 3.13 Feature `file_deletion`
 
@@ -1015,8 +1028,9 @@ The table has no foreign key and no `updated_at`: the rows that it could name ar
 | `user_authority_cases.authority_id` | `authorities.id` | n : 1 | `RESTRICT` |
 | `letter_header_versions` (`letter_id`, `user_id`) | `letters` (`id`, `user_id`) | n : 1 | `CASCADE`. One foreign key over both columns: a version always has the owner of its letter. It has no own foreign key to `users` (MEMORY D-334) |
 | `letter_translations.letter_id` | `letters.id` | 1 : 1 | `CASCADE` |
-| `letter_cases.letter_id`, `letter_cases.case_id` | `letters.id`, `user_authority_cases.id` | n : m | `CASCADE` |
-| `case_reference_numbers.*`, `case_contact_versions.*` (`case_id`, `source_letter_id`, `source_header_version_id`) | cases, letters, header versions | n : 1 | `CASCADE` |
+| `letter_cases` (`letter_id`, `user_id`) and (`case_id`, `user_id`) | `letters` (`id`, `user_id`) and `user_authority_cases` (`id`, `user_id`) | n : m | `CASCADE`. Both foreign keys have the owner, so the letter and the case always have the same one (MEMORY D-382) |
+| `case_reference_numbers`, `case_contact_versions` (`source_letter_id`, `case_id`) | `letter_cases` (`letter_id`, `case_id`) | n : 1 | `CASCADE`. The rows of a letter go with its link, so also with the letter or the case (MEMORY D-382) |
+| `case_reference_numbers`, `case_contact_versions` (`source_header_version_id`, `source_letter_id`) | `letter_header_versions` (`id`, `letter_id`) | n : 1 | `CASCADE`. The version always belongs to the letter of the row (MEMORY D-382) |
 | `push_subscriptions.user_id` | `users.id` | n : 1 | `CASCADE` |
 | `reactivation_codes.user_id` | `users.id` | 1 : 0..1 | `CASCADE` |
 | `knowledge_sources.authority_id` | `authorities.id` | n : 1 | `RESTRICT` |
@@ -1121,9 +1135,11 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | No stored file is forgotten when its row is deleted: the place of the file is written into `pending_file_deletions` in the same transaction, and this row goes away only after the storage has deleted the file (H-04, H-05) | `file_deletion.service`, called by `letters.service`; `delete_pending_files` |
 | Nothing new is saved for an account that is being deleted | Every transaction that saves new data of a user calls `users.service.keep_account_open` first (MEMORY D-373) |
 | A confirmed header version (PRD C-01, C-02) updates the cases in one transaction: the `case_reference_numbers` and `case_contact_versions` rows of the same letter are deleted, the `letter_cases` links of the letter are rebuilt, new rows are inserted from the version, and cases without a link from an uploaded letter are deleted (their composed-letter links go with them by `CASCADE`). Composed letters never change cases and never keep a case alive | `cases.service` |
-| Current values of a case: rows ordered by `source_letter_date` descending, then the `confirmed_at` of their header version; the first contact row and the first number row of each kind are current, the others are history. A later correction of an old letter keeps the place given by its letter date | `cases.service` |
+| Current values of a case: rows ordered by `source_letter_date` descending with the rows without a date last (`DESC NULLS LAST`), then by the `confirmed_at` of their header version, newest first; the first contact row and the first number row of each kind are current, the others are history. So a row without a date is current only when no row with a date exists. A later correction of an old letter keeps the place given by its letter date | `cases.service` |
+| A letter is linked only to a case of its own user, and a history row exists only while its letter is linked to its case; its header version belongs to the same letter (T-410) | Foreign keys over both columns (§4) |
+| A history row of a case never changes; an update may only write the same values with another encryption key (T-410) | The trigger functions `reject_case_reference_number_change()` and `reject_case_contact_version_change()` (§9). They compare the key version and the length; the command compares the content (T-349) |
 | Deleting a letter (PRD H-04) removes its header versions, translation, chats, links and case rows (`CASCADE`); then cases without a link from an uploaded letter are deleted in the same transaction; the links of their composed letters go with them (`CASCADE` on `letter_cases.case_id`), and the composed letters keep their header versions | `letters.service` |
-| Account deletion is a soft delete: `account_status = deleted`, `deleted_at` set; letters (with their header versions, translations and chats), cases, address and push subscriptions deleted (cases with T-338); email, name, date of birth, `identity_hash`, transactions, token usages, subscriptions and invoices kept (H-05). A test names every table as deleted or kept, with the reason | `users.account_deletion_service` |
+| Account deletion is a soft delete: `account_status = deleted`, `deleted_at` set; letters (with their header versions, translations and chats), cases, address and push subscriptions deleted (the cases right after the letters, because the row of the user stays and no `CASCADE` runs, MEMORY D-382); email, name, date of birth, `identity_hash`, transactions, token usages, subscriptions and invoices kept (H-05). A test names every table as deleted or kept, with the reason | `users.account_deletion_service` |
 | The deletion sets `identity_data_retained_until`: the Berlin day of `deleted_at` + 90 days; with an issued invoice 31 December of (Berlin year of the newest `issued_at` + 8), when this is later. Every invoice except a `draft` counts, also `void` and `uncollectible`, because the user got it. Both numbers are settings (ARCHITECTURE §11.1). An invoice that arrives or changes after the deletion must move the day (T-309) (MEMORY D-381) | `core/identity_data_retention.py`; `users.account_deletion_service` in the transaction of the deletion; the command `set_missing_identity_data_periods` for accounts that were deleted before |
 | A deleted account can be reactivated without a new trial (A-10); this empties `identity_data_retained_until` (T-090) | `users.service`; trial index above; CHECK (§3.1) |
 | Admin views never read encrypted letter, header, translation, explanation, preview, chat, reply, case or contact columns (AD-10) | The `admin` feature reads through the services of the feature that owns the table (ARCHITECTURE §4.2). These services have their own read functions for admins, with an explicit list of columns; API tests |
@@ -1171,10 +1187,10 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 | `data_exports` | `(user_id, created_at)`; `expires_at`; `user_id` (unique, only `queued` and `processing`) | Export list; expiry job; one open export per user |
 | `data_export_files` | `(data_export_id, part_number)` (unique, deferrable); `storage_path` (unique) | Parts of an export; no two rows for one file |
 | `user_authority_cases` | `(user_id, authority_id, case_reference_lookup_hash)` (unique) | Find or create a case when a header is confirmed |
-| `user_authority_cases` | `authority_id` | Foreign key index; the `RESTRICT` check when an authority is deleted |
-| `letter_header_versions` | `(letter_id, version_number)` (unique) | Current header and history, also the foreign key index |
+| `user_authority_cases` | `authority_id`; `(id, user_id)` (unique) | Foreign key index; the `RESTRICT` check when an authority is deleted; target of the pair key of `letter_cases` (§4) |
+| `letter_header_versions` | `(letter_id, version_number)` (unique); `(id, letter_id)` (unique) | Current header and history, also the foreign key index; target of the pair keys of the case history (§4) |
 | `letter_cases` | `case_id` | Cases without a link; letters of a case |
-| `case_reference_numbers`, `case_contact_versions` | `(case_id, source_letter_date DESC)` and `source_letter_id` | Current values; replacing the rows of one letter |
+| `case_reference_numbers`, `case_contact_versions` | `(case_id, source_letter_date DESC NULLS LAST)` and `source_letter_id` | Current values, a letter without a date last; replacing the rows of one letter, also the foreign key index |
 | `push_subscriptions` | `user_id` | Sending reminders |
 | `knowledge_sources` | `(authority_id, source_url)` (unique); `(id, authority_id)` (unique) | No double page per authority, and also the foreign key index and the admin list, because it starts with `authority_id`; target of the foreign key of the chunks |
 | `knowledge_sources` | `next_crawl_at` (partial, `WHERE source_type = 'url'`) | Due re-crawls |
@@ -1211,7 +1227,7 @@ The frontend never accesses the database (ARCHITECTURE §1). RLS is a second lin
 | `users` (T-073) | Rights on the table and on `users_customer_number_sequence` are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-174) |
 | `authorities` (T-074) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `text_array_values_are_trimmed_with_length_between` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-175) |
 | `reactivation_codes` (T-399) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-196) |
-| `user_authority_cases`, `letter_cases`, `case_reference_numbers`, `case_contact_versions` | Rights revoked from `anon`, `authenticated` and `service_role`; RLS enabled, not forced (as MEMORY D-200) |
+| `user_authority_cases`, `letter_cases`, `case_reference_numbers`, `case_contact_versions` (T-410) | Rights on the tables are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `reject_case_reference_number_change()` and `reject_case_contact_version_change()` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-382) |
 | `letter_header_versions` (T-404) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `reject_header_version_change()` and `reject_header_version_delete()` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-334) |
 | `admin_audit_logs` (T-111) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `reject_delete_before_retention_period()` and `reject_update()` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-205) |
 | `transactions`, `mcp_access_tokens`, `token_usages` (T-143 – T-145) | Rights on the tables and on `transactions_transaction_number_sequence` are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `reject_delete()` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-216) |
@@ -1244,9 +1260,9 @@ Storage bucket access rules: SECURITY.md.
 | Local and test | `alembic upgrade head` against the local development database (`postgres`) or `behoerdenbrief_assistant_webapp_testdb` |
 | Initial data | Never inside migrations; created by the seed command (§12) |
 | First migration | Enables `pgvector` in the schema `extensions` (created if missing, as in the TestDB), creates the shared trigger function `set_updated_at()` and removes the default rights that the role `postgres` gives `anon`, `authenticated` and `service_role` on new tables, sequences and functions in `public` (T-038, MEMORY D-058). `gen_random_uuid()` is built into Postgres 17, so `pgcrypto` is not needed. The other shared objects (the number sequences, `reject_delete()` and `reject_locked_document_change()`) are created by the first table task that needs them, together with its test. The downgrade never drops the schema `extensions`, because Supabase keeps other extensions there, and never gives the default rights back, because that would open new tables again (MEMORY D-058) |
-| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for tables whose rows are never deleted, §5); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_cases` it is `set_updated_at_on_user_authority_cases`, on `letter_header_versions` they are `reject_header_version_change_on_letter_header_versions` (`BEFORE UPDATE`) and `reject_header_version_delete_on_letter_header_versions` (`BEFORE DELETE`; MEMORY D-334), on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`), on `transactions` they are `set_updated_at_on_transactions` and `reject_delete_on_transactions` (`BEFORE DELETE`), on `mcp_access_tokens` they are `set_updated_at_on_mcp_access_tokens` and `reject_delete_on_mcp_access_tokens`, on `token_usages` it is `reject_delete_on_token_usages`, on `llm_tool_calls` they are `reject_delete_before_retention_period_on_llm_tool_calls` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_llm_tool_calls` (`BEFORE UPDATE`), on `knowledge_sources` it is `set_updated_at_on_knowledge_sources`, on `knowledge_chunks` it is `reject_update_on_knowledge_chunks` (`BEFORE UPDATE`), on `application_settings` it is `set_updated_at_on_application_settings`, on `letters` it is `set_updated_at_on_letters`, on `plans`, `subscriptions` and `invoices` they are `set_updated_at_on_<table>`, `reject_delete_on_<table>` and `reject_update_on_<table>` (`BEFORE UPDATE OF plan_type`, `OF user_id, is_trial` and `OF user_id, subscription_id`), on `plan_prices` they are `reject_update_on_plan_prices` (`BEFORE UPDATE OF plan_id, price_amount_cents, currency`) and `reject_delete_on_plan_prices`, on `stripe_events` they are `reject_delete_before_retention_period_on_stripe_events` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_stripe_events` (MEMORY D-223). On `reply_previews` and `letter_chat_messages` it is `set_updated_at_on_<table>`, on `reply_documents` they are `set_updated_at_on_reply_documents`, `reject_locked_document_change_on_reply_documents` (`BEFORE UPDATE`) and `reject_locked_document_delete_on_reply_documents` (`BEFORE DELETE`; MEMORY D-336). `letter_pages`, `letter_explanations` and `letter_translations` have no trigger (MEMORY D-222) |
+| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for tables whose rows are never deleted, §5); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_cases` it is `set_updated_at_on_user_authority_cases`, on `case_reference_numbers` it is `reject_case_reference_number_change_on_case_reference_numbers` and on `case_contact_versions` `reject_case_contact_version_change_on_case_contact_versions` (both `BEFORE UPDATE`; MEMORY D-382), on `letter_header_versions` they are `reject_header_version_change_on_letter_header_versions` (`BEFORE UPDATE`) and `reject_header_version_delete_on_letter_header_versions` (`BEFORE DELETE`; MEMORY D-334), on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`), on `transactions` they are `set_updated_at_on_transactions` and `reject_delete_on_transactions` (`BEFORE DELETE`), on `mcp_access_tokens` they are `set_updated_at_on_mcp_access_tokens` and `reject_delete_on_mcp_access_tokens`, on `token_usages` it is `reject_delete_on_token_usages`, on `llm_tool_calls` they are `reject_delete_before_retention_period_on_llm_tool_calls` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_llm_tool_calls` (`BEFORE UPDATE`), on `knowledge_sources` it is `set_updated_at_on_knowledge_sources`, on `knowledge_chunks` it is `reject_update_on_knowledge_chunks` (`BEFORE UPDATE`), on `application_settings` it is `set_updated_at_on_application_settings`, on `letters` it is `set_updated_at_on_letters`, on `plans`, `subscriptions` and `invoices` they are `set_updated_at_on_<table>`, `reject_delete_on_<table>` and `reject_update_on_<table>` (`BEFORE UPDATE OF plan_type`, `OF user_id, is_trial` and `OF user_id, subscription_id`), on `plan_prices` they are `reject_update_on_plan_prices` (`BEFORE UPDATE OF plan_id, price_amount_cents, currency`) and `reject_delete_on_plan_prices`, on `stripe_events` they are `reject_delete_before_retention_period_on_stripe_events` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_stripe_events` (MEMORY D-223). On `reply_previews` and `letter_chat_messages` it is `set_updated_at_on_<table>`, on `reply_documents` they are `set_updated_at_on_reply_documents`, `reject_locked_document_change_on_reply_documents` (`BEFORE UPDATE`) and `reject_locked_document_delete_on_reply_documents` (`BEFORE DELETE`; MEMORY D-336). `letter_pages`, `letter_explanations` and `letter_translations` have no trigger (MEMORY D-222) |
 | Foreign key to a later table | `add_knowledge_sources_table` (T-167) also adds the foreign key of `token_usages.knowledge_source_id`. Its downgrade removes this key and then sets the column to `NULL`, because the sources are gone and an old id would stop the next upgrade (MEMORY D-218). `add_letters_table` (T-212) does the same for `transactions.letter_id` (MEMORY D-222) |
-| Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175); `public.reject_delete_before_retention_period()` (the retention period as `TG_ARGV[0]`) and `public.reject_update()` (both `search_path = ''`) are created by `add_admin_audit_logs_table` (T-111) for the delete and update triggers on `admin_audit_logs` and dropped by its downgrade (MEMORY D-205); `llm_tool_calls` uses both too, and its downgrade keeps them (T-157, MEMORY D-217); `public.reject_delete()` (`search_path = ''`, SQLSTATE `P0001`, "<table> rows are never deleted") is created by `add_transactions_table` (T-143), used by `transactions`, `mcp_access_tokens` and `token_usages`, and dropped by the downgrade of `add_transactions_table` (MEMORY D-216). The billing tables use all three functions, and their downgrades keep them (MEMORY D-223). `reject_delete()` does not fire on `TRUNCATE`, which only the test cleanup uses. `public.reject_header_version_change()` and `public.reject_header_version_delete()` (both `search_path = ''`, SQLSTATE `P0001`) are created by `add_letter_header_versions_table` (T-404) and dropped by its downgrade (MEMORY D-334). `public.reject_locked_document_change()` and `public.reject_locked_document_delete()` (both `search_path = ''`, SQLSTATE `P0001`) are created by `add_reply_documents_table` (T-247) and dropped by its downgrade (MEMORY D-336). `reminders` uses `reject_update()` for a row whose old status is not `scheduled`, and its downgrade keeps the function (T-316, MEMORY D-228) |
+| Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175); `public.reject_delete_before_retention_period()` (the retention period as `TG_ARGV[0]`) and `public.reject_update()` (both `search_path = ''`) are created by `add_admin_audit_logs_table` (T-111) for the delete and update triggers on `admin_audit_logs` and dropped by its downgrade (MEMORY D-205); `llm_tool_calls` uses both too, and its downgrade keeps them (T-157, MEMORY D-217); `public.reject_delete()` (`search_path = ''`, SQLSTATE `P0001`, "<table> rows are never deleted") is created by `add_transactions_table` (T-143), used by `transactions`, `mcp_access_tokens` and `token_usages`, and dropped by the downgrade of `add_transactions_table` (MEMORY D-216). The billing tables use all three functions, and their downgrades keep them (MEMORY D-223). `reject_delete()` does not fire on `TRUNCATE`, which only the test cleanup uses. `public.reject_header_version_change()` and `public.reject_header_version_delete()` (both `search_path = ''`, SQLSTATE `P0001`) are created by `add_letter_header_versions_table` (T-404) and dropped by its downgrade (MEMORY D-334). `public.reject_locked_document_change()` and `public.reject_locked_document_delete()` (both `search_path = ''`, SQLSTATE `P0001`) are created by `add_reply_documents_table` (T-247) and dropped by its downgrade (MEMORY D-336). `reminders` uses `reject_update()` for a row whose old status is not `scheduled`, and its downgrade keeps the function (T-316, MEMORY D-228). `public.reject_case_reference_number_change()` and `public.reject_case_contact_version_change()` (both `search_path = ''`, SQLSTATE `P0001`) are created by `add_case_tables` (T-410) and dropped by its downgrade. The second one judges each of its five values alone, so a value that cannot be read keeps its old key (MEMORY D-382) |
 
 ## 10. ORM Models
 
@@ -1413,3 +1429,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-30 | 0.54 | New table `shared_identity_permissions` (§2 ERD text, §3.1, §7, §8, §10); `users.identity_distinguisher` with its CHECK; `identity_hash` is unique only without it (§3.1, §5, §7) (T-397, MEMORY D-375); the drawing follows with K-117 |
 | 2026-12-30 | 0.55 | §3.1: `push_subscriptions` is built, with its lengths, its CHECKs and the limit of 10 rows per user; §5: the account deletion removes them (T-320, MEMORY D-377) |
 | 2026-12-31 | 0.56 | §3.1: what `identity_data_retained_until` means, and its new CHECK; §5: how the deletion counts this day (T-344, MEMORY D-381) |
+| 2026-12-31 | 0.57 | §3.12, §4, §7–§9: the case tables as built: the hash as text, `user_id` in `letter_cases`, keys over both columns, `source_letter_date` can be NULL, CHECKs and triggers; §5: a row without a date comes last, and an account deletion takes the cases (T-410, MEMORY D-382) |

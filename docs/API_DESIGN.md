@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.71
+**Document Version:** 0.72
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -670,7 +670,7 @@ Only active authorities are listed, ordered by `display_name` without case, then
 
 #### `GET /api/v1/cases` — Own cases
 
-Access: User. Query: `authority_id` (optional). Response `200` `{ "items": [CaseSummary] }`, ordered by the authority `display_name` without case, then by the newest `source_letter_date` (newest first):
+Access: User. Query: `authority_id` (optional). Response `200` `{ "items": [CaseSummary] }`, ordered by the authority `display_name` without case, then by the newest `source_letter_date` (newest first; cases without any letter date come last). `newest_letter_date` is `null` when no letter of the case has a date:
 
 ```json
 {
@@ -699,7 +699,7 @@ Access: User. Another user's case → `404 not_found`. Response `200`:
 }
 ```
 
-- Rows are ordered by `source_letter_date` (newest first), then by the confirmation time of their header version. `is_current` is `true` only for the newest contact and for the newest number of each kind; older rows are history (PRD C-02).
+- Rows are ordered by `source_letter_date` (newest first), then by the confirmation time of their header version (newest first). `source_letter_date` is `null` when the header of the letter has no date. These rows come after all rows with a date, so one of them is current only when no row with a date exists. `is_current` is `true` only for the newest contact and for the newest number of each kind; older rows are history (PRD C-02).
 - A case exists only while at least one uploaded letter supports it; a composed letter never supports a case (PRD H-04).
 
 ### 4.5 Letters
@@ -1696,3 +1696,4 @@ The output of a tool is one text block with JSON. The catalog is `{"authorities"
 | 2026-12-30 | 0.69 | §6: protocol versions, address and form of the catalog, name and limits of the prompt, `internal_error` and the JSON-RPC errors (T-288, T-289, MEMORY D-275, D-276) |
 | 2026-12-30 | 0.70 | §6: the MCP server over HTTP: only `POST`, body limit, calls at the same time, time limit, all refusals in their order; corrected: for an unknown method the SDK repeats its name to the client; §1.9: the two limits of the group mcp (T-290 – T-292, MEMORY D-277) |
 | 2026-12-31 | 0.71 | §4.5: the letter chat is built: `explanation_chat` in every answer that is a letter, when it is `null`, both routes with their errors, and that the reply never stops this chat (T-416, MEMORY D-390) |
+| 2026-12-31 | 0.72 | §4.4: `source_letter_date` and `newest_letter_date` can be `null`; rows and cases without a date come last (T-410, MEMORY D-382) |

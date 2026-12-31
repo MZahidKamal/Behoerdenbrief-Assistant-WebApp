@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.57
+**Document Version:** 2.58
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -2317,12 +2317,13 @@ Total: 467 tasks.
   - Learn: One-to-one tables for optional results
   - Note: Done on 2026-12-25. The id of the letter is the primary key, so a letter has at most one translation (MEMORY D-222)
 
-- [ ] **T-410** · Tables for cases and contact history
+- [x] **T-410** · Tables for cases and contact history
   - Part: backend
   - Done when: Migrations and models of `user_authority_cases` (unique HMAC key), `letter_cases`, `case_reference_numbers`, `case_contact_versions`; required setting `CASE_REFERENCE_HASH_KEY` with its checks; integration tests
   - Depends on: T-404
   - Read: DATA_MODEL §3.12, §4, §7, §8; SECURITY §5.6; ARCHITECTURE §11.1; MEMORY D-252
   - Learn: Matching encrypted values with a keyed hash
+  - Note: Done on 2026-12-31 (MEMORY D-382). The database refuses a link between two users and a history row without its link. The new columns are part of the key change, and `delete_account` deletes the cases. Nothing writes the tables before T-411
 
 - [x] **T-215** · `POST /letters`: request and checks
   - Part: backend
@@ -2381,6 +2382,7 @@ Total: 467 tasks.
   - Read: DATA_MODEL §3.12, §5; PRD C-01, C-02; MEMORY D-252
   - Learn: Rebuilding derived data in one transaction
   - Note: Add the cases with their reference numbers and contacts to the data export: an `export_service.py` in `cases`, called by `users/data_export_build_service.py` (PRD H-06). The test `test_every_table_of_a_user_is_exported_or_has_a_reason` fails as soon as T-410 creates the tables; until this task is done they stand there with a reason (MEMORY D-371)
+  - Note: The tables are there (T-410, MEMORY D-382). Build the hash only with `build_case_reference_lookup_hash`. Save in this order: case, link, history rows; a deleted link takes its history rows with it. A letter can have no date: `source_letter_date` is `NULL` then, and its rows come after all rows with a date. Leave out numbers of the kind `other`, and a contact without any value; the database refuses both. `encrypt` binds a value to the id of its row, so choose the id before the insert
 
 - [ ] **T-412** · Cases API
   - Part: backend
@@ -2388,6 +2390,7 @@ Total: 467 tasks.
   - Depends on: T-411
   - Read: API_DESIGN §4.4; PRD C-02, C-03
   - Learn: Reading current values from a history table
+  - Note: `source_letter_date` and `newest_letter_date` can be `null` (API_DESIGN §4.4). Sort with `DESC NULLS LAST`: plain `DESC` of Postgres puts `NULL` first, so an undated letter would become the current one. Test it (MEMORY D-382)
 
 - [ ] **T-219** · `process_letter`: scanning step
   - Part: backend
@@ -2586,6 +2589,7 @@ Total: 467 tasks.
   - Read: DATA_MODEL §5; PRD H-04, H-05, H-06; MEMORY D-252
   - Learn: Deleting derived data with its source
   - Note: The header versions and the translation of a letter are in the data export since T-340; only the cases are missing (T-411, MEMORY D-371)
+  - Note: Since T-410 a deleted letter takes its links and its history rows with it (`CASCADE`), and `delete_account` deletes all cases. Still open: the cases without a link from an uploaded letter. Then move `user_authority_cases` to the deleted tables in `tests/tasks/test_account_deletion.py` (MEMORY D-382)
 
 - [x] **T-235** · Original page view
   - Part: backend
@@ -3634,7 +3638,7 @@ Total: 467 tasks.
   - Note: Call `end_all_exports_of_user` (`users/data_export_service.py`) in the same transaction, after the letters are deleted: it ends every export, also a running one, and deletes the files after the commit. The rows of the files must stay until the daily job has run, so do not delete the row of the user or its exports here (MEMORY D-371)
   - Note: The cancelled Stripe subscription can bring a last invoice after the deletion, or change an old one. Then the last day of the identity data must move (T-309, MEMORY D-381)
   - Note: This task must handle one rare case: the row of the account is deleted while the worker stores a file of an export, and the worker is killed before its clean-up. Then the rows go by the cascade, and nobody finds this file (MEMORY D-371)
-  - Note: **This task must be finished before payments go live.** T-337 already deletes the letters, their files, the reminders and the address, and ends the exports (MEMORY D-373). Still open here: cancel the Stripe subscription (T-308), or a deleted account would go on paying; delete the cases (T-410). The push subscriptions are done: T-320 deletes them in the same transaction (MEMORY D-377). Do the database part inside the transaction of `delete_account`, and call Stripe after the commit with a job that repeats it, like the login. The task `delete_account_files` is not needed: `delete_pending_files` does its work
+  - Note: **This task must be finished before payments go live.** T-337 already deletes the letters, their files, the reminders and the address, and ends the exports (MEMORY D-373). Still open here: cancel the Stripe subscription (T-308), or a deleted account would go on paying. The push subscriptions and the cases are done: T-320 and T-410 delete them in the same transaction (MEMORY D-377, D-382). Do the database part inside the transaction of `delete_account`, and call Stripe after the commit with a job that repeats it, like the login. The task `delete_account_files` is not needed: `delete_pending_files` does its work
   - Note: The Note about a second look at the end is answered: the upload locks the account and ends with `403 account_deleted`. Everything new that saves rows of a user calls `keep_account_open` first in its transaction. The row of the user is never deleted by T-337, so the rare case of the Note above cannot happen there (MEMORY D-373)
 
 - [x] **T-339** · Data export: table and endpoints
@@ -4307,3 +4311,4 @@ Total: 467 tasks.
 | 2026-12-31 | 2.55 | T-359, T-360 done (MEMORY D-167, K-137) |
 | 2026-12-31 | 2.56 | T-344 done (MEMORY D-381, K-34), T-365 done (MEMORY D-168); Notes in T-090, T-309, T-338, T-345, T-350 and T-379 about the last day of the identity data |
 | 2026-12-31 | 2.57 | T-416 done (MEMORY D-390); Notes in T-420 (what the API gives) and T-354 (the letter chat in the evaluation) |
+| 2026-12-31 | 2.58 | T-410 done (MEMORY D-382); Notes in T-411 (order, letters without a date), T-412 (`NULLS LAST`), T-413 (what is still open) and T-338 (the cases are done) |

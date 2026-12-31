@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.83
+**Document Version:** 2.84
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -1398,6 +1398,24 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: § 14b (1) UStG and § 147 (3) AO give 8 years for invoices, from the end of the year in which they were issued (K-34). This is not confirmed by a lawyer.
 - Alternatives (all not chosen): 10 years (the old law); a data step in the migration; counting only open and paid invoices; no CHECK; a guessed day for an account without `deleted_at`.
 - Details: `core/identity_data_retention.py`, `users/account_deletion_service.py`, `billing/invoice_service.py`; SECURITY §16.4; DATA_MODEL §3.1, §5; ARCHITECTURE §7.4, §11.1, §12.2; TASKS T-090, T-309, T-338, T-345, T-350, T-379; MEMORY D-373, K-34
+
+#### D-382 · 2026-12-31 · T-410: the tables of the cases and their hash key
+- Status: pending. Source of the decisions: the reviewer; "chosen in the work" marks own choices.
+- Decision, key: `CASE_REFERENCE_HASH_KEY` is required without a default, 32 bytes, never equal to another hash key or an encryption key.
+- Decision, hash: normalised with NFC, without any white space, in upper case; every other character stays, because "12/345" and "12345" can be two cases. Stored as text with 64 hexadecimal characters like the other hashes, not as bytea.
+- Decision, owner: `letter_cases` has the `user_id` in both foreign keys, so the database refuses a link between two users (as in D-334).
+- Decision, history: a row exists only while its letter is linked to its case, and its header version belongs to this letter. Both are foreign keys over two columns with `CASCADE`.
+- Decision, letter date: it can be `NULL`, because a header can have none (RAG §7.5). Rows without a date come last, so they are current only when no dated row exists.
+- Decision, insert-only: an update may only write the same value with a new encryption key; a delete is allowed, because T-411 replaces the rows of a letter. A contact without any value is refused.
+- Decision, deletion: `delete_account` deletes the cases in its transaction, right after the letters. The export names the four tables with a reason until T-411.
+- Chosen in the work, kind `other`: refused in the history too. No document says that it may stand there; such a number stays in the header.
+- Chosen in the work, label: it is not encrypted, so both tables limit it to 1 to 50 characters without a space at its ends (API_DESIGN §1.12).
+- Chosen in the work, contact trigger: each of the five values is judged alone, and at least one must change. So a value that cannot be read keeps its old key and does not stop the key change of the others.
+- Chosen in the work, a number with only white space gives an error instead of a hash, or all of them would be one case.
+- Known limits: the trigger sees only the key version and the length, not the content (as in D-334). The label limits its length, but the database cannot know what stands in it.
+- Reason: the tables hold personal data, so a mistake in the code of T-411 must not mix two users or two letters.
+- Alternatives (all not chosen): the hash as bytea; a check of the owner only in the service; single foreign keys to letters, cases and versions; `source_letter_date` always required; `other` in the history; one rule for all five contact values together.
+- Details: `core/encryption.py`, `core/config.py`, `features/cases/`, migration `add_case_tables`; DATA_MODEL §3.12, §4, §5, §7–§9; SECURITY §5.3, §5.6; ARCHITECTURE §7.4, §11.1; API_DESIGN §4.4; TASKS T-411, T-412, T-413, T-338; MEMORY D-228, D-252, D-334, D-371, D-373
 
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349, D-390 – D-409)
 
@@ -3697,3 +3715,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-31 | 2.81 | D-381: how long the identity data of a deleted account stays (T-344, confirmed by the developer); D-168: reminders and push on the full stack (T-365, confirmed by the developer); K-34: 8 years with the sources, one question for a lawyer stays open; notes at D-373 and at the decision about deletion |
 | 2026-12-31 | 2.82 | D-390: the letter chat (T-416, partly pending); §2.4: new numbers D-390 – D-409; K-126 covers both chats; note in D-345 |
 | 2026-12-31 | 2.83 | D-390 confirmed by the developer; when its trial runs |
+| 2026-12-31 | 2.84 | D-382: the tables of the cases and their hash key (T-410, pending) |
