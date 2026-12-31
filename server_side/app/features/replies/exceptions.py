@@ -44,6 +44,25 @@ class LetterUsageLimitReachedError(AppException):
     title = "Letter usage limit reached"
 
 
+class HeaderNotConfirmedError(AppException):
+    """The user has not confirmed the header of the letter yet (PRD R-03)."""
+
+    code = RepliesErrorCode.HEADER_NOT_CONFIRMED
+    status = 422
+    title = "Letter header not confirmed"
+
+
+class RecipientAddressMissingError(AppException):
+    """The header has no address of the authority, so no letter can be sent there.
+
+    The user adds it in the header of the letter (API_DESIGN §4.5).
+    """
+
+    code = RepliesErrorCode.RECIPIENT_ADDRESS_MISSING
+    status = 422
+    title = "Recipient address missing"
+
+
 class ChatMessageNotFoundError(AppException):
     """This letter has no such message in this chat (API_DESIGN §2.3)."""
 

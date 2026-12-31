@@ -72,14 +72,54 @@ async def add_uploaded_letter(
         The id of the new letter, or `None` when this user already has a letter
         with this key.
     """
+    return await _add_letter_with_key(
+        database_session,
+        user_id=user_id,
+        upload_key=upload_key,
+        letter_kind=LetterKind.UPLOADED,
+        processing_status=LetterProcessingStatus.QUEUED,
+    )
+
+
+async def add_composed_letter(
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    upload_key: UUID,
+    authority_id: UUID,
+) -> UUID | None:
+    """Insert a letter that the user writes from a case. It is ready at once.
+
+    The column `upload_key` holds the key of this request too, so one key of a
+    user gives only one letter of any kind. `files_stored_at` stays empty: the
+    letter has no files.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The user who writes the letter.
+        upload_key: The key of the request.
+        authority_id: The authority of the case.
+
+    Returns:
+        The id of the new letter, or `None` when this user already has a letter
+        with this key.
+    """
+    return await _add_letter_with_key(
+        database_session,
+        user_id=user_id,
+        upload_key=upload_key,
+        letter_kind=LetterKind.COMPOSED,
+        processing_status=LetterProcessingStatus.READY,
+        authority_id=authority_id,
+    )
+
+
+async def _add_letter_with_key(
+    database_session: AsyncSession, **column_values: object
+) -> UUID | None:
     return await database_session.scalar(
         insert(Letter)
-        .values(
-            user_id=user_id,
-            letter_kind=LetterKind.UPLOADED,
-            processing_status=LetterProcessingStatus.QUEUED,
-            upload_key=upload_key,
-        )
+        .values(**column_values)
         .on_conflict_do_nothing(
             index_elements=[Letter.user_id, Letter.upload_key],
             index_where=Letter.upload_key.is_not(None),
@@ -117,7 +157,8 @@ async def release_key_of_dead_upload(
     """Take the key from a letter whose upload can no longer be running.
 
     The conditions are in the UPDATE itself. Of two requests at the same
-    moment, the second one waits and then finds no key any more.
+    moment, the second one waits and then finds no key any more. A composed
+    letter has no files either, but it is complete and keeps its key.
 
     Args:
         database_session: The session of the current request.
@@ -129,6 +170,7 @@ async def release_key_of_dead_upload(
         .where(
             Letter.user_id == user_id,
             Letter.upload_key == upload_key,
+            Letter.letter_kind == LetterKind.UPLOADED,
             Letter.files_stored_at.is_(None),
             _is_older_than_longest_upload(),
         )

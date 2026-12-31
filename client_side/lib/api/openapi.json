@@ -2610,6 +2610,159 @@
         }
       }
     },
+    "/api/v1/letters/composed": {
+      "post": {
+        "tags": [
+          "letters"
+        ],
+        "summary": "Create Composed Letter",
+        "description": "Start a letter to the authority of a case (API_DESIGN §4.5).\n\nAccess: Plan user. The letter has no pages and is `ready` at once. Its header\nhas the current contact and numbers of the case and is confirmed. The letter\ncounts for the monthly limit like an uploaded one, in total or for the\nauthority (`403 transaction_limit_reached`). It never changes the case.\n\nThe header `Idempotency-Key` makes the request safe to send twice. A second\nrequest with the same key gets the letter of the first one: nothing new is\nsaved, and nothing counts again. One key works for an upload or for a letter\nfrom a case, never for both (`409 invalid_state`).\n\nArgs:\n    plan_user: The user who writes the letter.\n    composed_letter_create_request: The case.\n    request_key: The key of the request.\n    database_session: The session of the request.\n    clock: Gives the time that decides the month of the limit.\n    letter_usage_limit: How much AI work one letter may use.\n    encryption_keys: The keys for the case and the header.\n\nReturns:\n    The new letter, or the one that the same key made before.",
+        "operationId": "create_composed_letter",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "A random UUID for this new letter. A second request with the same key gets the letter of the first one.",
+              "title": "Idempotency-Key"
+            },
+            "description": "A random UUID for this new letter. A second request with the same key gets the letter of the first one."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComposedLetterCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The user has no case with this id.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The authority of the case is not active any more, or the key belongs to an upload.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/letters/{letter_id}": {
       "get": {
         "tags": [
@@ -5856,6 +6009,22 @@
         ],
         "title": "ChatSenderRole",
         "description": "Who wrote a chat message."
+      },
+      "ComposedLetterCreateRequest": {
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Case Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "case_id"
+        ],
+        "title": "ComposedLetterCreateRequest",
+        "description": "The case that a new letter of the user belongs to.\n\nAttributes:\n    case_id: One case of the user."
       },
       "Currency": {
         "type": "string",

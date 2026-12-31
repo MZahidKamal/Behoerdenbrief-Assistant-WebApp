@@ -126,7 +126,8 @@ async def test_random_transactions_match_a_small_model(
                     transaction.id,
                     transaction.user_id,
                     transaction.authority_id,
-                    status != "failed" and kind == "uploaded_letter",
+                    # Both kinds of letter count (MEMORY D-384).
+                    status != "failed",
                     started_at,
                 )
             )

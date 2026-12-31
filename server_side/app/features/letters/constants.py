@@ -112,8 +112,9 @@ LETTER_BODY_TIMEOUT_SECONDS: Final = 120.0
 # has its own limit per file, and ten slow files would add up.
 LETTER_STORAGE_TIMEOUT_SECONDS: Final = 120.0
 
-# The header with the random key of an upload (API_DESIGN §4.5). A second
-# request with the same key gets the letter of the first one.
+# The header with the random key of an upload or of a letter from a case
+# (API_DESIGN §4.5). A second request with the same key gets the letter of the
+# first one.
 UPLOAD_KEY_HEADER_NAME: Final = "Idempotency-Key"
 
 # A letter without its files is older than this only when the server died during

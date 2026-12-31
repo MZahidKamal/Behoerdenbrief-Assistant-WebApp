@@ -135,12 +135,13 @@ async def test_limit_error_has_the_documented_code(
         (TransactionKind.UPLOADED_LETTER, TransactionStatus.STARTED, True),
         (TransactionKind.UPLOADED_LETTER, TransactionStatus.COMPLETED, True),
         (TransactionKind.UPLOADED_LETTER, TransactionStatus.FAILED, False),
-        # Not decided yet (MEMORY K-70), so it does not count for now.
-        (TransactionKind.COMPOSED_LETTER, TransactionStatus.STARTED, False),
-        (TransactionKind.COMPOSED_LETTER, TransactionStatus.COMPLETED, False),
+        # The same AI work, so it counts the same (MEMORY D-384).
+        (TransactionKind.COMPOSED_LETTER, TransactionStatus.STARTED, True),
+        (TransactionKind.COMPOSED_LETTER, TransactionStatus.COMPLETED, True),
+        (TransactionKind.COMPOSED_LETTER, TransactionStatus.FAILED, False),
     ],
 )
-async def test_only_uploaded_letters_that_did_not_fail_count(
+async def test_letters_of_both_kinds_count_unless_they_failed(
     test_database_session: AsyncSession,
     transaction_kind: TransactionKind,
     transaction_status: TransactionStatus,

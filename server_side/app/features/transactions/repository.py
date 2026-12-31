@@ -387,6 +387,39 @@ async def add_uploaded_letter_transaction(
     await database_session.flush()
 
 
+async def add_composed_letter_transaction(
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    letter_id: UUID,
+    authority_id: UUID,
+    started_at: datetime,
+) -> UUID:
+    """Insert the running transaction of a new letter from a case.
+
+    Args:
+        database_session: The session that also saves the letter.
+        user_id: The user who writes the letter.
+        letter_id: The new letter.
+        authority_id: The authority of the case. It is known from the start.
+        started_at: The current time. It decides the month of the limit.
+
+    Returns:
+        The id of the new transaction.
+    """
+    transaction = Transaction(
+        transaction_kind=TransactionKind.COMPOSED_LETTER,
+        user_id=user_id,
+        letter_id=letter_id,
+        authority_id=authority_id,
+        transaction_status=TransactionStatus.STARTED,
+        started_at=started_at,
+    )
+    database_session.add(transaction)
+    await database_session.flush()
+    return transaction.id
+
+
 async def set_transaction_of_letter_failed(
     database_session: AsyncSession, letter_id: UUID
 ) -> None:
