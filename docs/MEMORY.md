@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.82
+**Document Version:** 2.83
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -2032,12 +2032,14 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (reviewer), rules: only a ready, uploaded letter; a composed letter gives `409`. The state of the reply stops nothing. One open answer in each chat. The questions of both chats count together against the plan under the lock of the letter, and the usage limit is asked at the same places as in the reply chat.
 - Decision (reviewer), model: a request builder and a prompt of its own, only `search_official_sources` and `get_letter_details`, never the preview, its open questions or a message of the reply chat. `read_chat_answer` stays the one check of both answers.
 - Decision (reviewer), prompt: the corrected rules of `reply_chat_answer_v2.md`; a wish about the reply is sent to the reply part of the app; the deadline of the explanation counts; no advice about chances or legal steps.
-- Decision (reviewer), trial: built, not run. The developer decides about it. K-126 covers this chat too.
-- Chosen in the work (pending): `explanation_chat` is `null` for a composed letter and for a letter that is not ready. A ready letter without a question has a chat with an empty list.
-- Chosen in the work (pending): the model also gets the chunks of the explanation (`knowledge`), but no `translation` and no `header`, as RAG §7.3 had said: the letter text holds the same, and each block costs tokens in every round.
-- Chosen in the work (pending): the fixed Bengali text for `not_found` is used in both chats, because it speaks only of the letter and the official information. No new Bengali text.
-- Chosen in the work (pending): the answer with the chat is built in `letters/letter_response_service.py`, because `replies/` uses `letters/service.py`. A test checks that no import circle appears.
-- Chosen in the work (pending): the data export has `explanation_chat` in `reply.json`, without `preview_was_updated`, which is always `false` there.
+- Decision (reviewer), trial: built, not run. It runs after the merge, before T-354, with an approval of its own, because it costs money. K-126 covers this chat too.
+- Decision (developer, 2026-12-31): `explanation_chat` is `null` for a composed letter and for a letter that is not ready. A ready letter without a question has a chat with an empty list.
+- Decision (developer, 2026-12-31): both `POST` routes answer `202` with the whole letter, as the reply chat answers with its whole state.
+- Decision (developer, 2026-12-31): the fixed Bengali text for `not_found` is used in both chats, because it speaks only of the letter and the official information. No new Bengali text.
+- Decision (developer, 2026-12-31): history, output limit and temperature are the same as in the reply chat.
+- Decision (developer, 2026-12-31): the data export has this chat as `explanation_chat` in `reply.json`, without `preview_was_updated`, which is always `false` there.
+- Chosen in the work: the model also gets the chunks of the explanation (`knowledge`), but no `translation` and no `header`, as RAG §7.3 had said: the letter text holds the same, and each block costs tokens in every round.
+- Chosen in the work: the answer with the chat is built in `letters/letter_response_service.py`, because `replies/` uses `letters/service.py`. A test checks that no import circle appears.
 - Cost: one letter can go over its usage limit by at most about 3,980,000 units, because each chat can have one open answer (ARCHITECTURE §7.11). The trial is calculated at about 0.60 to 0.90 EUR for three rounds with 45 answers, and its script stops before 2.50 EUR.
 - Tested: the TestDB with two real sessions at the same moment, one test from the question to the answer, and a scripted model. 23 of 25 mutations were caught in the first run. Row 14 had no effect, because the chat rate limit needs a plan user too; with both protections removed it is caught. Row 20 showed a missing test: a search returns the neighbours of a hit as well, so only an answer without a search proves that the sources of the explanation are known. Both are caught now. No real model was called.
 - Reason: Rules in the task prompt. This chat never changes the reply, so the reply must not stop it; and two chats must not double what a plan allows.
@@ -3694,3 +3696,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-31 | 2.80 | D-167: Allure for the Playwright tests with safe public results, and the registration scenario (T-359, T-360, confirmed by the developer); K-137 done (sent secrets and the 2FA setup key); K-136: also after a failed request |
 | 2026-12-31 | 2.81 | D-381: how long the identity data of a deleted account stays (T-344, confirmed by the developer); D-168: reminders and push on the full stack (T-365, confirmed by the developer); K-34: 8 years with the sources, one question for a lawyer stays open; notes at D-373 and at the decision about deletion |
 | 2026-12-31 | 2.82 | D-390: the letter chat (T-416, partly pending); §2.4: new numbers D-390 – D-409; K-126 covers both chats; note in D-345 |
+| 2026-12-31 | 2.83 | D-390 confirmed by the developer; when its trial runs |
