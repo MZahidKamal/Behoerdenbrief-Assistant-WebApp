@@ -4,10 +4,9 @@
  * authenticator app. The reset link gave a session at level `aal1`; after
  * the code it is at `aal2`, and the API accepts the new password.
  */
-import { useMutation } from "@tanstack/react-query";
-
 import { verifyOwnTotpCode } from "@/features/users/totp-verification";
 import { getSupabaseAuthClient } from "@/lib/supabase";
+import { useSecretMutation } from "@/lib/useSecretMutation";
 
 /**
  * Give a mutation that checks the 2FA code of a password reset.
@@ -16,9 +15,7 @@ import { getSupabaseAuthClient } from "@/lib/supabase";
  *   `error` is a SecondFactorCodeError when Supabase Auth refused the code.
  */
 export function useVerifyResetSecondFactor() {
-  return useMutation({
-    mutationFn: async (code: string): Promise<void> => {
-      await verifyOwnTotpCode(getSupabaseAuthClient(), code);
-    },
+  return useSecretMutation(async (code: string): Promise<void> => {
+    await verifyOwnTotpCode(getSupabaseAuthClient(), code);
   });
 }

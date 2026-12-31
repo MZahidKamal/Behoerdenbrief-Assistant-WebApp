@@ -94,6 +94,54 @@ async function checkTwoFactorTexts(page: Page) {
   };
 }
 
+// Next.js keeps the page before hidden in the document, so these counts look
+// at hidden elements too (MEMORY K-137).
+test("test_leaving_the_2fa_setup_removes_the_key_from_the_document", async ({
+  page,
+  context,
+}) => {
+  const { profile, userNavigation } = englishMessages;
+  const countSetupSecrets = () =>
+    page.evaluate(
+      (secret) =>
+        [...document.querySelectorAll("input")].filter(
+          ({ value }) => value === secret,
+        ).length + document.querySelectorAll("img[src^='data:image/svg']").length,
+      mockTotpSecret,
+    );
+  const mfaState = await openProfilePageWithTwoFactorState(page, "en", false);
+  await clickButton(page, profile.turnOnTwoFactorButton);
+  await expect(page.locator(setupCodeSelector)).toBeFocused();
+  expect(await countSetupSecrets()).toBe(2);
+
+  // Another browser tab is not leaving.
+  const otherTab = await context.newPage();
+  await otherTab.bringToFront();
+  await otherTab.close();
+  await page.bringToFront();
+  expect(await countSetupSecrets()).toBe(2);
+
+  await page
+    .getByRole("link", { name: userNavigation.homeLink, exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect.poll(countSetupSecrets).toBe(0);
+
+  await page.goBack();
+  const startButton = page.getByRole("button", {
+    name: profile.turnOnTwoFactorButton,
+  });
+  await expect(startButton).toBeEnabled();
+  expect(await countSetupSecrets()).toBe(0);
+  // The factor on the server stays unverified until the next start.
+  expect(mfaState.factors.map(({ status }) => status)).toEqual(["unverified"]);
+  await startButton.click();
+  await page.locator(setupCodeSelector).fill(mockTotpCode);
+  await page.locator(setupCodeSelector).press("Enter");
+  await expect(page.getByText(profile.twoFactorOnText)).toBeVisible();
+  expect(mfaState.factors.map(({ status }) => status)).toEqual(["verified"]);
+});
+
 for (const locale of endToEndLocales) {
   const messages = messagesByLocale[locale];
   const profileTexts = messages.profile;

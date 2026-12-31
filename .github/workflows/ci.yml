@@ -471,6 +471,25 @@ jobs:
         id: end-to-end-tests
         run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
+      # Everybody can read the artifacts of a public repository. This step
+      # fails when the results hold a token, a typed secret, a trace or a path
+      # (RULES §10.3); it prints only counts.
+      - name: Check the Allure results
+        id: allure-results
+        if: always() && contains(fromJSON('["success", "failure"]'), steps.end-to-end-tests.outcome)
+        run: node tests/support/check-allure-results.mts allure-results/e2e
+
+      # Also when tests fail; then they help most. The name differs from the
+      # backend results. How to make one report of all: ARCHITECTURE §13.3.
+      - name: Upload Allure results
+        if: always() && steps.allure-results.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-allure-results-${{ matrix.shard }}
+          path: client_side/allure-results/e2e
+          retention-days: 14
+          if-no-files-found: error
+
       # Only when the E2E tests failed: the HTML report and the screenshots
       # and traces of the failed tests. Each shard needs its own name, because
       # an artifact name can be used only once per run. Paths count from the

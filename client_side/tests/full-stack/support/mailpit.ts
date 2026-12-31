@@ -11,6 +11,28 @@ interface FoundEmail {
 }
 
 /**
+ * Find the emails to exactly one address.
+ *
+ * @param request - The request context of the test.
+ * @param emailAddress - The exact address of the test user.
+ * @returns The emails, in any order.
+ */
+export async function findEmails(
+  request: APIRequestContext,
+  emailAddress: string,
+): Promise<FoundEmail[]> {
+  const response = await request.get(`${mailpitApiUrl}/search`, {
+    params: { query: `to:"${emailAddress}"` },
+  });
+  expect(response.ok()).toBe(true);
+  const { messages } = (await response.json()) as { messages: FoundEmail[] };
+  // The search also finds parts of an address, so compare all of it.
+  return messages.filter((email) =>
+    email.To.some((to) => to.Address === emailAddress),
+  );
+}
+
+/**
  * Wait for the newest email to an address and read its 6-digit code. The code
  * comes from the local Mailpit and not from the Admin API of Supabase, so the
  * test also proves that the email was really sent (MEMORY K-06).
@@ -25,14 +47,7 @@ export async function readVerificationCode(
 ): Promise<string> {
   let newestEmail: FoundEmail | undefined;
   await expect(async () => {
-    const response = await request.get(`${mailpitApiUrl}/search`, {
-      params: { query: `to:"${emailAddress}"` },
-    });
-    expect(response.ok()).toBe(true);
-    const { messages } = (await response.json()) as { messages: FoundEmail[] };
-    // The search also finds parts of an address, so compare all of it.
-    newestEmail = messages
-      .filter((email) => email.To.some((to) => to.Address === emailAddress))
+    newestEmail = (await findEmails(request, emailAddress))
       .sort((first, second) => Date.parse(second.Created) - Date.parse(first.Created))
       .at(0);
     expect(newestEmail, "an email to the test user").toBeDefined();

@@ -18,6 +18,7 @@ import {
   getSupabaseAuthClient,
   type SupabaseAuthClient,
 } from "@/lib/supabase";
+import { useSecretMutation } from "@/lib/useSecretMutation";
 
 /** What a started setup shows: the QR code and the secret. */
 export type TotpSetup = {
@@ -66,12 +67,14 @@ const noAnswerStatus = 0;
  * first, then a new TOTP factor is enrolled. So a factor whose enroll answer
  * got lost is gone after the next start.
  *
- * @returns The TanStack Query mutation; its data is the setup. Its
- *   `error` is a SecondFactorCodeError.
+ * @param showSetup - Gets the setup once. The mutation never returns it,
+ *   because the cache would keep the secret (MEMORY K-137).
+ * @returns The TanStack Query mutation without data. Its `error` is a
+ *   SecondFactorCodeError.
  */
-export function useStartTotpSetup() {
+export function useStartTotpSetup(showSetup: (setup: TotpSetup) => void) {
   return useMutation({
-    mutationFn: async (): Promise<TotpSetup> => {
+    mutationFn: async (): Promise<void> => {
       const supabaseAuthClient = getSupabaseAuthClient();
       await refreshSessionBeforeSecondFactorStep();
       const { data: factors, error: listError } =
@@ -99,11 +102,11 @@ export function useStartTotpSetup() {
       if (error) {
         throw new SecondFactorCodeError(error.status);
       }
-      return {
+      showSetup({
         factorId: data.id,
         qrCodeImageSource: buildQrCodeImageSource(data.totp.qr_code),
         secret: data.totp.secret,
-      };
+      });
     },
   });
 }
@@ -116,13 +119,15 @@ export function useStartTotpSetup() {
  */
 export function useConfirmTotpSetup() {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ factorId, code }: TotpCodeCheck): Promise<void> => {
+  return useSecretMutation(
+    async ({ factorId, code }: TotpCodeCheck): Promise<void> => {
       await verifyTotpCode(getSupabaseAuthClient(), factorId, code);
     },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ownTotpFactorQueryKey }),
-  });
+    {
+      onSuccess: () =>
+        queryClient.invalidateQueries({ queryKey: ownTotpFactorQueryKey }),
+    },
+  );
 }
 
 /**
@@ -173,8 +178,8 @@ async function isTotpFactorGone(
  */
 export function useTurnOffTotp() {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ factorId, code }: TotpCodeCheck): Promise<void> => {
+  return useSecretMutation(
+    async ({ factorId, code }: TotpCodeCheck): Promise<void> => {
       const supabaseAuthClient = getSupabaseAuthClient();
       try {
         await verifyTotpCode(supabaseAuthClient, factorId, code);
@@ -194,7 +199,9 @@ export function useTurnOffTotp() {
         throw new SecondFactorCodeError(error.status);
       }
     },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ownTotpFactorQueryKey }),
-  });
+    {
+      onSuccess: () =>
+        queryClient.invalidateQueries({ queryKey: ownTotpFactorQueryKey }),
+    },
+  );
 }

@@ -18,6 +18,7 @@ on:
       - docker-compose.full-stack-tests.yml
       - client_side/playwright.full-stack.config.ts
       - client_side/tests/full-stack/**
+      - client_side/tests/support/*allure*
       - server_side/scripts/full_stack_clean_up.py
       - supabase/**
 
@@ -133,10 +134,33 @@ jobs:
           docker compose --env-file "$RUNNER_TEMP/supabase-keys.env"
           exec -T server alembic upgrade head
 
+      # The trial needs a plan (DATA_MODEL §12). The command adds only what is
+      # missing.
+      - name: Add the start data
+        run: >-
+          docker compose --env-file "$RUNNER_TEMP/supabase-keys.env"
+          exec -T server python -m app.command_line seed_initial_data
+
       - name: Run the full-stack tests (Playwright)
         id: full-stack-tests
         working-directory: client_side
         run: npm run test:full-stack
+
+      # The same check as in ci.yml, where a comment explains it.
+      - name: Check the Allure results
+        id: allure-results
+        if: always() && contains(fromJSON('["success", "failure"]'), steps.full-stack-tests.outcome)
+        working-directory: client_side
+        run: node tests/support/check-allure-results.mts allure-results/full-stack
+
+      - name: Upload Allure results
+        if: always() && steps.allure-results.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: full-stack-allure-results
+          path: client_side/allure-results/full-stack
+          retention-days: 14
+          if-no-files-found: error
 
       # The log lines of the app hold no personal data and no secret
       # (SECURITY §15).

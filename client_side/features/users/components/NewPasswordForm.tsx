@@ -31,6 +31,7 @@ import {
   joinDescriptionIds,
   keepFieldFocusOnMouseDown,
 } from "@/lib/form-fields";
+import { useClearSecretsOnLeave } from "@/lib/useClearSecretsOnLeave";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -120,6 +121,7 @@ export function NewPasswordForm({
     register,
     handleSubmit,
     setError,
+    reset,
     formState: { errors },
   } = useForm<NewPasswordFormInput, unknown, NewPasswordFormValues>({
     resolver: zodResolver(newPasswordFormSchema),
@@ -127,6 +129,8 @@ export function NewPasswordForm({
     mode: "onBlur",
     shouldFocusError: false,
   });
+  // Both fields are secrets.
+  useClearSecretsOnLeave(reset, setNewPassword);
 
   // After the 2FA code step, whose field is gone, the focus goes to the
   // first field, once (UI_DESIGN §11).

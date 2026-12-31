@@ -5,6 +5,7 @@
  */
 import type { QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Activity, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -74,6 +75,30 @@ function changeField(label: string, value: string) {
 /** Press the button with the given name. */
 function pressButton(name: string) {
   fireEvent.click(screen.getByRole("button", { name }));
+}
+
+/**
+ * Render the view on a page that can be left. Next.js keeps a left page
+ * hidden in the document with React Activity.
+ *
+ * @returns The query client, and a function that shows or hides the page.
+ */
+function renderPageToLeave() {
+  let changeMode: (mode: "visible" | "hidden") => void = () => {};
+  function PageToLeave() {
+    const [mode, setMode] = useState<"visible" | "hidden">("visible");
+    changeMode = setMode;
+    return (
+      <Activity mode={mode}>
+        <AdminMcpTokensView />
+      </Activity>
+    );
+  }
+  const queryClient = renderAdminListView(<PageToLeave />);
+  return {
+    queryClient,
+    setPageMode: (mode: "visible" | "hidden") => act(() => changeMode(mode)),
+  };
 }
 
 /** Create a token for a partner and wait for the dialog with it. */
@@ -509,6 +534,42 @@ describe("AdminMcpTokensView: secret", () => {
     fireEvent(window, new Event("pagehide"));
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(readEveryPlace(queryClient)).not.toContain(inventedFullToken);
+  });
+
+  it("test_token_is_gone_when_another_page_opens_in_the_app", async () => {
+    const { queryClient, setPageMode } = renderPageToLeave();
+    await createToken();
+    expect(readEveryPlace(queryClient)).toContain(inventedFullToken);
+
+    setPageMode("hidden");
+
+    expect(readEveryPlace(queryClient)).not.toContain(inventedFullToken);
+    setPageMode("visible");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("test_answer_after_leaving_shows_no_token_but_says_it_may_exist", async () => {
+    let sendAnswer: () => void = () => {};
+    const answer = { ...buildMcpAccessToken(9), token: inventedFullToken };
+    createOnServer.mockReturnValue(
+      new Promise((resolve) => {
+        sendAnswer = () => resolve(answer);
+      }),
+    );
+    const { queryClient, setPageMode } = renderPageToLeave();
+    changeField(texts.partnerLabel, "Invented partner 9");
+    pressButton(texts.createButton);
+    await waitFor(() => expect(createOnServer).toHaveBeenCalled());
+
+    setPageMode("hidden");
+    await act(async () => sendAnswer());
+
+    expect(readEveryPlace(queryClient)).not.toContain(inventedFullToken);
+    setPageMode("visible");
+    await waitFor(() => {
+      expect(screen.queryByText(texts.lostAnswerTitle)).not.toBeNull();
     });
     expect(readEveryPlace(queryClient)).not.toContain(inventedFullToken);
   });

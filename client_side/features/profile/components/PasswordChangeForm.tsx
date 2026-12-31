@@ -235,7 +235,8 @@ export function PasswordChangeForm({
     shouldFocusError: false,
   });
   // Every field of this form is a secret. After a success the parent removes
-  // the form; this is for a user who leaves the page while Save still runs.
+  // the form; this is for a user who leaves the page while Save still runs or
+  // after an error.
   useClearSecretsOnLeave(reset, changeOwnPassword);
 
   // When the form opens, the focus goes to the current password, once.

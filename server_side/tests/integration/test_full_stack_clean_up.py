@@ -16,7 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.admin.constants import AdminAuditActionType
 from app.features.admin.models import AdminAuditLog
-from app.features.billing.constants import SubscriptionStatus
+from app.features.billing.constants import PlanType, SubscriptionStatus
+from app.features.billing.models import Plan
 from app.features.letters.constants import LetterKind, LetterProcessingStatus
 from app.features.letters.models import Letter
 from app.features.transactions.constants import ToolCallerType
@@ -24,11 +25,13 @@ from app.features.transactions.models import LlmToolCall
 from app.features.users.models import SharedIdentityPermission, User
 from scripts.full_stack_clean_up import (
     CleanUpRefusedError,
+    count_accounts_of_address,
     count_all_rows,
     delete_auth_log_entries_of_test_users,
     delete_rows_of_test_users,
+    read_trial_duration_days,
 )
-from tests.factories.billing import build_invoice
+from tests.factories.billing import build_invoice, build_plan
 from tests.factories.letters import build_letter, build_letter_page
 from tests.factories.mcp_access_tokens import build_mcp_access_token
 from tests.factories.reactivation_codes import build_reactivation_code
@@ -212,6 +215,43 @@ async def test_clean_up_deletes_only_auth_log_entries_of_test_users(
     )
     assert remaining_ids.all() == [2, 3, 4]
     assert deleted_count == 2
+
+
+async def test_trial_days_come_only_from_the_active_trial_plan(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(CLEAN_UP_STORY)
+    session = test_database_session
+    assert await read_trial_duration_days(session) is None
+
+    await add_and_flush(session, build_plan(PlanType.TRIAL, trial_duration_days=9))
+
+    assert await read_trial_duration_days(session) == 9
+    await session.execute(update(Plan).values(is_active=False))
+    assert await read_trial_duration_days(session) is None
+
+
+async def test_accounts_are_counted_only_for_the_one_reserved_address(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(CLEAN_UP_STORY)
+    session = test_database_session
+    # The TestDB has no logins of Supabase Auth. This table is rolled back.
+    await session.execute(text("CREATE SCHEMA IF NOT EXISTS auth"))
+    await session.execute(text("CREATE TABLE auth.users (email text)"))
+    await session.execute(
+        text("INSERT INTO auth.users VALUES (:first), (:first), (:second)"),
+        {"first": FIRST_RESERVED_ADDRESS, "second": SECOND_RESERVED_ADDRESS},
+    )
+    await add_and_flush(session, build_user(email=FIRST_RESERVED_ADDRESS))
+
+    first_counts = await count_accounts_of_address(session, FIRST_RESERVED_ADDRESS)
+    second_counts = await count_accounts_of_address(session, SECOND_RESERVED_ADDRESS)
+
+    assert first_counts == {"users": 1, "logins": 2}
+    assert second_counts == {"users": 0, "logins": 1}
+    with pytest.raises(CleanUpRefusedError, match="no address of the tests"):
+        await count_accounts_of_address(session, FOREIGN_ADDRESS)
 
 
 async def test_fingerprint_shows_a_changed_row(

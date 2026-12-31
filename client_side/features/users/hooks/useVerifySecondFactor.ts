@@ -3,12 +3,11 @@
  * MEMORY D-292): it checks the code from the authenticator app, then
  * reads the own account from the API.
  */
-import { useMutation } from "@tanstack/react-query";
-
 import type { OwnAccount } from "@/features/users/login-redirect";
 import { readOwnAccountAfterLogin } from "@/features/users/read-own-account-after-login";
 import { verifyOwnTotpCode } from "@/features/users/totp-verification";
 import { getSupabaseAuthClient } from "@/lib/supabase";
+import { useSecretMutation } from "@/lib/useSecretMutation";
 
 /**
  * Give a mutation that checks the 2FA code of a login that waits for it,
@@ -19,11 +18,10 @@ import { getSupabaseAuthClient } from "@/lib/supabase";
  *   Supabase Auth refused the code, or an ApiError when `GET /me` failed.
  */
 export function useVerifySecondFactor() {
-  return useMutation({
-    mutationFn: async (code: string): Promise<OwnAccount> => {
-      return readOwnAccountAfterLogin(
+  return useSecretMutation(
+    async (code: string): Promise<OwnAccount> =>
+      readOwnAccountAfterLogin(
         await verifyOwnTotpCode(getSupabaseAuthClient(), code),
-      );
-    },
-  });
+      ),
+  );
 }

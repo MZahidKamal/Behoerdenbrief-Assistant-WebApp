@@ -24,6 +24,7 @@ import {
   useConfirmTotpSetup,
   useStartTotpSetup,
   useTurnOffTotp,
+  type TotpSetup,
 } from "@/features/profile/hooks/useTotpFactorChanges";
 import {
   getLoginErrorKind,
@@ -32,6 +33,7 @@ import {
 import { useApiErrorText } from "@/lib/api";
 import { cn } from "@/lib/class-name-merge";
 import { keepFieldFocusOnMouseDown } from "@/lib/form-fields";
+import { useOnPageLeave } from "@/lib/useClearSecretsOnLeave";
 import { useFormCloseStatus } from "@/lib/useFormCloseStatus";
 
 /** How a 2FA change ended. */
@@ -95,7 +97,14 @@ export function TwoFactorSettings({
   const translateError = useTranslations("errors");
   const getApiErrorText = useApiErrorText();
   const ownTotpFactorQuery = useOwnTotpFactor();
-  const startTotpSetup = useStartTotpSetup();
+  // The key and the QR code; only the open setup keeps them.
+  const [totpSetup, setTotpSetup] = useState<TotpSetup | null>(null);
+  const hasLeftSetupRef = useRef(false);
+  const startTotpSetup = useStartTotpSetup((setup) => {
+    if (!hasLeftSetupRef.current) {
+      setTotpSetup(setup);
+    }
+  });
   const confirmTotpSetup = useConfirmTotpSetup();
   const cancelTotpSetup = useCancelTotpSetup();
   const turnOffTotp = useTurnOffTotp();
@@ -106,6 +115,15 @@ export function TwoFactorSettings({
   // text clears itself after a while.
   const { closeResult, showCloseResult, clearCloseResult } =
     useFormCloseStatus<TwoFactorChangeResult>();
+
+  // Leaving the page cancels the setup on this device (MEMORY K-137), also
+  // one whose key is still on its way. A running confirmation goes on; an
+  // unconfirmed factor never counts, and the next start removes it.
+  useOnPageLeave(() => {
+    hasLeftSetupRef.current = true;
+    setTotpSetup(null);
+    setIsSecretVisible(false);
+  });
 
   /** Give the text of an error alert, or undefined for no alert. */
   function getChangeErrorText(error: Error | null): string | undefined {
@@ -124,7 +142,7 @@ export function TwoFactorSettings({
 
   // Close the setup or the turn-off form and show how it ended.
   function closeChange(changeResult: TwoFactorChangeResult) {
-    startTotpSetup.reset();
+    setTotpSetup(null);
     setIsTurningOff(false);
     setIsSecretVisible(false);
     showCloseResult(changeResult, () => changeButtonRef.current);
@@ -132,6 +150,9 @@ export function TwoFactorSettings({
 
   function startSetup() {
     clearCloseResult();
+    hasLeftSetupRef.current = false;
+    // The error of a setup that was left is not the error of this one.
+    confirmTotpSetup.reset();
     startTotpSetup.mutate();
   }
 
@@ -141,9 +162,11 @@ export function TwoFactorSettings({
     setIsTurningOff(true);
   }
 
-  const totpSetup = startTotpSetup.data;
   const verifiedFactorId = ownTotpFactorQuery.data;
   const isTwoFactorOn = typeof verifiedFactorId === "string";
+  // After a return, a confirmation can still run. A new start would remove
+  // the factor that it confirms.
+  const isButtonBusy = startTotpSetup.isPending || confirmTotpSetup.isPending;
   const statusTextKey =
     closeResult === null ? undefined : statusTextKeys[closeResult];
   const changeErrorText = getChangeErrorText(
@@ -166,7 +189,7 @@ export function TwoFactorSettings({
       );
     }
 
-    if (totpSetup !== undefined) {
+    if (totpSetup !== null) {
       const setupFactorId = totpSetup.factorId;
       return (
         <TotpCodeForm
@@ -317,14 +340,14 @@ export function TwoFactorSettings({
           ref={changeButtonRef}
           type="button"
           variant="outline"
-          isLoading={startTotpSetup.isPending}
+          isLoading={isButtonBusy}
           // The password form can be open above: without this, the error of
           // its empty field moves the button away under the mouse.
           onMouseDown={keepFieldFocusOnMouseDown}
           onClick={isTwoFactorOn ? openTurnOff : startSetup}
         >
           {/* While the setup starts, the spinner takes the icon's place. */}
-          {!isTwoFactorOn && !startTotpSetup.isPending && (
+          {!isTwoFactorOn && !isButtonBusy && (
             <ShieldCheck aria-hidden="true" />
           )}
           {translateProfile(

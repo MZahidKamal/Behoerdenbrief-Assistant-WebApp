@@ -32,7 +32,13 @@ export default defineConfig({
   retries: 0,
   // One after the other: the tests share one real stack.
   workers: 1,
-  reporter: [["list"]],
+  reporter: [
+    ["list"],
+    [
+      "./tests/support/allure-reporter.ts",
+      { resultsDir: "allure-results/full-stack" },
+    ],
+  ],
   use: {
     baseURL: webAppBaseUrl,
     // The page never shows a token, so a screenshot can hold none.

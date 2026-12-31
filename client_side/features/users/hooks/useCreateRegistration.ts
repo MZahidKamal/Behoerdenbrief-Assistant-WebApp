@@ -1,10 +1,9 @@
 /**
  * Hook that sends a registration to the API (API_DESIGN §4.2).
  */
-import { useMutation } from "@tanstack/react-query";
-
 import type { RegistrationRequest } from "@/features/users/registration-form-schema";
 import { requestApi } from "@/lib/api";
+import { useSecretMutation } from "@/lib/useSecretMutation";
 
 /**
  * Give a mutation that sends `POST /api/v1/registrations`.
@@ -17,11 +16,10 @@ import { requestApi } from "@/lib/api";
  *   the API refuses the registration or cannot be reached.
  */
 export function useCreateRegistration() {
-  return useMutation({
-    mutationFn: (registrationRequest: RegistrationRequest) =>
-      requestApi("/api/v1/registrations", {
-        method: "POST",
-        body: registrationRequest,
-      }),
-  });
+  return useSecretMutation((registrationRequest: RegistrationRequest) =>
+    requestApi("/api/v1/registrations", {
+      method: "POST",
+      body: registrationRequest,
+    }),
+  );
 }

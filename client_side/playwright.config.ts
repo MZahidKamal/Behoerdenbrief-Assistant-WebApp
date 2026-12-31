@@ -44,9 +44,11 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   // No retries: a flaky test must fail, not pass on the second try.
   retries: 0,
-  reporter: process.env.CI
-    ? [["list"], ["html", { open: "never" }]]
-    : [["list"]],
+  reporter: [
+    ["list"],
+    ["./tests/support/allure-reporter.ts", { resultsDir: "allure-results/e2e" }],
+    ...(process.env.CI ? [["html", { open: "never" }] as const] : []),
+  ],
   use: {
     baseURL: endToEndBaseUrl,
     // Screenshots only on failure; there are no screenshot baselines.

@@ -2,14 +2,13 @@
  * Hook that logs in with Supabase Auth in the browser and then reads the
  * own account from the API (API_DESIGN §2.1, SCREENS S-03).
  */
-import { useMutation } from "@tanstack/react-query";
-
 import { LoginFailedError } from "@/features/users/login-errors";
 import type { LoginFormValues } from "@/features/users/login-form-schema";
 import type { OwnAccount } from "@/features/users/login-redirect";
 import { readOwnAccountAfterLogin } from "@/features/users/read-own-account-after-login";
 import { isSecondFactorRequired } from "@/lib/second-factor-session";
 import { getSupabaseAuthClient } from "@/lib/supabase";
+import { useSecretMutation } from "@/lib/useSecretMutation";
 
 /**
  * Give a mutation that logs in and then sends `GET /api/v1/me`.
@@ -26,10 +25,8 @@ import { getSupabaseAuthClient } from "@/lib/supabase";
  *   when `GET /me` failed.
  */
 export function useLogIn() {
-  return useMutation({
-    mutationFn: async (
-      loginValues: LoginFormValues,
-    ): Promise<OwnAccount | null> => {
+  return useSecretMutation(
+    async (loginValues: LoginFormValues): Promise<OwnAccount | null> => {
       // An answer after the time limit never arrives: the request was cut
       // off, so it cannot log the user in later (T-467).
       const { data, error } =
@@ -46,5 +43,5 @@ export function useLogIn() {
 
       return readOwnAccountAfterLogin(data.session.access_token);
     },
-  });
+  );
 }
