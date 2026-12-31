@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.70
+**Document Version:** 0.71
 **Status:** Draft
-**Last updated:** 2026-12-30
+**Last updated:** 2026-12-31
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -785,7 +785,7 @@ Newest first, then by id. `effective_deadline` is the date of the user, else the
 
 #### `GET /api/v1/letters/{letter_id}` — Letter with explanation
 
-Access: User. Poll while `processing_status` is `queued` or `processing`. Response `200`:
+Access: User. Poll while `processing_status` is `queued` or `processing`, also while the last answer in `explanation_chat` is. Response `200`:
 
 ```json
 {
@@ -808,7 +808,7 @@ Access: User. Poll while `processing_status` is `queued` or `processing`. Respon
       { "segments": [ { "text": "আপনার বিমা নম্বর ", "reference_value": null }, { "text": "A123456789", "reference_value": "A123456789" } ] }
     ]
   },
-  "explanation_chat": { "messages": [], "user_messages_used": 0, "user_message_limit": 20 },
+  "explanation_chat": { "user_messages_used": 0, "user_message_limit": 20, "is_usage_limit_reached": false, "messages": [] },
   "explanation": {
     "summary": "TK আপনার পরিবারের বিমার তথ্য জানতে চাইছে …",
     "required_actions": [
@@ -829,7 +829,8 @@ Access: User. Poll while `processing_status` is `queued` or `processing`. Respon
 }
 ```
 
-- Not in the answer yet, because nothing writes their data: `translation` (T-408), `explanation` (T-230), `explanation_chat` (T-416), `is_header_confirmed` (T-409) and `can_change_authority` (T-280). The field is missing, not `null`; the named task adds it (MEMORY D-225).
+- Not in the answer yet, because nothing writes their data: `translation` (T-408), `explanation` (T-230), `is_header_confirmed` (T-409) and `can_change_authority` (T-280). The field is missing, not `null`; the named task adds it (MEMORY D-225).
+- `explanation_chat` is the letter chat. It has the form of `chat` in §4.6, with the messages of this chat only. It is `null` for exactly the letters whose chat refuses every question with `409`: a letter that is not `ready` and a composed letter. A read-only account still gets the messages; `user_message_limit` is then `null`. Every answer that is a letter has this field, also after `PATCH` and `POST` (MEMORY D-390).
 - `processing_step` is `null` unless `processing_status = processing`. `is_retryable` follows the last column of §3.4.
 - `pages` has one entry per uploaded file, in the order of the upload; a PDF with more pages is one entry. The answer never has a storage path.
 - Another user's letter, a deleted letter and an unknown id give the same `404 not_found` (§2.3).
@@ -892,7 +893,19 @@ The authority is not part of `header`; it changes only through the authority cha
 
 #### Letter chat — `/api/v1/letters/{letter_id}/explanation/chat-messages`
 
-Access: Plan user. Like the reply chat (§4.6 `POST …/reply/chat-messages` and its retry), but the answer never changes the preview; the messages are returned in `explanation_chat` of `GET /letters/{letter_id}`. The user messages of the letter chat and the reply chat count together against the plan's chat message limit per letter (PRD R-12, E-14; MEMORY D-254); `user_messages_used` is the same number in both chats. Errors: `403 chat_message_limit_reached`, `409 invalid_state` (letter not `ready`, composed letter, or an answer still running).
+Access: Plan user. Rate limit **chat**, the same group as the reply chat. The request, the cleaning of the text, the order of the checks and the retry are the ones of the reply chat (§4.6 `POST …/reply/chat-messages` and its retry). Response `202` of both routes: Letter; the messages are in `explanation_chat`. What differs (MEMORY D-390):
+
+- The answer never changes the preview: `preview_was_updated` is always `false`.
+- The state of the reply stops nothing: no preview, a failed preview, a running German letter and an open answer of the reply chat are all allowed. An open answer here does not stop the reply chat either.
+- The user messages of both chats count together against the plan's chat message limit per letter (PRD R-12, E-14; MEMORY D-254); `user_messages_used` is the same number in both chats. Both chats take the same lock on the letter, so with one free question exactly one of them wins.
+
+| Status | `code` | When |
+|---|---|---|
+| 403 | `chat_message_limit_reached` | Both chats together have all user messages of the plan; not for a retry |
+| 403 | `letter_usage_limit_reached` | The AI work of the letter has reached its limit; the last check (MEMORY D-346) |
+| 404 | `not_found` | Unknown letter or message, a message of another letter or of the reply chat, or anything of another user |
+| 409 | `invalid_state` | Letter not `ready`, composed letter, an answer of this chat still running, or (retry) not a failed answer at the end of this chat |
+| 422 | `validation_failed` | The text has no visible character or more than 1,000 characters |
 
 #### `DELETE /api/v1/letters/{letter_id}` — Delete letter content
 
@@ -1682,3 +1695,4 @@ The output of a tool is one text block with JSON. The catalog is `{"authorities"
 | 2026-12-30 | 0.68 | §4.3: rules and errors of the push subscriptions, and `DELETE /me` deletes them; §1.12: no control characters in `device_description`; §3.3: `503` also for a function that is off (T-320, MEMORY D-377) |
 | 2026-12-30 | 0.69 | §6: protocol versions, address and form of the catalog, name and limits of the prompt, `internal_error` and the JSON-RPC errors (T-288, T-289, MEMORY D-275, D-276) |
 | 2026-12-30 | 0.70 | §6: the MCP server over HTTP: only `POST`, body limit, calls at the same time, time limit, all refusals in their order; corrected: for an unknown method the SDK repeats its name to the client; §1.9: the two limits of the group mcp (T-290 – T-292, MEMORY D-277) |
+| 2026-12-31 | 0.71 | §4.5: the letter chat is built: `explanation_chat` in every answer that is a letter, when it is `null`, both routes with their errors, and that the reply never stops this chat (T-416, MEMORY D-390) |

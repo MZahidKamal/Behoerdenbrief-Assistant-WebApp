@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.56
+**Document Version:** 2.57
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -3076,7 +3076,7 @@ Total: 467 tasks.
   - Note: For a read-only account (`is_read_only` of `GET /me`) both actions are disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
   - Note: Put the `202` letter of the authority change into the cache with `setQueryData`; `usePollingQuery` then polls again by itself (MEMORY D-147).
 
-- [ ] **T-416** · Letter chat: prompt, task and endpoints
+- [x] **T-416** · Letter chat: prompt, task and endpoints
   - Part: backend
   - Done when: `chat_kind` on `letter_chat_messages`; `explanation_chat_v1.md`; `POST …/explanation/chat-messages` and retry; the task uses `search_official_sources` and `get_letter_details` only; user messages of both chats count together against the plan's chat limit per letter; API and task tests
   - Depends on: T-246, T-253, T-254, T-256
@@ -3090,6 +3090,7 @@ Total: 467 tasks.
   - Note: Take the same lock, `lock_ready_letter`, before counting and saving; only so both chats together never go over the limit. Reuse `clean_question_text`, `save_messages_with_open_answer` and `count_user_messages`. In `answer_chat_message` (`replies/chat_answer_service.py`), a row of this chat fails with `internal_error` until this task adds its branch (MEMORY D-345)
   - Note: The same usage limit and the same functions as in the reply chat: `is_usage_limit_reached` as the last check of a question and of a retry, before the first model call in the worker, and as `is_cost_limit_reached` of the loop; `is_usage_limit_of_letter_reached` for the state. Save the answer with `save_in_own_transaction`. Both chats can work at the same time, so the largest excess of ARCHITECTURE §7.11 can then be reached by each of them (T-466, MEMORY D-346)
   - Note: Add this chat to the data export (`replies/export_service.py`), apart from the reply chat. Both chats are rows of one table, so the test that lists all tables does not notice it (PRD H-06, MEMORY D-371)
+  - Note: Done on 2026-12-31: prompt, request builder, both routes, the branch in the one chat task, `explanation_chat` in `GET /letters/{letter_id}` and in the data export. The trial with a real model is built (`scripts/try_explanation_chat.py`) and has not run; the chat must not go live before T-354 has passed (MEMORY D-390, K-126)
 
 - [ ] **T-417** · Reply uses the current header
   - Part: backend
@@ -3123,6 +3124,8 @@ Total: 467 tasks.
   - Depends on: T-415, T-416, T-275
   - Read: PRD E-14; SCREENS S-12a
   - Learn: Reusing a chat component in a second place
+  - Note: What the API gives (T-416, API_DESIGN §4.5, MEMORY D-390): `explanation_chat` in `GET /letters/{letter_id}` has the same form as the chat of the reply, with the same counter for both chats. It is `null` for a composed letter and for a letter that is not ready: then show no chat. Poll this route while an answer is open. An open answer of the reply chat does not block this chat. `preview_was_updated` is always `false` here, so show no hint about the preview. After a question in one chat, the counter of the other chat is old until its data is loaded again
+  - Note: Do not show this chat to users before T-354 has passed (MEMORY K-126)
 
 - [ ] **T-421** · Frontend: dashboard lookup
   - Part: frontend
@@ -3780,6 +3783,7 @@ Total: 467 tasks.
   - Note: **Blocks the launch (MEMORY K-126):** version 2 of the reply chat prompt is active, but three final runs did not pass. The reply chat must not go live before this task has passed. Decide before the first call how many errors of which kind are allowed in how many answers, with more answers than 60, because 60 cannot prove a rare error away (MEMORY D-348)
   - Note: Known points of the reply chat for this evaluation: case 10 names a wrong basis (`letter`) for a statement that the letter does not have; class B errors, such as "by" a day in place of "on" a day; 11 of the 16 reasons of a refused change that the real model has never met, first of all how it goes on after `value_not_named`; needless and empty tool calls (8 of 60 answers), up to 6 calls for one answer; the largest answer had 36,301 units (MEMORY D-348)
   - Note: A value that only the assistant has named counts as named from the next question on, so that the reader can say "yes, write that"; the evaluation needs a case for it, with the corrected deadline in the first answer and an unrelated wish in the second question (MEMORY D-348)
+  - Note: The letter chat needs its own part of this evaluation: no real model has seen `explanation_chat_v1.md`. Its trial `scripts/try_explanation_chat.py` (15 cases) is built and has not run; the developer decides when. Measure also what the reply chat does not have: the corrected deadline against another date in the letter, a wish about the reply (one sentence, no tool), and no advice about chances or an objection (T-416, MEMORY D-390, K-126)
   - Note: Before the launch, repeat the trial of the reply chat (`scripts/try_reply_chat.py`, 20 cases) with the counting rules that stand in the script; its pass rule is only for "active". Do not change a rule after an answer has been read. "11.2026" and "November 2026" are the same value there. The program checks that every sentence that may not change is still there. By reading, look also for a rule without a source (case 13), "confidential" in case 16, and "local rules can differ" without a source in case 10 (MEMORY D-347, D-348)
 
 - [ ] **T-355** · Evaluation report
@@ -4302,3 +4306,4 @@ Total: 467 tasks.
 | 2026-12-30 | 2.54 | T-357, T-358 done (MEMORY D-166, K-06); Notes for T-361 (scanner, stored files, tool calls of the fake, the other worker) and T-377 (`deploy.yml` exists) |
 | 2026-12-31 | 2.55 | T-359, T-360 done (MEMORY D-167, K-137) |
 | 2026-12-31 | 2.56 | T-344 done (MEMORY D-381, K-34), T-365 done (MEMORY D-168); Notes in T-090, T-309, T-338, T-345, T-350 and T-379 about the last day of the identity data |
+| 2026-12-31 | 2.57 | T-416 done (MEMORY D-390); Notes in T-420 (what the API gives) and T-354 (the letter chat in the evaluation) |

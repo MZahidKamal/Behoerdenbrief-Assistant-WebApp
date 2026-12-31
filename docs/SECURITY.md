@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.87
+**Document Version:** 0.88
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -500,7 +500,7 @@ A **data protection impact assessment (DPIA, Art. 35)** is required before launc
 
 | Right | How the user exercises it |
 |---|---|
-| Access and portability (Art. 15, 20) | **"Download my data"** in the profile: a background job builds an encrypted ZIP (profile, letters with their header versions and translations, explanations, both chats, cases with reference numbers and contacts, versions, transactions, invoices list) and offers it through a one-time download token for each ZIP file; the files are deleted after 7 days. Never inside: identity hash, key versions, storage paths, ids of the database, tokens, error codes, prompts, search queries, costs, links of Stripe, data of an admin or of other users. The file of a page without a proven malware scan (§8) is left out, and the JSON says so. Every table that belongs to a user is in the export or has a written reason; a test checks this. Cases and the chat about the explanation follow with T-411 and T-416 (MEMORY D-371) |
+| Access and portability (Art. 15, 20) | **"Download my data"** in the profile: a background job builds an encrypted ZIP (profile, letters with their header versions and translations, explanations, both chats, cases with reference numbers and contacts, versions, transactions, invoices list) and offers it through a one-time download token for each ZIP file; the files are deleted after 7 days. Never inside: identity hash, key versions, storage paths, ids of the database, tokens, error codes, prompts, search queries, costs, links of Stripe, data of an admin or of other users. The file of a page without a proven malware scan (§8) is left out, and the JSON says so. Every table that belongs to a user is in the export or has a written reason; a test checks this. Both chats are in `reply.json`, each under its own name: `explanation_chat` and `reply_chat`. Cases follow with T-411 (MEMORY D-371, D-390) |
 | Rectification (Art. 16) | Profile editing; deadline correction; header correction (a new header version, PRD E-12) |
 | Erasure (Art. 17) | Letter deletion (immediate, permanent); account deletion (soft delete with retention, §16.4), also for a read-only account and for one with an incomplete profile. Every table is on a list of deleted or kept data with a written reason; a test checks this (MEMORY D-373). Deleted data can remain in provider backups until those backups expire **(verify Supabase backup retention)**; restored backups must re-apply deletions. The account id can stay in Sentry reports for up to 30 days after the deletion. It is a random id, and a report has no name and no email; but our database still links it to the email, name and date of birth that are kept for a limited time (§16.4) |
 | Withdrawal of consent | Delete letters or the account; turn off push or email reminders |
@@ -654,3 +654,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-30 | 0.85 | §15: Sentry for API and worker with an allow list; §13: the DSN is a secret; §16.1: what a report holds and the EU region (T-368, MEMORY D-380) |
 | 2026-12-30 | 0.86 | §15: when one error gives one report, and no report of a crash at the start; §16.3: the account id in Sentry reports after a deletion (T-368, MEMORY D-380) |
 | 2026-12-31 | 0.87 | §16.4: how long the identity data of a deleted account and the invoices stay, with the sources; the open question for a lawyer (T-344, MEMORY D-381, K-34) |
+| 2026-12-31 | 0.88 | §16.3: the data export has both chats, each under its own name (T-416, MEMORY D-390) |
