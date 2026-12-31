@@ -16,6 +16,7 @@ A task has up to three steps, and each one is a transaction of its own
 
 import logging
 import random
+from collections.abc import Callable
 from functools import partial
 from uuid import UUID
 
@@ -68,6 +69,7 @@ def create_background_task(
     timeout_seconds: int,
     retry_delays_seconds: tuple[float, ...] = DEFAULT_RETRY_DELAYS_SECONDS,
     failure_function: WorkFailureFunction | None = None,
+    is_expected_failure: Callable[[Exception], bool] | None = None,
 ) -> Task[[str], None]:
     """Create and register the task for one kind of background work.
 
@@ -87,6 +89,9 @@ def create_background_task(
         failure_function: Saves more after the final failure, in the same
             transaction as the status. It does not run before a retry or when
             the row is gone. When it fails, the row stays open too.
+        is_expected_failure: Says whether nobody has to act after this final
+            failure. Then its log line is a `WARNING`, so no error report is
+            sent. Without it, every final failure is an `ERROR`.
 
     Returns:
         The task.
@@ -163,7 +168,14 @@ def create_background_task(
                 # message in Redis do not show the error text.
                 raise task.retry(countdown=delay_seconds, throw=False) from None
 
-            _end_failed_work(work_kind, work_id, error, failure_function, log_fields)
+            _end_failed_work(
+                work_kind,
+                work_id,
+                error,
+                failure_function,
+                is_expected_failure,
+                log_fields,
+            )
             # `Ignore`: Celery removes the message and writes no second error.
             raise Ignore from None
 
@@ -257,6 +269,7 @@ def _end_failed_work(
     work_id: UUID,
     error: Exception,
     failure_function: WorkFailureFunction | None,
+    is_expected_failure: Callable[[Exception], bool] | None,
     log_fields: dict[str, object],
 ) -> None:
     row_exists = True
@@ -286,7 +299,10 @@ def _end_failed_work(
             {**log_fields, "error_type": type(error).__name__},
         )
         return
-    logger.error(
+    # Only an `ERROR` line sends an error report (SECURITY §15).
+    is_expected = is_expected_failure is not None and is_expected_failure(error)
+    logger.log(
+        logging.WARNING if is_expected else logging.ERROR,
         "A background task failed finally",
         exc_info=error,
         extra={**log_fields, "error_code": work_kind.get_error_code(error)},

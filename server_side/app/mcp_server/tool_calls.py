@@ -35,6 +35,7 @@ from app.core.search_rules import SearchRules
 from app.features.transactions.mcp_tool_call_recorder import (
     TransactionMcpToolCallRecorder,
 )
+from app.integrations.embeddings.base import EmbeddingProviderUnavailableError
 from app.integrations.embeddings.model import EmbeddingModel, build_embedding_model
 from app.integrations.llm.answers import build_simple_json_schema
 from app.integrations.llm.prompt_files import PromptStep, load_prompt_file
@@ -189,8 +190,11 @@ async def call_public_tool(
         )
         raise
     except Exception as error:
+        # A provider that is busy for a moment needs no person, so no report.
+        is_expected = isinstance(error, EmbeddingProviderUnavailableError)
         # Here and not in the SDK: it would log the text of the error.
-        logger.error(
+        logger.log(
+            logging.WARNING if is_expected else logging.ERROR,
             "A tool of the MCP server failed",
             extra={"tool_name": tool_name, "error_type": type(error).__name__},
         )

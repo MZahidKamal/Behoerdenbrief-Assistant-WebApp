@@ -114,6 +114,9 @@ def _find_first_titles(
                 "Wann muss ich die Krankmeldung für Krankengeld abgeben?": (
                     "Krankenkasse: Krankengeld und Krankmeldung"
                 ),
+                "Wie viele Wochen bekomme ich Krankengeld?": (
+                    "Krankenkasse: Krankengeld und Krankmeldung"
+                ),
                 "Sind mein Ehegatte und meine Kinder in der Familienversicherung?": (
                     "Krankenkasse: Familienversicherung und freiwillige Versicherung"
                 ),
@@ -143,6 +146,9 @@ def _find_first_titles(
                     "Agentur für Arbeit: arbeitsuchend und arbeitslos melden"
                 ),
                 "Warum habe ich eine Sperrzeit bekommen?": (
+                    "Agentur für Arbeit: Termine und Sperrzeit"
+                ),
+                "Wann erlischt der Anspruch nach mehreren Sperrzeiten?": (
                     "Agentur für Arbeit: Termine und Sperrzeit"
                 ),
                 "Welche Frist hat der Widerspruch?": (
@@ -179,6 +185,9 @@ def _find_first_titles(
             "Familienkasse",
             {
                 "Bis wann kann ich Kindergeld beantragen?": (
+                    "Familienkasse: Kindergeld beantragen"
+                ),
+                "Bekomme ich in den ersten drei Monaten Kindergeld?": (
                     "Familienkasse: Kindergeld beantragen"
                 ),
                 "Wer bekommt den Kinderzuschlag?": "Familienkasse: Kinderzuschlag",

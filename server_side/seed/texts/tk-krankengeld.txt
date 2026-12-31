@@ -1,47 +1,56 @@
 Briefe der Krankenkasse zum Krankengeld
 
-Die Techniker Krankenkasse (TK) schreibt zum Krankengeld zum Beispiel, wenn eine
-Krankmeldung fehlt, wenn sie Angaben braucht oder wenn sie das Krankengeld bewilligt
-oder ablehnt.
+Die Techniker Krankenkasse (TK) schreibt zum Beispiel, wenn eine Krankmeldung fehlt.
 
 Wer Krankengeld bekommt
 
 Versicherte haben Anspruch auf Krankengeld, wenn eine Krankheit sie arbeitsunfähig
-macht (§ 44 SGB V). Wer über die Familienversicherung versichert ist, hat keinen
-Anspruch (§ 44 SGB V). Hauptberuflich Selbstständige haben ihn nur, wenn sie das
-gegenüber der Krankenkasse erklärt haben (§ 44 SGB V).
-
-Solange der Arbeitgeber den Lohn weiterzahlt, ruht das Krankengeld (§ 49 SGB V). Es
-wird in dieser Zeit also nicht gezahlt.
+macht. Wer über die Familienversicherung versichert ist, hat keinen Anspruch.
+Hauptberuflich Selbstständige haben ihn nur, wenn sie das gegenüber der Krankenkasse
+erklärt haben (§ 44 SGB V).
 
 Was Sie bis wann tun müssen
 
-Der Anspruch entsteht an dem Tag, an dem eine Ärztin oder ein Arzt die
-Arbeitsunfähigkeit feststellt (§ 46 SGB V). Bei einer Behandlung im Krankenhaus
-entsteht er mit ihrem Beginn (§ 46 SGB V). Bei hauptberuflich Selbstständigen mit
-dieser Erklärung entsteht er erst ab der siebten Woche der Arbeitsunfähigkeit (§ 46
+Der Anspruch entsteht an dem Tag, an dem die Arbeitsunfähigkeit ärztlich festgestellt
+wird, im Krankenhaus mit dem Beginn der Behandlung. Bei hauptberuflich Selbstständigen
+mit dieser Erklärung entsteht er erst ab der siebten Woche der Arbeitsunfähigkeit (§ 46
 SGB V).
 
-Dauert die Krankheit länger, muss sie rechtzeitig neu festgestellt werden: spätestens
-am nächsten Werktag nach dem letzten bescheinigten Tag. Der Samstag zählt hier nicht
-als Werktag (§ 46 SGB V).
+Dauert die Krankheit länger, muss sie spätestens am nächsten Werktag nach dem letzten
+bescheinigten Tag neu festgestellt werden. Der Samstag ist hier kein Werktag (§ 46
+SGB V).
 
-Die Krankenkasse muss von der Arbeitsunfähigkeit wissen. Die Frist für die Meldung ist
-eine Woche nach dem Beginn. Schickt die Praxis die Daten elektronisch an die
-Krankenkasse, ist das auch genug (§ 49 SGB V).
+Die Arbeitsunfähigkeit muss der Krankenkasse innerhalb einer Woche nach dem Beginn
+gemeldet werden, sonst ruht das Krankengeld bis zur Meldung. Schickt die Praxis die
+Daten elektronisch, ist das auch genug (§ 49 SGB V).
 
-Was bei einer Lücke oder einer späten Meldung passiert
+Wie lange Krankengeld gezahlt wird
 
-Solange die Arbeitsunfähigkeit nicht gemeldet ist, ruht das Krankengeld (§ 49 SGB V).
+Für dieselbe Krankheit gibt es Krankengeld höchstens 78 Wochen innerhalb von je drei
+Jahren. Die drei Jahre beginnen mit dem ersten Tag der Arbeitsunfähigkeit. Kommt während
+der Arbeitsunfähigkeit eine weitere Krankheit dazu, wird die Dauer nicht länger (§ 48
+SGB V).
 
-Wird die weitere Krankheit zu spät festgestellt, kann der Anspruch enden. Für
-Versicherte, deren Mitgliedschaft vom Krankengeld abhängt, bleibt er bestehen, wenn
-die Feststellung innerhalb eines Monats kommt (§ 46 SGB V). Bis zu dieser Feststellung
-ruht das Krankengeld (§ 49 SGB V).
+Solange der Arbeitgeber den Lohn weiterzahlt, ruht das Krankengeld, es wird also nicht
+gezahlt (§ 49 SGB V). Auch diese Wochen zählen zu den 78 Wochen, ebenso andere Zeiten,
+in denen das Krankengeld ruht oder versagt wird (§ 48 SGB V).
+
+Nach 78 Wochen kann wegen derselben Krankheit erst in einem neuen Zeitraum von drei
+Jahren ein neuer Anspruch bestehen. Dafür muss die Person bei der neuen
+Arbeitsunfähigkeit mit Anspruch auf Krankengeld versichert sein. In der Zwischenzeit
+muss sie mindestens sechs Monate nicht wegen dieser Krankheit arbeitsunfähig gewesen
+sein und mindestens sechs Monate gearbeitet oder der Arbeitsvermittlung zur Verfügung
+gestanden haben (§ 48 SGB V).
+
+Was bei einer Lücke passiert
+
+Wird die weitere Krankheit zu spät festgestellt, kann der Anspruch enden. Hängt die
+Mitgliedschaft vom Krankengeld ab, bleibt er bestehen, wenn die Feststellung innerhalb
+eines Monats kommt (§ 46 SGB V). Bis dahin ruht das Krankengeld (§ 49 SGB V).
 
 Rechtsgrundlagen und amtliche Seite
 
-Dieser Text beruht auf § 44 SGB V, § 46 SGB V und § 49 SGB V.
+Dieser Text beruht auf § 44 SGB V, § 46 SGB V, § 48 SGB V und § 49 SGB V.
 
 Alle Einzelheiten stehen auf der amtlichen Seite:
 https://www.tk.de/techniker/versicherung/tk-leistungen/weitere-leistungen/krankengeld-2002568

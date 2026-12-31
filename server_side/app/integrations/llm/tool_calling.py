@@ -41,6 +41,7 @@ from uuid import uuid4
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import allow_only_reading, discard_after_commit_callbacks
+from app.integrations.embeddings.base import EmbeddingProviderUnavailableError
 from app.integrations.llm.base import (
     LlmAssistantMessage,
     LlmRequest,
@@ -485,9 +486,21 @@ class _ToolRunner:
                     )
             await _roll_back(session)
         except Exception as error:
+            # A tool can also raise a `TimeoutError` of its own. That one is an
+            # unexpected error like every other, and it is never sent to the
+            # model.
+            is_over_time_limit = time_limit.expired() and isinstance(
+                error, TimeoutError
+            )
+            # Nobody has to act when the time is over or the provider is busy
+            # for a moment. Only an `ERROR` line sends an error report.
+            is_expected = is_over_time_limit or isinstance(
+                error, EmbeddingProviderUnavailableError
+            )
             # `llm_tool_calls` has no code for this case, so this line is all
             # that is left. It has no error text and no traceback.
-            logger.error(
+            logger.log(
+                logging.WARNING if is_expected else logging.ERROR,
                 "A tool of the tool-calling loop failed",
                 extra={
                     "tool_name": tool.name,
@@ -497,10 +510,7 @@ class _ToolRunner:
                 },
             )
             await _roll_back(session)
-            # A tool can also raise a `TimeoutError` of its own. That one is an
-            # unexpected error like every other, and it is never sent to the
-            # model.
-            if not (time_limit.expired() and isinstance(error, TimeoutError)):
+            if not is_over_time_limit:
                 raise
         else:
             return run_result

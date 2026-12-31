@@ -121,7 +121,7 @@ async def test_seed_fills_an_empty_database_with_all_launch_sources(
     }
     found_rows = [tuple(row) for row in rows]
     assert exit_code == 0
-    assert len(found_rows) == len(expected_rows) == 82
+    assert len(found_rows) == len(expected_rows) == 84
     assert set(found_rows) == expected_rows
 
     # Assert: each record names the row of its key.
@@ -134,13 +134,13 @@ async def test_seed_fills_an_empty_database_with_all_launch_sources(
             select(KnowledgeSource.id, KnowledgeSource.title)
         )
     }
-    assert len(recorded_row_ids) == 6 + 82
+    assert len(recorded_row_ids) == 6 + 84
     for initial_source in [*initial_data.web_pages, *initial_data.text_blocks]:
         source_id = recorded_row_ids[initial_source.seed_key]
         assert title_by_id[source_id] == initial_source.title
 
     output = capsys.readouterr().out
-    assert "Knowledge sources inserted (82): " in output
+    assert "Knowledge sources inserted (84): " in output
     assert "Knowledge sources kept as they are (0): -\n" in output
     assert "left out, their authority is gone (0): -\n" in output
     assert "Setting recrawl_interval_days: inserted\n" in output
@@ -167,7 +167,7 @@ async def test_second_seed_run_changes_no_row(
     assert exit_code == 0
     assert rows_after == rows_before
     assert "Knowledge sources inserted (0): -\n" in output
-    assert "Knowledge sources kept as they are (82): " in output
+    assert "Knowledge sources kept as they are (84): " in output
     assert "Setting recrawl_interval_days: kept as it is\n" in output
 
 
@@ -193,7 +193,7 @@ async def test_seed_gives_its_sources_to_authorities_of_an_old_database(
     )
     assert await _read_rows(test_database_session, Authority) == authorities_before
     assert set(source_authority_ids) == {row["id"] for row in authorities_before}
-    assert await count_rows(test_database_session, SeedRecord) == 6 + 82
+    assert await count_rows(test_database_session, SeedRecord) == 6 + 84
 
 
 async def test_seed_finds_an_old_authority_in_other_case(

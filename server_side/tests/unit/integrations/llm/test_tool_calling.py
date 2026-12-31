@@ -19,6 +19,10 @@ import pytest
 
 from app.core.background_work import MAXIMUM_WORK_STARTS
 from app.core.database import run_after_commit
+from app.integrations.embeddings.base import (
+    EmbeddingProviderUnavailableError,
+    EmbeddingRequestRefusedError,
+)
 from app.integrations.llm.answers import LlmAnswerInvalidError, LlmAnswerProblem
 from app.integrations.llm.base import (
     LlmProviderError,
@@ -64,6 +68,7 @@ from tests.support.dummy_tools import (
     create_resources,
     create_scope,
 )
+from tests.support.error_reports import run_error_reports
 from tests.support.fake_google_cloud import SECRET_MARKER, read_everything_of
 from tests.support.llm_tool_messages import (
     create_message_pair,
@@ -638,7 +643,10 @@ def test_tool_that_never_ends_is_stopped_at_the_limit_of_the_loop(
     model = ScriptedModel([ask_for_tools(seconds=100.0), give_answer()])
     recorder = RecorderInMemory()
 
-    with caplog.at_level(logging.DEBUG, logger="app"):
+    with (
+        caplog.at_level(logging.DEBUG, logger="app"),
+        run_error_reports("worker") as transport,
+    ):
         error, end_time = _run_until_failure(
             model, StepTools(tools=(_build_slow_tool(100_000.0),)), recorder
         )
@@ -651,6 +659,8 @@ def test_tool_that_never_ends_is_stopped_at_the_limit_of_the_loop(
     [record] = caplog.records
     assert vars(record).get("error_type") == "TimeoutError"
     assert vars(record).get("duration_milliseconds") == 500_000
+    assert record.levelname == "WARNING"
+    assert transport.read_events() == []
 
 
 @pytest.mark.parametrize(
@@ -800,9 +810,26 @@ def test_tool_with_an_error_code_is_rolled_back() -> None:
     assert result.failed_tool_names == {"look_up_topic"}
 
 
-@pytest.mark.parametrize("error_class", [ValueError, TimeoutError])
+@pytest.mark.parametrize(
+    ("error_class", "expected_level", "expected_reports"),
+    [
+        (ValueError, "ERROR", ["A tool of the tool-calling loop failed"]),
+        # An error of the tool itself, not the time limit of the loop.
+        (TimeoutError, "ERROR", ["A tool of the tool-calling loop failed"]),
+        # Such as a missing permission or an unknown model: a person must act.
+        (
+            EmbeddingRequestRefusedError,
+            "ERROR",
+            ["A tool of the tool-calling loop failed"],
+        ),
+        (EmbeddingProviderUnavailableError, "WARNING", []),
+    ],
+)
 def test_unexpected_error_of_a_tool_ends_the_loop(
-    error_class: type[Exception], caplog: pytest.LogCaptureFixture
+    error_class: type[Exception],
+    expected_level: str,
+    expected_reports: list[str],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     allure.dynamic.story(LOOP_STORY)
     events: list[LoopEvent] = []
@@ -813,6 +840,7 @@ def test_unexpected_error_of_a_tool_ends_the_loop(
     # Any class here: the assert below names the one right error object.
     with (
         caplog.at_level(logging.DEBUG, logger="app"),
+        run_error_reports("worker") as transport,
         pytest.raises(Exception) as raised,  # noqa: B017, PT011
     ):
         run_in_virtual_time(
@@ -833,6 +861,9 @@ def test_unexpected_error_of_a_tool_ends_the_loop(
     assert vars(record).get("error_type") == error_class.__name__
     assert vars(record).get("tool_name") == "look_up_topic"
     assert SECRET_MARKER not in str(vars(record))
+    assert record.levelname == expected_level
+    messages = [event["logentry"]["message"] for event in transport.read_events()]
+    assert messages == expected_reports
 
 
 def test_loop_refuses_a_session_that_is_in_a_transaction() -> None:

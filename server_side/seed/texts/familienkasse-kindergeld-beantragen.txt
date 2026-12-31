@@ -1,21 +1,34 @@
 Kindergeld beantragen und Fragen der Familienkasse
 
 Die Familienkasse setzt das Kindergeld durch Bescheid fest und zahlt es aus (§ 70
-EStG). Sie schreibt zum Beispiel, wenn Angaben im Antrag fehlen oder wenn sie prüft, ob
-der Anspruch noch besteht.
+EStG). Sie schreibt zum Beispiel, wenn Angaben fehlen.
 
 Wer Kindergeld bekommt
 
 Anspruch hat in der Regel, wer in Deutschland wohnt oder hier seinen gewöhnlichen
-Aufenthalt hat (§ 62 EStG). Die Person und das Kind brauchen dafür eine
-Identifikationsnummer, also die Steuer-ID (§ 62 EStG, § 63 EStG).
+Aufenthalt hat. Die Person und das Kind brauchen dafür eine Identifikationsnummer
+(Steuer-ID, § 62 EStG und § 63 EStG).
 
 Ausländische Personen ohne Recht auf Freizügigkeit brauchen einen bestimmten
-Aufenthaltstitel, zum Beispiel eine Niederlassungserlaubnis oder eine Blaue Karte EU.
-Bei einigen Aufenthaltserlaubnissen gelten weitere Bedingungen (§ 62 EStG).
+Aufenthaltstitel, zum Beispiel eine Niederlassungserlaubnis oder Blaue Karte EU. Bei
+einigen Aufenthaltserlaubnissen gelten weitere Bedingungen (§ 62 EStG).
 
 Kinder, die außerhalb der Europäischen Union und des Europäischen Wirtschaftsraums
 wohnen, zählen in der Regel nicht (§ 63 EStG).
+
+Wenn Sie aus einem anderen EU-Land kommen
+
+In den ersten drei Monaten in Deutschland können auch EU-Bürgerinnen und EU-Bürger ohne
+Einkünfte aus Arbeit Anspruch auf Kindergeld haben. Im Gesetz steht dafür noch ein
+Ausschluss (§ 62 EStG). Er wird wegen des Urteils des Europäischen Gerichtshofs vom
+1. August 2022 (C-411/20) nicht mehr angewendet. Die Person muss aber ihren gewöhnlichen
+Aufenthalt in Deutschland haben, also hier ihren Lebensmittelpunkt. Ein vorübergehender
+Aufenthalt reicht nicht.
+
+Nach den ersten drei Monaten muss ein Grund für das Recht auf Freizügigkeit bestehen,
+zum Beispiel Arbeit, Selbstständigkeit oder genug eigenes Geld zusammen mit einer
+Krankenversicherung. Arbeitsuche allein reicht nur, wenn vorher ein anderer Grund
+bestand (§ 62 EStG).
 
 Antrag und Zahlung
 
@@ -29,9 +42,9 @@ dem Monat des Antrags ausgezahlt (§ 70 EStG).
 Wenn die Familienkasse Angaben verlangt
 
 Ein Kind ab 18 Jahren muss auf Verlangen der Familienkasse mithelfen, die nötigen
-Tatsachen zu klären (§ 68 EStG). Wer Kindergeld beantragt oder bekommt, muss wichtige
-Änderungen unverzüglich mitteilen (§ 68 EStG). Welche Unterlagen bis wann nötig sind,
-steht im Brief.
+Tatsachen zu klären. Wer Kindergeld beantragt oder bekommt, muss wichtige Änderungen
+unverzüglich mitteilen (§ 68 EStG). Welche Unterlagen bis wann nötig sind, steht im
+Brief.
 
 Fallen die Bedingungen weg, wird das Kindergeld ab der Änderung aufgehoben oder
 geändert (§ 70 EStG). Gezahlt wird bis zum Ende des Monats, in dem sie wegfallen (§ 66
@@ -40,9 +53,9 @@ EStG).
 Rechtsgrundlagen und amtliche Seite
 
 Dieser Text beruht auf § 62 EStG, § 63 EStG, § 66 EStG, § 67 EStG, § 68 EStG und § 70
-EStG.
+EStG und auf dem Urteil C-411/20.
 
-Alle Einzelheiten stehen auf der amtlichen Seite, im Merkblatt Kindergeld:
+Alle Einzelheiten stehen auf der amtlichen Seite:
 https://www.arbeitsagentur.de/datei/merkblatt-kindergeld-kg2-fuer-2026_ba057307.pdf
 
 Das Gesetz wurde am 31. Dezember 2026 gelesen.
