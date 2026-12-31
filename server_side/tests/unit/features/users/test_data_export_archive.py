@@ -238,6 +238,10 @@ def test_the_readme_has_the_day_and_the_number_in_both_languages() -> None:
     assert "তৈরির তারিখ: 2026-12-29\r\n" in bengali_text
     assert "ZIP ফাইলের সংখ্যা (অংশ): 3\r\n" in bengali_text
     assert "অ্যাপ এগুলোকে আর সুরক্ষা দেয় না" in bengali_text
+    assert (
+        "- cases.json: অফিসে আপনার চলমান বিষয়গুলো (Vorgang), "
+        "সেগুলোর নম্বর ও যোগাযোগের তথ্য\r\n"
+    ) in bengali_text
     assert "{" not in text
     assert "\n" not in text.replace("\r\n", "")
 
