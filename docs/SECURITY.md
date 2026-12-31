@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.89
+**Document Version:** 0.90
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -123,7 +123,7 @@ Registration, verification code, password reset, reactivation request, `/health`
 | Code location | One helper module `core/encryption.py`; no other code calls the crypto library |
 | Failure | A value that fails authentication is never shown; the error is logged with the row id only |
 
-Provider disk encryption (Supabase, Render) is an additional layer **(verify)**, not a replacement.
+Provider disk encryption (Supabase and Render, both confirmed on 2026-12-31, MEMORY K-09) is an additional layer, not a replacement.
 
 ### 5.3 Key rotation
 
@@ -167,7 +167,7 @@ Rotate immediately if a key may have leaked; otherwise review yearly.
 - Table structure, RLS deny-all policies, revoked privileges and append-only triggers: **DATA_MODEL §5 and §8** (not repeated here).
 - The backend database role is used only by API, worker and CI migrations; its password is only in `DATABASE_URL` secrets.
 - Production database access for people: only the developer, only through the Supabase dashboard with 2FA, only for incidents; letter content there is encrypted.
-- Supabase backups are encrypted by the provider **(verify)**; restoring a backup restores encrypted values only.
+- Supabase backups are encrypted by the provider (confirmed on 2026-12-31, MEMORY K-09). They exist only from the Pro plan on and hold the database, not the files of the storage; restoring a backup restores encrypted values only.
 
 ## 7. File Storage
 
@@ -283,9 +283,9 @@ A provider (primary or fallback) may be configured only if all apply:
 4. Processing in the **EU preferred**; outside the EU only with Standard Contractual Clauses or an adequacy decision.
 5. Listed as a processor in the Datenschutzerklärung.
 
-The chosen providers and the evidence for each point are recorded in MEMORY.md **(verify per provider before use)**.
+The chosen providers and the evidence for each point are recorded in MEMORY.md §5 (read on 2026-12-31). A provider counts as confirmed only when the column "DPA signed" there says "yes".
 
-**Only invented letters until K-123 is answered.** For Google Vertex AI these points are still open: the sentence in the terms about training with customer data, turning off the cache for the project, the storage for abuse monitoring and how to opt out, and whether Claude counts under the spend cap. Until then no real letter of a user goes to a model (MEMORY D-339, K-123).
+**Only invented letters until the developer confirms the answers of K-123.** Read on 2026-12-31: Google does not train with customer data. The cache of Gemini is on by default for up to 24 hours and can be turned off for the project. Google may keep a suspicious prompt of Gemini for up to 90 days, and the page names no way to opt out for a customer without a master agreement. Claude Sonnet has no such storage and no automatic cache. Still open: both points for the embedding model, and whether Claude counts under the spend cap. Until the confirmation no real letter of a user goes to a model (MEMORY D-279, D-339, K-123).
 
 The text models run in the multi-region `eu`, the embedding model in `europe-west4`. The app refuses every location outside its list of EU locations, also `global`, because that word lets Google process the text anywhere.
 
@@ -428,7 +428,7 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 | Secrets in Git | GitHub secret scanning and push protection enabled (public repository, MEMORY D-051) |
 | Containers | Non-root user, slim image, no build tools at runtime (ARCHITECTURE §12.2) |
 | Malware scanner | `clamav` and `clamav-updater` have no secret, no published port, no Linux capability, `no-new-privileges` and a read-only file system. `clamav` is only in an internal network together with the worker, and it can only read the signatures. A separate network without `internal` hides only names: Redis and the API stay reachable by address. Known limit: the updater can reach Redis by its address; it never gets a letter and reads only signed signature files. Checked with Docker Desktop, not yet on a Linux server (MEMORY D-214) |
-| Redis | Password-protected and reachable only from API and worker (Render internal network), TLS where offered **(verify)**; it holds task ids, hashes of download tokens with the storage path of their file (it contains ids, no names) and rate-limit counters, never decrypted content |
+| Redis | Password-protected and reachable only from API and worker, TLS where offered. On Render the password for internal connections is **off by default** and must be turned on, every service of the workspace in the same region can reach Key Value, and TLS inside the private network is not documented **(verify, MEMORY K-13)**; it holds task ids, hashes of download tokens with the storage path of their file (it contains ids, no names) and rate-limit counters, never decrypted content |
 | MCP endpoint | Bearer token, no CORS, `Origin` check, own rate limits (§10a.2) |
 
 ## 13. Secrets
@@ -503,7 +503,7 @@ A **data protection impact assessment (DPIA, Art. 35)** is required before launc
 |---|---|
 | Access and portability (Art. 15, 20) | **"Download my data"** in the profile: a background job builds an encrypted ZIP (profile, letters with their header versions and translations, explanations, both chats, cases with reference numbers and contacts, versions, transactions, invoices list) and offers it through a one-time download token for each ZIP file; the files are deleted after 7 days. Never inside: identity hash, key versions, storage paths, ids of the database, tokens, error codes, prompts, search queries, costs, links of Stripe, data of an admin or of other users. The file of a page without a proven malware scan (§8) is left out, and the JSON says so. Every table that belongs to a user is in the export or has a written reason; a test checks this. Both chats are in `reply.json`, each under its own name: `explanation_chat` and `reply_chat`. Cases follow with T-411 (MEMORY D-371, D-390) |
 | Rectification (Art. 16) | Profile editing; deadline correction; header correction (a new header version, PRD E-12) |
-| Erasure (Art. 17) | Letter deletion (immediate, permanent); account deletion (soft delete with retention, §16.4), also for a read-only account and for one with an incomplete profile. Every table is on a list of deleted or kept data with a written reason; a test checks this (MEMORY D-373). Deleted data can remain in provider backups until those backups expire **(verify Supabase backup retention)**; restored backups must re-apply deletions. The account id can stay in Sentry reports for up to 30 days after the deletion. It is a random id, and a report has no name and no email; but our database still links it to the email, name and date of birth that are kept for a limited time (§16.4) |
+| Erasure (Art. 17) | Letter deletion (immediate, permanent); account deletion (soft delete with retention, §16.4), also for a read-only account and for one with an incomplete profile. Every table is on a list of deleted or kept data with a written reason; a test checks this (MEMORY D-373). Deleted data can remain in provider backups until those backups expire (Supabase: 7 days on the Pro plan, none on the Free plan, MEMORY K-09); restored backups must re-apply deletions. The account id can stay in Sentry reports for up to 30 days after the deletion. It is a random id, and a report has no name and no email; but our database still links it to the email, name and date of birth that are kept for a limited time (§16.4) |
 | Withdrawal of consent | Delete letters or the account; turn off push or email reminders |
 | Objection and complaints | Contact address in the Datenschutzerklärung |
 
@@ -657,3 +657,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-31 | 0.87 | §16.4: how long the identity data of a deleted account and the invoices stay, with the sources; the open question for a lawyer (T-344, MEMORY D-381, K-34) |
 | 2026-12-31 | 0.88 | §16.3: the data export has both chats, each under its own name (T-416, MEMORY D-390) |
 | 2026-12-31 | 0.89 | §5.6: the exact normalisation and form of the case reference hash; §5.3: the history of the cases can only get a new key; §2: `user_authority_cases` holds a number too (T-410, MEMORY D-382) |
+| 2026-12-31 | 0.90 | §5.2, §6, §16.3: encryption and backups of the providers confirmed; §9.2: the answers about Google that are known, and what is open; §12: Key Value of Render has no password inside the private network by default (T-372, T-373, MEMORY D-279) |

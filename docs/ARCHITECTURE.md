@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.69
+**Document Version:** 1.70
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -1579,26 +1579,52 @@ pull request that changes this workflow, the test stack, the full-stack tests or
 
 ### 13.5 Notes and open checks
 
-- **Budget (PRD §12: low budget, free tiers preferred):** use free tiers wherever possible. Components that may require a paid plan: Render background worker, Render Key Value, an always-on API (the free web service sleeps after inactivity). Verify current pricing of Render, Supabase (including backups), Sentry, Stripe fees and Mailjet before deployment.
+- **Budget (PRD §12: low budget, free tiers preferred):** use free tiers wherever possible. A paid plan is needed for the API, the worker and Key Value (Render says that its free sizes are not for production). For Supabase the Free plan has no backups, only 1 GB for files and a pause after one week without use. MEMORY D-170 keeps production on it; the change to Pro is open for the developer (T-374). The prices are at the end of this section (T-372).
 - **Python version (checked):** Celery 5.7.0 lists Python 3.10–3.14, not 3.15, so the project uses Python 3.14 (MEMORY K-03). Check again when a Celery release lists 3.15.
-- **ClamAV:** built as two services, `clamav` and `clamav-updater` (§12.3, MEMORY D-214). Open is the hosting: both need the same volume, and on Render a disk belongs to one service only. The choices and the measured memory are in MEMORY K-98; to decide before the launch.
+- **ClamAV:** built as two services, `clamav` and `clamav-updater` (§12.3, MEMORY D-214). Open is the hosting: both need the same volume, and on Render a disk belongs to one service only. The three choices are compared at the end of this section; the developer decides before the launch (MEMORY K-98).
 - **WeasyPrint in Docker:** confirm the exact system packages required by the current WeasyPrint version on the chosen slim base image.
-- **Stripe payment methods:** confirm in the Stripe dashboard that PayPal and SEPA direct debit are available for the account and usable with subscriptions in Germany.
+- **Stripe payment methods:** the documentation allows PayPal and SEPA direct debit for subscriptions in Germany (MEMORY K-16). Confirm in the Stripe dashboard that our account gets both (T-301).
 - **Supabase MFA for admins:** confirm how the MFA assurance level (aal2) is read from the JWT in current Supabase docs.
 - **Push on iPhone/iPad:** web push on iOS works only for PWAs added to the home screen; confirm current iOS/Safari requirements.
 - **Save dialog:** confirm current browser support of the File System Access API (`showSaveFilePicker`).
-- **Mailjet:** verify EU data location, pricing, free-tier limits and attachment size limits; verify the sending domain (SPF, DKIM, DMARC). Supabase Auth emails use Mailjet through Supabase's custom SMTP settings.
+- **Mailjet:** data in Frankfurt and Belgium, attachments at most 15 MB, 200 emails per day on the free plan (MEMORY K-11, K-17). Open: the sending domain (SPF, DKIM, DMARC, T-269). Supabase Auth emails use Mailjet through Supabase's custom SMTP settings.
 - **Signup verification code (K-05):** done; the "Confirm signup" template sends the 6-digit `{{ .Token }}`, and the backend checks it with `POST /auth/v1/verify` (T-072, MEMORY D-173). Open: the production email rate limit (K-47) and protection against code guessing (K-48).
 - **E2E verification codes:** done; they come from the local Mailpit (MEMORY K-06).
 - **Retention after account deletion:** email, name and date of birth are kept for the period of SECURITY §16.4 (MEMORY D-381); the legal basis must be stated in the Datenschutzerklärung. Open before the launch: one question for a lawyer or tax adviser (MEMORY K-34).
-- **Crawling:** respect robots.txt and each site's terms of use; JavaScript-heavy pages may not be crawlable (PDF upload and text blocks remain available).
-- **Regions:** confirm that Render (web service, background worker, Key Value) is available in an EU region, and Sentry's EU data region, in their current documentation; Supabase may use any EU region (MEMORY D-054).
+- **Crawling:** respect robots.txt and each site's terms of use (result for each seed site: RAG §3.2); JavaScript-heavy pages may not be crawlable (PDF upload and text blocks remain available).
+- **Regions:** Render has the region Frankfurt, Sentry stores in Frankfurt, Supabase may use any EU region (MEMORY D-054, K-10).
 - **Supabase JWT:** decided: public keys from the JWKS endpoint (MEMORY D-053); claim names still open (K-04).
 - **Local Supabase (K-39):** done; the first run of the `e2e` job in `deploy.yml` confirms `host.docker.internal` on Linux (MEMORY K-39).
-- **Render deploy hooks and disabling auto-deploy:** confirm both options in the current Render and Netlify documentation.
+- **Deploy hooks and disabling auto-deploy:** Render has both in the settings of a service. On Netlify "Stopped builds" also stops the build hooks; an ignore command that always ends with 0 stops only the builds of a push (MEMORY K-12, T-376).
 - **Tool calling on Vertex AI:** confirm that the chosen Gemini and Claude models on Vertex AI support function calling (authority recognition is text-only, RAG §7.9; the chat is text-only), and how tool definitions are passed in the current SDK (MEMORY K-23). Proven for Gemini with the authority recognition on 2026-12-27; still open for Claude.
 - **MCP SDK:** done (MEMORY K-24, D-277). Before each update of `mcp`, read its changes and check three things: the default parts that `server.middleware.clear()` removes, the Streamable HTTP manager, and that no new method keeps a request open.
 - **MCP clients and access tokens:** done (MEMORY K-25): most clients can send a fixed bearer token, but not every one. The README names the supported clients (T-300).
+
+**Hosting: three choices (T-372, read on 2026-12-31; the decision is open, MEMORY D-279, K-98).** The memory is measured (MEMORY D-214, K-98, K-113): API about 600 MiB, worker about 2.2 GB, `clamav` 1,344 MiB, `clamav-updater` 823 MiB, one container with both 1,624 MiB. Sources: [Render prices](https://render.com/pricing), [Render disks](https://render.com/docs/disks), [Render projects](https://render.com/docs/projects), [Hetzner](https://www.hetzner.com/cloud/regular-performance/), [netcup](https://www.netcup.com/de/server/vps), [ClamAV memory](https://docs.clamav.net/manual/Installing/Docker.html).
+
+| | A: everything on Render | B: one EU host with Compose | C: Render, scanner on another EU host |
+|---|---|---|---|
+| Parts and size | API 2 GB (25 $), worker 4 GB (85 $), Key Value 256 MB (10 $), one scanner container 2 GB (25 $) or 4 GB (85 $), disk 0.25 $ per GB | API, worker, Redis and both scanner services on one server with 8 GB; the measured peaks together are about 4.8 GiB, without Redis and the system | API 2 GB (25 $), worker 4 GB (85 $), Key Value 256 MB (10 $); both scanner services on a server with 4 GB |
+| Price per month | 145 $ plus disk; 205 $ plus disk with the memory that ClamAV asks for (at least 3 GiB) | Hetzner CPX32 in Nuremberg 35.99 €, without VAT; or netcup VPS 1000 G12.5 16.68 €, with 19 % VAT, 12 months | 120 $ plus Hetzner CPX22 in Nuremberg 19.99 €, without VAT; or netcup VPS 500 G12.5 9.50 €, with 19 % VAT, 12 months |
+| The developer looks after | Almost nothing; the memory of the scanner | The server: updates, firewall, TLS, restarts, monitoring, deploys | A small server and the protected connection to it |
+| Security (MEMORY D-214) | The part that reads hostile files has internet, and by default it reaches every service of the workspace in the region. A border around an environment does not help, because worker, scanner and Key Value must reach each other. Needed: a password for internal connections of Key Value | The two networks of D-214 stay as they are built. Check them again on the Linux server. The secrets of the app are on a server that we look after | The scanner reaches nothing of ours, but letters travel over the internet to a second provider. clamd needs an encrypted connection with a login in front of it |
+| Changes in the tasks | T-375: one scanner service with a disk, new start script for both programs | T-375 becomes the server; T-377 deploys with SSH instead of the Render hooks; T-374 can use the direct connection when the server has IPv6; T-376 stays | T-375: a second host and the protected connection; T-377: a second deploy |
+
+- Hetzner showed all its cloud plans as "currently unavailable" on the page without a login; check it in the account before the decision. netcup prints a second, lower price without a label; only the price with VAT is used here.
+- Neither ClamAV nor this table counts a second worker for the letters (T-219). It needs more memory in every choice.
+- **Recommendation, not a decision: B with Hetzner.** It keeps the separation of D-214, holds all data of the server in the EU and costs the least. The price for it is the care of a server. Who does not want that takes A with 4 GB for the scanner.
+
+**Smallest sensible launch, per month** (the prices of Render, Supabase, Netlify and Hetzner are without VAT or taxes; Sentry, Mailjet and Stripe do not say it on the price page):
+
+| Fixed | A | B (Hetzner) | C (Hetzner) |
+|---|---|---|---|
+| Hosting | 145 $ to 205 $ plus disk | 35.99 € | 120 $ + 19.99 € |
+| Supabase Pro | 25 $ | 25 $ | 25 $ |
+| Netlify Personal | 9 $ | 9 $ | 9 $ |
+| Sentry Developer, Mailjet Free | 0 | 0 | 0 |
+| **Sum** | **179 $ to 239 $ plus disk** | **34 $ + 35.99 €** | **154 $ + 19.99 €** |
+
+Costs per use: Google models (MEMORY D-339); Stripe 1.5 % + 0.25 € for a standard EEA card, 0.35 € for SEPA direct debit, 0.2 % + 0.10 € plus the fee of PayPal for PayPal, and 0.7 % of the subscriptions for Billing; Supabase 0.0213 $ per GB of files over 100 GB and 0.09 $ per GB of traffic over 250 GB; Render 0.15 $ per GB of traffic over 5 GB. Not in the sum: the domain.
 
 ## 14. Change Log
 
@@ -1773,3 +1799,4 @@ pull request that changes this workflow, the test stack, the full-stack tests or
 | 2026-12-31 | 1.67 | §7.4: the deletion of an account takes the cases after the letters; §11.1: `CASE_REFERENCE_HASH_KEY` is required now (T-410, MEMORY D-382) |
 | 2026-12-31 | 1.68 | §4.2: how `letters` and `cases` use each other; §7.1: the services and locks of step 8a; §7.4: a deleted letter takes the cases without an uploaded letter with it (T-409, T-411, T-413, MEMORY D-383) |
 | 2026-12-31 | 1.69 | §6: `features/cases/` in the client tree (T-421, MEMORY D-357); the version in the header had stayed at 1.67 |
+| 2026-12-31 | 1.70 | §13.5: three hosting choices with prices, the sum for a launch, and the answers about regions, deploy hooks, Mailjet and Stripe (T-372, MEMORY D-279) |
