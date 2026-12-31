@@ -40,6 +40,6 @@
 | 🟧 Backend | 🟧🟧🟧🟧🟧🟧🟧🟧🟧🟧🟧🟧🟧🟧🟧🟧⬛⬛⬛⬛ | **234** · 79.1 % | **62** · 20.9 % | 296 |
 | ⬜ Other | ⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬛⬛⬛⬛⬛⬛⬛⬛⬛ | **23** · 56.1 % | **18** · 43.9 % | 41 |
 
-_Updated after each squash merge · last update: PR #304_
+_Updated after each squash merge · last update: PR #305_
 
 <!-- progress:end -->

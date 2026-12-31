@@ -1,9 +1,9 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.62
+**Document Version:** 0.63
 **Status:** Draft
-**Last updated:** 2026-12-31
+**Last updated:** 2027-01-01
 
 > This document answers **what is stored in the database and how**.
 > Product rules: PRD.md · Flows, layers and configuration: ARCHITECTURE.md · Encryption method, keys and GDPR: SECURITY.md · Chunking and embedding model: RAG.md
@@ -1374,10 +1374,10 @@ Initial data comes from a versioned file and a command, not from migrations.
 | When | Automatically in CI/CD after every production migration, and locally after `alembic upgrade head` (ARCHITECTURE §12.4, §13.3) |
 | Idempotent | Inserts only rows that do not exist yet; never updates or deletes, so changes made by admin are kept; writes no admin audit entry (`admin_audit_logs.admin_user_id` needs an admin). An authority or a source whose `seed_key` has a record is skipped, also when its row was renamed, changed or deleted (MEMORY D-391). Without a record, an existing row only gets its record: an authority with the same name (case ignored), a web page with the same address, a text with the same title, both in the same authority. Plans are matched only by `plan_type`, because an admin can rename a plan |
 | Authority of a source | Found by the id in the record, not by the name, so a renamed authority still gets new sources. When its row is gone, the source is left out, gets no record and is named in the output |
-| Known limits | A changed title, address or text in the file does not reach a database that has the entry already; an admin changes it there. An authority that was renamed before the first seed with records is inserted once more. The downgrade of the migration forgets the records |
+| Known limits | A changed title, address or text in the file does not reach a database that has the entry already; an admin changes it there. No database has the sources yet, so a change of the file is enough only until the first seed. An authority that was renamed before the first seed with records is inserted once more. The downgrade of the migration forgets the records |
 | Transaction | Everything in one transaction, so a failed seed saves nothing. It first takes an advisory lock; a second seed waits for it and then finds the plans of the first one (MEMORY D-223) |
 | Stripe | The seed writes database rows only. Missing Stripe products and prices are created by the worker task `create_missing_stripe_prices` (Stripe keys stay in Render) |
-| Crawling | Seeded URL sources get `indexing_status = pending`; the job for stuck work sends their tasks after about 15 to 20 minutes (ARCHITECTURE §7.9), so CI needs no access to the broker. `recrawl_due_sources` never takes a `pending` source (MEMORY D-331). The first run after T-192 makes 82 sources wait at once |
+| Crawling | Seeded URL sources get `indexing_status = pending`; the job for stuck work sends their tasks after about 15 to 20 minutes (ARCHITECTURE §7.9), so CI needs no access to the broker. `recrawl_due_sources` never takes a `pending` source (MEMORY D-331). The first seed makes 84 sources wait at once |
 
 **Content of `initial_data.toml`**
 
@@ -1387,7 +1387,7 @@ Initial data comes from a versioned file and a command, not from migrations.
 | `plans` | None: inserted only when no trial plan exists at all, active or not | **Free trial:** `plan_type = trial`, 30 days, 5 transactions per calendar month, `limit_scope = total`, 20 chat messages per letter, active |
 | `plans` + `plan_prices` | None: inserted only when no paid plan exists at all, active or not | **Monthly:** `plan_type = paid`, 15 transactions per calendar month, `limit_scope = total`, 20 chat messages per letter, `499` cents `EUR`, active and current, `stripe_sync_status = pending` |
 | `application_settings` | `setting_key` | `recrawl_interval_days = 30`. It is not in the file: the seed takes the constant `RECRAWL_INTERVAL_DEFAULT_DAYS`, so the number exists only once (MEMORY D-219) |
-| `knowledge_sources` | `seed_key`, the first time `source_url` for a web page and `title` for a text | The sources of RAG §3.2, all `pending`: 61 web pages (`[[web_pages]]`, `source_type = url`), only from gesetze-im-internet.de, and 21 texts of our own (`[[text_blocks]]`, `source_type = text`) with the link and the date of reading inside the text (MEMORY D-279, D-391) |
+| `knowledge_sources` | `seed_key`, the first time `source_url` for a web page and `title` for a text | The sources of RAG §3.2, all `pending`: 63 web pages (`[[web_pages]]`, `source_type = url`), only from gesetze-im-internet.de, and 21 texts of our own (`[[text_blocks]]`, `source_type = text`) with the link and the date of reading inside the text (MEMORY D-279, D-391) |
 
 Development-only test users are not part of the seed; automated tests create their own data.
 
@@ -1457,3 +1457,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-31 | 0.60 | §12: the planned seed sources: web pages only from gesetze-im-internet.de, all others as our own text blocks (T-192, MEMORY D-279); the version in the header had stayed at 0.57 |
 | 2026-12-31 | 0.61 | New table `seed_records` (§1, §3.14, §8 – §10); §5, §12: the seed finds authorities and sources by their seed key, the sources and the interval are in the seed, the checks and the known limits (T-192, MEMORY D-391, K-110) |
 | 2026-12-31 | 0.62 | §12: 61 web pages and 82 sources, with § 31b SGB II (T-192, MEMORY D-391) |
+| 2027-01-01 | 0.63 | §12: 63 web pages and 84 sources, with § 48 SGB V and § 161 SGB III; a change of the file is enough only until the first seed (T-193, MEMORY D-391) |

@@ -1,9 +1,9 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.56
+**Document Version:** 0.57
 **Status:** Draft
-**Last updated:** 2026-12-31
+**Last updated:** 2027-01-01
 
 > This document answers **how the AI finds the right official information and produces correct answers**.
 > Product rules: PRD.md · Flows (including the tool-calling loop and the MCP server), tasks and configuration names: ARCHITECTURE.md · Tables (`authorities`, `knowledge_*`, `letters`, `token_usages`, `llm_tool_calls`): DATA_MODEL.md · What may be sent to the LLM, prompt-injection rules, tool and MCP security, provider requirements: SECURITY.md
@@ -122,28 +122,30 @@ Recognition notes (in the prompt, §7.9): a Familienkasse letter also shows "Bun
 
 ### 3.2 Launch sources (seed data)
 
-The sources are in `seed/initial_data.toml` (DATA_MODEL §12): 61 web pages with one section of a law each, and 21 text blocks of our own in `seed/texts/` (T-192, MEMORY D-391).
+The sources are in `seed/initial_data.toml` (DATA_MODEL §12): 63 web pages with one section of a law each, and 21 text blocks of our own in `seed/texts/` (T-192, MEMORY D-391).
 
 **Crawled sections, all on www.gesetze-im-internet.de.** A section that several authorities need is a source for each of them, because a search sees only one authority. Never the index of a law and never a whole law. All pages were read once with our crawler on 2026-12-31: no redirect and no linked PDF.
 
 | Authority | Sections |
 |---|---|
-| Techniker Krankenkasse (TK) (11) | SGB V §§ 9, 10, 44, 46, 49, 62, 206, 240; SGB I §§ 60, 66; SGG § 84 |
+| Techniker Krankenkasse (TK) (12) | SGB V §§ 9, 10, 44, 46, 48, 49, 62, 206, 240; SGB I §§ 60, 66; SGG § 84 |
 | Jobcenter (14) | SGB II §§ 7b, 22, 31, 31a, 31b, 32, 37, 39, 41a; SGB I §§ 60, 66; SGB X §§ 24, 50; SGG § 84 |
-| Agentur für Arbeit (10) | SGB III §§ 38, 137, 141, 159, 309; SGB I §§ 60, 66; SGB X §§ 24, 50; SGG § 84 |
+| Agentur für Arbeit (11) | SGB III §§ 38, 137, 141, 159, 161, 309; SGB I §§ 60, 66; SGB X §§ 24, 50; SGG § 84 |
 | Wohngeldstelle (10) | WoGG §§ 3, 7, 22, 23, 25, 27, 28; SGB I § 66; SGB X § 50; VwGO § 70 |
 | Wohnungsamt (6) | WoFG §§ 9, 21, 27, 32; VwGO §§ 68, 70 |
 | Familienkasse (10) | EStG §§ 62, 63, 66, 67, 68, 70; AO §§ 37, 355; BKGG § 6a; SGG § 84 |
 
 **Text blocks (21):** Techniker Krankenkasse (TK) 4, Jobcenter 4, Agentur für Arbeit 4, Wohngeldstelle 3, Wohnungsamt 2, Familienkasse 4. Each has 150 to 400 German words about one topic. Every duty, deadline and consequence names its section, and a text says nothing that no section says. It ends with the sections, the link to the official page and the date on which the law was read. A test checks the length, the sections, the link and the date.
 
-**How a text block is checked:** the app never reads it again by itself. The reviewer compares it with the law at every change of a crawled section that it names, and reads all of them once before the launch (T-382). A corrected file does not change a database that has the text already: an admin changes it there too.
+**The one exception:** a judgment that makes a rule of a crawled section inapplicable. § 62 EStG still excludes many EU citizens from Kindergeld in the first three months, but the Familienkassen no longer apply this because of the judgment C-411/20 of 1 August 2022. The text `familienkasse-kindergeld-beantragen` says both and names the judgment. The judgment is no source of its own, so only this text corrects the crawled section (MEMORY D-391).
+
+**How a text block is checked:** the app never reads it again by itself. The reviewer compares it with the law at every change of a crawled section that it names, and reads all of them once before the launch (T-382). A corrected file does not change a database that has the text already: an admin changes it there too. No database has the texts yet, so a change of a file is enough only until the first seed.
 
 **How each source comes in (decided by the developer on 2026-12-31, MEMORY D-279):**
 
 - **Crawled:** only the pages of gesetze-im-internet.de, with the robots.txt check of §4.
 - **Our own text block:** every other page below, so all sources of the Jobcenter, the Agentur für Arbeit and the Familienkasse, and the pages of the ministry for the Wohngeldstelle and the Wohnungsamt. tk.de and verwaltung.bund.de are unclear and are treated the same way until there is an answer.
-- **How a text block is written:** in our own words, only from the crawled sections of the law above; T-192 did not open the other sites. No sentence is copied. Each block names the address of the official page and the date of reading. The addresses below are only links for the reader and possible sources after a permission, not pages to crawl.
+- **How a text block is written:** in our own words, only from the crawled sections of the law above, with the one exception above; T-192 did not open the other sites. No sentence is copied. Each block names the address of the official page and the date of reading. The addresses below are only links for the reader and possible sources after a permission, not pages to crawl.
 - At the same time the developer asks arbeitsagentur.de and bmwsb.bund.de for permission, by hand. No crawl of these two sites without a written permission.
 
 robots.txt of all five sites allows the pages below, and none of the five files has a reservation for text and data mining (read 2026-12-31). The terms of use are a different question, see the table. Since 1 July 2026 the Jobcenter benefit is called **Grundsicherungsgeld** instead of Bürgergeld; Jobcenter letters can still use the old name for a while.
@@ -945,3 +947,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-31 | 0.54 | §3.2: decided how each source comes in: only gesetze-im-internet.de is crawled, all others are text blocks of our own with a link and a date (T-192, MEMORY D-279) |
 | 2026-12-31 | 0.55 | §3.2: the real list of the 60 crawled sections and the 21 text blocks, how a text block is checked, and which addresses are only links; the dead Wohngeld address and the index of the WoGG are gone (T-192, MEMORY D-391) |
 | 2026-12-31 | 0.56 | §3.2: § 31b SGB II is the 61st crawled section, so the Jobcenter has 14 (T-192, MEMORY D-391) |
+| 2027-01-01 | 0.57 | §3.2: § 48 SGB V (TK 12) and § 161 SGB III (Agentur für Arbeit 11) make 63 crawled sections; the one exception for a judgment (C-411/20, Kindergeld); a change of a text file is enough only until the first seed (T-193, MEMORY D-391) |
