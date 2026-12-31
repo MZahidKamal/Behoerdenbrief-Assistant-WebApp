@@ -27,6 +27,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.core.client_ip_address import RATE_LIMIT_IP_HASH_KEY_LENGTH_IN_BYTES
 from app.core.encryption import (
+    CASE_REFERENCE_HASH_KEY_LENGTH_IN_BYTES,
     IDENTITY_HASH_KEY_LENGTH_IN_BYTES,
     KEY_LENGTH_IN_BYTES,
     LARGEST_KEY_VERSION,
@@ -300,6 +301,12 @@ class Settings(BaseSettings):
             base64 text of 32 random bytes. It must not be equal to
             `identity_hash_key`, `rate_limit_ip_hash_key` or any encryption
             key. Kept as a secret.
+        case_reference_hash_key: The secret key for the HMAC that finds a case
+            by its reference number, so the database never holds a number that
+            can be read (SECURITY §5.6, MEMORY D-382). Required. In the
+            environment it is one base64 text of 32 random bytes. It must not
+            be equal to another hash key or to any encryption key. Kept as a
+            secret.
         malware_scanner_host: The host name of the malware scanner (clamd),
             without a port (SECURITY §8, MEMORY D-214). Optional, the default
             is `clamav`, the name of the service in `docker-compose.yml`.
@@ -482,6 +489,9 @@ class Settings(BaseSettings):
     # This field comes after the other hash keys, so its check can compare it
     # with all of them (MEMORY D-196).
     reactivation_code_hash_key: SecretBytes
+    # This field comes after all other keys, so its check can compare it with
+    # every one of them (MEMORY D-382).
+    case_reference_hash_key: SecretBytes
     # Only a host name. An address with a scheme or a port would fail at every
     # scan, so it stops the start instead.
     malware_scanner_host: str = Field(default="clamav", pattern=r"^[A-Za-z0-9._-]+$")
@@ -885,14 +895,15 @@ class Settings(BaseSettings):
         "identity_hash_key",
         "rate_limit_ip_hash_key",
         "reactivation_code_hash_key",
+        "case_reference_hash_key",
         mode="before",
     )
     @classmethod
     def decode_hash_key(cls, value: object) -> object:
         """Decode the base64 text of a hash key into bytes.
 
-        Used for the identity hash key, the rate limit IP hash key and the
-        reactivation code hash key.
+        Used for all hash keys: identity, rate limit IP, reactivation code and
+        case reference.
 
         Args:
             value: The raw value from the environment, or ready bytes.
@@ -1050,6 +1061,55 @@ class Settings(BaseSettings):
         ):
             raise ValueError("must not be equal to any key in ENCRYPTION_KEYS")
         return reactivation_code_hash_key
+
+    @field_validator("case_reference_hash_key")
+    @classmethod
+    def check_case_reference_hash_key(
+        cls, case_reference_hash_key: SecretBytes, information: ValidationInfo
+    ) -> SecretBytes:
+        """Check the length of the case reference key and that it is its own key.
+
+        Args:
+            case_reference_hash_key: The decoded key.
+            information: The fields that Pydantic has already checked. The
+                encryption keys and the other hash keys come before this field,
+                so they are there when valid.
+
+        Returns:
+            The same key.
+
+        Raises:
+            ValueError: The key is not 32 bytes long, or it is equal to another
+                hash key or to an encryption key. The message never shows a
+                key.
+        """
+        # 32 bytes is the output length of SHA-256, the usual minimum for an
+        # HMAC key (MEMORY D-124, D-382).
+        key = case_reference_hash_key.get_secret_value()
+        if len(key) != CASE_REFERENCE_HASH_KEY_LENGTH_IN_BYTES:
+            raise ValueError(
+                f"must be {CASE_REFERENCE_HASH_KEY_LENGTH_IN_BYTES} bytes long "
+                "after base64 decoding"
+            )
+
+        # One key, one purpose: a leaked key must never break another hash or
+        # the encryption too. A key that is already wrong is reported by
+        # Pydantic, so it is skipped here.
+        for other_key_name in (
+            "identity_hash_key",
+            "rate_limit_ip_hash_key",
+            "reactivation_code_hash_key",
+        ):
+            other_key = information.data.get(other_key_name)
+            if other_key is not None and key == other_key.get_secret_value():
+                raise ValueError(f"must not be equal to {other_key_name.upper()}")
+        keys_by_version = information.data.get("encryption_keys")
+        if keys_by_version is not None and any(
+            key == encryption_key.get_secret_value()
+            for encryption_key in keys_by_version.values()
+        ):
+            raise ValueError("must not be equal to any key in ENCRYPTION_KEYS")
+        return case_reference_hash_key
 
     @field_validator("supabase_url")
     @classmethod

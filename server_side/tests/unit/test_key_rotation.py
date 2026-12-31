@@ -68,7 +68,7 @@ def test_every_binary_column_has_the_ending_of_an_encrypted_one() -> None:
         if column.type.python_type is bytes
     ]
 
-    assert len(binary_columns) == 18
+    assert len(binary_columns) == 25
     assert [name for name in binary_columns if not name.endswith("_encrypted")] == []
 
 

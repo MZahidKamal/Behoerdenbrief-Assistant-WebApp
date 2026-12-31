@@ -325,6 +325,11 @@ class LetterHeaderVersion(Base):
             "version_number",
             name="uq_letter_header_versions_letter_id_version_number",
         ),
+        # `id` alone is unique already. The foreign keys of the case history
+        # need the pair (MEMORY D-382).
+        UniqueConstraint(
+            "id", "letter_id", name="uq_letter_header_versions_id_letter_id"
+        ),
     )
 
     # `eager_defaults`: INSERT reads the database values back at once.

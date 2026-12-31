@@ -24,6 +24,7 @@ from app.core.config import (
     load_settings,
 )
 from app.core.encryption import (
+    CASE_REFERENCE_HASH_KEY_LENGTH_IN_BYTES,
     IDENTITY_HASH_KEY_LENGTH_IN_BYTES,
     KEY_LENGTH_IN_BYTES,
     REACTIVATION_CODE_HASH_KEY_LENGTH_IN_BYTES,
@@ -209,6 +210,14 @@ EXAMPLE_REACTIVATION_CODE_HASH_KEY = (
 )
 EXAMPLE_REACTIVATION_CODE_HASH_KEY_TEXT = base64.b64encode(
     EXAMPLE_REACTIVATION_CODE_HASH_KEY
+).decode()
+
+# CASE_REFERENCE_HASH_KEY: an invented key, different from every other example
+# key (MEMORY D-382).
+CASE_REFERENCE_HASH_KEY_STORY = "SECURITY §5.6"
+EXAMPLE_CASE_REFERENCE_HASH_KEY = bytes([6]) * CASE_REFERENCE_HASH_KEY_LENGTH_IN_BYTES
+EXAMPLE_CASE_REFERENCE_HASH_KEY_TEXT = base64.b64encode(
+    EXAMPLE_CASE_REFERENCE_HASH_KEY
 ).decode()
 
 
@@ -3015,3 +3024,156 @@ def test_load_settings_keeps_reactivation_code_hash_key_when_key_is_valid(
     printed_settings = repr(settings)
     assert EXAMPLE_REACTIVATION_CODE_HASH_KEY_TEXT not in printed_settings
     assert repr(EXAMPLE_REACTIVATION_CODE_HASH_KEY) not in printed_settings
+
+
+@pytest.mark.parametrize("missing_kind", ["removed", "empty"])
+def test_load_settings_fails_when_case_reference_hash_key_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    missing_kind: str,
+) -> None:
+    allure.dynamic.story(CASE_REFERENCE_HASH_KEY_STORY)
+
+    # Arrange: the key is required and has no default (MEMORY D-382). An empty
+    # value counts as missing.
+    _set_other_required_settings(monkeypatch)
+    if missing_kind == "removed":
+        monkeypatch.delenv("CASE_REFERENCE_HASH_KEY")
+    else:
+        monkeypatch.setenv("CASE_REFERENCE_HASH_KEY", "")
+
+    # Act and assert
+    with pytest.raises(InvalidSettingsError, match="CASE_REFERENCE_HASH_KEY"):
+        load_settings(environment_file=None)
+
+
+def test_load_settings_fails_when_case_reference_hash_key_is_not_base64(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(CASE_REFERENCE_HASH_KEY_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("CASE_REFERENCE_HASH_KEY", "not-base64!")
+
+    # Act
+    with pytest.raises(InvalidSettingsError, match="valid base64") as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: the message names the setting, but never shows the key.
+    message = str(error_information.value)
+    cause_message = str(error_information.value.__cause__)
+    assert "CASE_REFERENCE_HASH_KEY" in message
+    assert "not-base64!" not in message
+    assert "not-base64!" not in cause_message
+
+
+@pytest.mark.parametrize(
+    "key_length_in_bytes", [31, 33], ids=["one_byte_too_short", "one_byte_too_long"]
+)
+def test_load_settings_fails_when_case_reference_hash_key_has_wrong_length(
+    monkeypatch: pytest.MonkeyPatch,
+    key_length_in_bytes: int,
+) -> None:
+    allure.dynamic.story(CASE_REFERENCE_HASH_KEY_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    wrong_key_text = base64.b64encode(bytes([6]) * key_length_in_bytes).decode()
+    monkeypatch.setenv("CASE_REFERENCE_HASH_KEY", wrong_key_text)
+
+    # Act
+    with pytest.raises(InvalidSettingsError, match="32 bytes") as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: the message names the setting, but never shows the key.
+    message = str(error_information.value)
+    assert "CASE_REFERENCE_HASH_KEY" in message
+    assert wrong_key_text not in message
+
+
+@pytest.mark.parametrize(
+    ("other_setting_name", "equal_key_text", "expected_reason"),
+    [
+        (
+            "IDENTITY_HASH_KEY",
+            EXAMPLE_IDENTITY_HASH_KEY_TEXT,
+            "must not be equal to IDENTITY_HASH_KEY",
+        ),
+        (
+            "RATE_LIMIT_IP_HASH_KEY",
+            EXAMPLE_RATE_LIMIT_IP_HASH_KEY_TEXT,
+            "must not be equal to RATE_LIMIT_IP_HASH_KEY",
+        ),
+        (
+            "REACTIVATION_CODE_HASH_KEY",
+            EXAMPLE_REACTIVATION_CODE_HASH_KEY_TEXT,
+            "must not be equal to REACTIVATION_CODE_HASH_KEY",
+        ),
+        (
+            "ENCRYPTION_KEYS",
+            EXAMPLE_ENCRYPTION_KEY_TEXT,
+            "must not be equal to any key in ENCRYPTION_KEYS",
+        ),
+    ],
+    ids=[
+        "identity_hash_key",
+        "rate_limit_ip_hash_key",
+        "reactivation_code_hash_key",
+        "old_encryption_key",
+    ],
+)
+def test_load_settings_fails_when_case_reference_hash_key_equals_other_key(
+    monkeypatch: pytest.MonkeyPatch,
+    other_setting_name: str,
+    equal_key_text: str,
+    expected_reason: str,
+) -> None:
+    allure.dynamic.story(CASE_REFERENCE_HASH_KEY_STORY)
+
+    # Arrange: version 1 of the encryption keys is the old one. It is the equal
+    # one, because an old key can still decrypt data.
+    _set_other_required_settings(monkeypatch)
+    if other_setting_name == "ENCRYPTION_KEYS":
+        monkeypatch.setenv(
+            "ENCRYPTION_KEYS",
+            f"1:{EXAMPLE_ENCRYPTION_KEY_TEXT},2:{OTHER_EXAMPLE_ENCRYPTION_KEY_TEXT}",
+        )
+        monkeypatch.setenv("ENCRYPTION_KEY_CURRENT_VERSION", "2")
+    else:
+        monkeypatch.setenv(other_setting_name, equal_key_text)
+    monkeypatch.setenv("CASE_REFERENCE_HASH_KEY", equal_key_text)
+
+    # Act
+    with pytest.raises(
+        InvalidSettingsError, match=expected_reason
+    ) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: the message names the setting, but never shows the key.
+    message = str(error_information.value)
+    assert "CASE_REFERENCE_HASH_KEY" in message
+    assert equal_key_text not in message
+
+
+def test_load_settings_keeps_case_reference_hash_key_when_key_is_valid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(CASE_REFERENCE_HASH_KEY_STORY)
+
+    # Arrange: spaces around the text are allowed.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv(
+        "CASE_REFERENCE_HASH_KEY", f" {EXAMPLE_CASE_REFERENCE_HASH_KEY_TEXT} "
+    )
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert: the key is decoded from base64, and printing never shows it.
+    assert (
+        settings.case_reference_hash_key.get_secret_value()
+        == EXAMPLE_CASE_REFERENCE_HASH_KEY
+    )
+    printed_settings = repr(settings)
+    assert EXAMPLE_CASE_REFERENCE_HASH_KEY_TEXT not in printed_settings
+    assert repr(EXAMPLE_CASE_REFERENCE_HASH_KEY) not in printed_settings

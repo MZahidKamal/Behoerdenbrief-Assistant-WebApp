@@ -60,6 +60,18 @@ ENCRYPTED_COLUMNS: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
     "reply_previews": ("id", ("bengali_preview_encrypted", "open_questions_encrypted")),
     "letter_chat_messages": ("id", ("message_text_encrypted",)),
     "reply_documents": ("id", ("german_text_encrypted",)),
+    "user_authority_cases": ("id", ("case_reference_value_encrypted",)),
+    "case_reference_numbers": ("id", ("reference_value_encrypted",)),
+    "case_contact_versions": (
+        "id",
+        (
+            "department_encrypted",
+            "officer_name_encrypted",
+            "phone_encrypted",
+            "email_encrypted",
+            "address_encrypted",
+        ),
+    ),
 }
 
 FILE_COLUMNS: Final = (

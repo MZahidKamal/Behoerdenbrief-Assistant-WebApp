@@ -63,6 +63,7 @@ from tests.factories.replies import (
     build_reply_preview,
 )
 from tests.factories.transactions import build_token_usage, build_transaction
+from tests.support.case_rows import add_case_of_letter
 from tests.support.database_rows import add_subscription_of_user
 from tests.support.encrypted_account_rows import (
     TEST_ENCRYPTION_KEYS,
@@ -439,6 +440,23 @@ def save_foreign_account(world: DataExportWorld) -> UUID:
         page = build_letter_page(letter_id)
         await _add_rows(session, page, build_transaction(user.id))
         await world.store_file(StorageBucket.LETTERS, page.storage_path, FOREIGN_PAGE)
+        version_id = uuid4()
+        version = build_letter_header_version(
+            letter_id,
+            user.id,
+            id=version_id,
+            header_encrypted=_encrypt_json(
+                "letter_header_versions", "header_encrypted", version_id, LETTER_HEADER
+            ),
+        )
+        await _add_rows(session, version)
+        await add_case_of_letter(
+            session,
+            user_id=user.id,
+            authority_id=authority.id,
+            letter_id=letter_id,
+            header_version_id=version_id,
+        )
         subscription = await add_subscription_of_user(
             session,
             user.id,
@@ -488,7 +506,16 @@ async def _save_ready_letter_with_reply(
         await _add_rows(session, page)
         await world.store_file(StorageBucket.LETTERS, page.storage_path, content)
 
-    await _save_parts_of_letter(session, user_id, letter_id, created_at)
+    header_version_id = await _save_parts_of_letter(
+        session, user_id, letter_id, created_at
+    )
+    await add_case_of_letter(
+        session,
+        user_id=user_id,
+        authority_id=authority_id,
+        letter_id=letter_id,
+        header_version_id=header_version_id,
+    )
     await _save_reply(world, session, letter_id, created_at)
 
     transaction = build_transaction(
@@ -505,7 +532,8 @@ async def _save_ready_letter_with_reply(
 
 async def _save_parts_of_letter(
     session: AsyncSession, user_id: UUID, letter_id: UUID, created_at: datetime
-) -> None:
+) -> UUID:
+    # Returns the id of the confirmed header version.
     explanation_id = uuid4()
     table_name = "letter_explanations"
     actions = [
@@ -588,6 +616,7 @@ async def _save_parts_of_letter(
         created_at=created_at,
     )
     await _add_rows(session, explanation, *versions, translation)
+    return second_version_id
 
 
 async def _save_reply(

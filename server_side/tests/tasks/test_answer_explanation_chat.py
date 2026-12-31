@@ -72,6 +72,10 @@ USAGE_STORY = "MEMORY D-346 (usage limit)"
 
 LETTER_TEXT = "Geheimer Brief an Rahim Uddin, Antwort bis 14.01.2027"
 SUMMARY = "এই চিঠিতে আয়ের কাগজ চাওয়া হয়েছে।"
+ACTION = "আয়ের প্রমাণ পাঠান"
+NEEDED_DOCUMENT = "Lohnabrechnung für März"
+REPLY_NEEDED_REASON = "অফিস একটি উত্তর চায়।"
+UNCERTAINTY_NOTE = "টাকার অঙ্ক স্পষ্ট নয়।"
 EARLIER_QUESTION = "Alte Brieffrage"
 EARLIER_ANSWER = "পুরোনো ব্যাখ্যা"
 QUESTION = "Bis wann muss ich antworten?"
@@ -160,6 +164,15 @@ async def _save_case(engine: AsyncEngine, database_url: SecretStr) -> _ChatCase:
         engine,
         letter_id,
         summary=SUMMARY,
+        required_actions=[
+            {
+                "action": ACTION,
+                "needed_documents": [NEEDED_DOCUMENT],
+                "due_date": "2027-01-08",
+            }
+        ],
+        reply_needed_reason=REPLY_NEEDED_REASON,
+        uncertainty_note=UNCERTAINTY_NOTE,
         source_references=[
             {"knowledge_chunk_id": str(given_chunk_id), "title": "Alt", "url": None}
         ],
@@ -301,6 +314,10 @@ def test_letter_answer_is_saved_and_the_reply_stays_unknown(
     for part in (
         LETTER_TEXT,
         SUMMARY,
+        ACTION,
+        NEEDED_DOCUMENT,
+        REPLY_NEEDED_REASON,
+        UNCERTAINTY_NOTE,
         "Gegebener Text",
         EARLIER_QUESTION,
         EARLIER_ANSWER,

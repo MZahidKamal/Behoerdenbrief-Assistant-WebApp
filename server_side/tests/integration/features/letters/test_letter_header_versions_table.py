@@ -523,6 +523,8 @@ async def test_header_versions_table_has_the_indexes_of_the_data_model(
     assert index_definitions == [
         "CREATE UNIQUE INDEX pk_letter_header_versions "
         "ON public.letter_header_versions USING btree (id)",
+        "CREATE UNIQUE INDEX uq_letter_header_versions_id_letter_id "
+        "ON public.letter_header_versions USING btree (id, letter_id)",
         "CREATE UNIQUE INDEX uq_letter_header_versions_letter_id_version_number "
         "ON public.letter_header_versions USING btree (letter_id, version_number)",
     ]
