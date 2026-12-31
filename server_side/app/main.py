@@ -49,6 +49,7 @@ from app.features.authorities.admin_router import (
 )
 from app.features.authorities.router import router as authorities_router
 from app.features.billing.router import router as billing_router
+from app.features.cases.router import router as cases_router
 from app.features.downloads.router import router as downloads_router
 from app.features.knowledge.admin_router import router as knowledge_admin_router
 from app.features.letters.router import router as letters_router
@@ -256,10 +257,11 @@ def create_app() -> FastAPI:
     # The one-time download tokens are in the same Redis (SECURITY §7).
     application.state.download_token_store = RedisDownloadTokenStore(redis_client)
 
-    # The keys for the identity hash and the encrypted columns (MEMORY D-121).
-    # The hash key stays a `SecretBytes`, and `EncryptionKeys` never shows its
-    # keys when printed, so no log or error shows a key (SECURITY §13).
+    # The keys for the two hashes and the encrypted columns (MEMORY D-121). A
+    # hash key stays a `SecretBytes`, and `EncryptionKeys` never shows its keys
+    # when printed, so no log or error shows a key (SECURITY §13).
     application.state.identity_hash_key = settings.identity_hash_key
+    application.state.case_reference_hash_key = settings.case_reference_hash_key
     application.state.encryption_keys = EncryptionKeys.from_settings(settings)
 
     # How much AI work one letter may use before its chats close (MEMORY D-346).
@@ -342,6 +344,7 @@ def create_app() -> FastAPI:
     application.include_router(admin_router, prefix="/api/v1/admin")
     application.include_router(downloads_router, prefix="/api/v1")
     application.include_router(letters_router, prefix="/api/v1")
+    application.include_router(cases_router, prefix="/api/v1")
     application.include_router(replies_router, prefix="/api/v1")
     application.include_router(billing_router, prefix="/api/v1")
 

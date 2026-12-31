@@ -1,6 +1,7 @@
 """Errors of the `letters` feature (API_DESIGN §3.3, §4.5)."""
 
 from app.core.exceptions import AppException, CommonErrorCode
+from app.features.letters.constants import LettersErrorCode
 
 
 class LetterNotFoundError(AppException):
@@ -29,6 +30,37 @@ class InvalidLetterStateError(AppException):
 
     def __init__(self, processing_status: str) -> None:
         super().__init__(f"The letter is in the state {processing_status}.")
+
+
+class HeaderMissingError(AppException):
+    """The letter has no header version that somebody could read or change.
+
+    A ready letter normally has one. The state is the reason, so the answer has
+    the same code as for a letter that is not ready.
+    """
+
+    code = CommonErrorCode.INVALID_STATE
+    status = 409
+    title = "Invalid state"
+
+    def __init__(self) -> None:
+        super().__init__("The letter has no header.")
+
+
+class HeaderAlreadyConfirmedError(AppException):
+    """The letter has a confirmed header version already."""
+
+    code = LettersErrorCode.HEADER_ALREADY_CONFIRMED
+    status = 409
+    title = "Header already confirmed"
+
+
+class HeaderVersionLimitReachedError(AppException):
+    """The letter has the largest allowed number of header versions."""
+
+    code = LettersErrorCode.HEADER_VERSION_LIMIT_REACHED
+    status = 409
+    title = "Header version limit reached"
 
 
 class PageCannotBeShownError(AppException):

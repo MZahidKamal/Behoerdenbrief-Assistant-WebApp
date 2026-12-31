@@ -15,6 +15,7 @@ from app.core.dependencies import (
     get_access_token_verifier,
     get_authentication_adapter,
     get_background_task_sender,
+    get_case_reference_hash_key,
     get_client_identifier,
     get_clock,
     get_database_session_factory,
@@ -487,6 +488,34 @@ def test_get_rate_limit_hash_key_raises_runtime_error_when_app_has_none(
 
     # Assert
     assert "no rate limit hash key" in str(error_information.value)
+
+
+def test_get_case_reference_hash_key_returns_the_key_of_the_app() -> None:
+    allure.dynamic.story("SECURITY §5.6")
+    application = FastAPI()
+    case_reference_hash_key = SecretBytes(bytes(range(32)))
+    application.state.case_reference_hash_key = case_reference_hash_key
+
+    returned_key = get_case_reference_hash_key(
+        Request({"type": "http", "app": application})
+    )
+
+    assert returned_key is case_reference_hash_key
+
+
+@pytest.mark.parametrize(
+    "stored_value", [None, bytes(range(32))], ids=["missing", "key_that_can_be_printed"]
+)
+def test_get_case_reference_hash_key_fails_without_a_hidden_key(
+    stored_value: object,
+) -> None:
+    allure.dynamic.story("SECURITY §5.6")
+    application = FastAPI()
+    if stored_value is not None:
+        application.state.case_reference_hash_key = stored_value
+
+    with pytest.raises(RuntimeError, match="no case reference hash key"):
+        get_case_reference_hash_key(Request({"type": "http", "app": application}))
 
 
 def test_get_client_identifier_returns_hashed_address_when_app_has_settings() -> None:

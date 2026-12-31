@@ -32,8 +32,9 @@ from app.core.upload_places import UploadAlreadyRunningError
 from app.core.uploaded_file_checks import CheckedFile, check_uploaded_files
 from app.features.authorities import service as authorities_service
 from app.features.authorities.service import AuthoritySummary
+from app.features.cases import service as cases_service
 from app.features.file_deletion import service as file_deletion_service
-from app.features.letters import repository
+from app.features.letters import header_repository, repository
 from app.features.letters.constants import (
     ERROR_CODES_AFTER_MALWARE_SCAN,
     LETTER_STORAGE_TIMEOUT_SECONDS,
@@ -99,6 +100,7 @@ class LetterDetails:
     authority_changed_by_user_at: datetime | None
     letter_kind: str
     letter_date: date | None
+    is_header_confirmed: bool
     deadline: LetterDeadline
     pages: tuple[LetterPageSummary, ...]
     created_at: datetime
@@ -543,7 +545,8 @@ async def delete_letter(
 
     It works in every state of the letter. Work that is still running finds no
     letter any more and saves nothing. The record of the transaction stays, so
-    the letter still counts for its month.
+    the letter still counts for its month. A case that no uploaded letter
+    supports any more is deleted too; a composed letter only loses its link.
 
     Args:
         database_session: The session of the current request.
@@ -558,14 +561,14 @@ async def delete_letter(
         InvalidTokenError: The account is gone since the check of the token.
         AccountDeletedError: The account was deleted since then.
     """
-    # The lock order is user, letter, exports (MEMORY D-228).
+    # The lock order is user, letter, cases, exports (MEMORY D-228).
     await users_service.keep_account_open(database_session, user_id)
     letter_ids = await repository.lock_letters_for_deletion(
         database_session, user_id, letter_id
     )
     if not letter_ids:
         raise LetterNotFoundError
-    await _delete_locked_letters(database_session, letter_ids)
+    await _delete_locked_letters(database_session, user_id, letter_ids)
 
     file_deletion_service.send_deletion_after_commit(database_session, task_sender)
     # A data export has a copy of the letter.
@@ -591,11 +594,11 @@ async def delete_all_letters_of_user(
     """
     letter_ids = await repository.lock_letters_for_deletion(database_session, user_id)
     if letter_ids:
-        await _delete_locked_letters(database_session, letter_ids)
+        await _delete_locked_letters(database_session, user_id, letter_ids)
 
 
 async def _delete_locked_letters(
-    database_session: AsyncSession, letter_ids: Sequence[UUID]
+    database_session: AsyncSession, user_id: UUID, letter_ids: Sequence[UUID]
 ) -> None:
     # The places of the files are saved in the same transaction. Afterwards no
     # other row knows them.
@@ -606,7 +609,11 @@ async def _delete_locked_letters(
             database_session, letter_ids
         ),
     )
+    # The database deletes the case links with the letters. So the lock of the
+    # cases comes before the deletion (MEMORY D-228).
+    await cases_service.lock_cases_of_user(database_session, user_id)
     await repository.delete_letters(database_session, letter_ids)
+    await cases_service.delete_cases_without_uploaded_letter(database_session, user_id)
 
 
 def is_letter_scanned(
@@ -819,6 +826,9 @@ async def _build_letter_details(
         authority_changed_by_user_at=letter.authority_changed_by_user_at,
         letter_kind=letter.letter_kind,
         letter_date=letter.letter_date,
+        is_header_confirmed=await header_repository.has_confirmed_header(
+            database_session, letter.id
+        ),
         deadline=LetterDeadline(
             extracted_deadline=letter.extracted_deadline,
             user_deadline=letter.user_deadline,

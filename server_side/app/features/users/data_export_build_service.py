@@ -37,6 +37,7 @@ from app.core.file_storage import (
     store_encrypted_file_at_path,
 )
 from app.features.billing.export_service import read_billing_for_export
+from app.features.cases.export_service import read_cases_for_export
 from app.features.letters import export_service as letters_export_service
 from app.features.letters.export_service import LetterForExport
 from app.features.notifications.export_service import read_push_devices_for_export
@@ -328,12 +329,18 @@ class _ExportRun:
             transactions = await read_transactions_for_export(session, self.user_id)
             billing = await read_billing_for_export(session, self.user_id)
             push_devices = await read_push_devices_for_export(session, self.user_id)
+            cases = await read_cases_for_export(
+                session,
+                user_id=self.user_id,
+                encryption_keys=self.tools.encryption_keys,
+            )
         if account is None:
             raise BackgroundWorkStoppedError(WorkStopReason.ROW_DELETED)
         await archive.add_file(
             "account.json",
             build_json_file(_build_account_values(account, push_devices)),
         )
+        await archive.add_file("cases.json", build_json_file({"cases": cases}))
         await archive.add_file(
             "transactions.json", build_json_file({"transactions": transactions})
         )

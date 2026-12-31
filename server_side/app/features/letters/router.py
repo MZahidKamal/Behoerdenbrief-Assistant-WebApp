@@ -7,6 +7,7 @@ from typing import Annotated, Any, Final
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
+from pydantic import SecretBytes
 
 from app.core.background_task_sender import BackgroundTaskSender
 from app.core.date_and_time import Clock
@@ -16,6 +17,7 @@ from app.core.dependencies import (
     DatabaseSession,
     PlanUser,
     get_background_task_sender,
+    get_case_reference_hash_key,
     get_clock,
     get_download_token_store,
     get_encryption_keys,
@@ -32,9 +34,14 @@ from app.core.pagination import (
     get_pagination_parameters,
 )
 from app.core.uploaded_file_checks import MAX_UPLOADED_FILES
-from app.features.letters import service
+from app.features.letters import header_service, service
 from app.features.letters.constants import LETTER_PAGES_FIELD_NAME
 from app.features.letters.dependencies import ReadLetterUpload
+from app.features.letters.header_schemas import (
+    LetterHeaderResponse,
+    LetterHeaderVersionCreateRequest,
+    LetterHeaderVersionResponse,
+)
 from app.features.letters.letter_response_schemas import LetterResponse
 from app.features.letters.letter_response_service import build_letter_response
 from app.features.letters.schemas import LetterListItemResponse, LetterUpdateRequest
@@ -346,6 +353,152 @@ async def delete_letter(
         task_sender=task_sender,
         clock=clock,
     )
+
+
+@router.get(
+    "/letters/{letter_id}/header",
+    operation_id="get_letter_header",
+    responses={
+        404: describe_problem_answer("The user has no letter with this id."),
+        409: describe_problem_answer("The letter is not ready, or it has no header."),
+    },
+)
+async def get_letter_header(
+    letter_id: UUID,
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
+) -> LetterHeaderResponse:
+    """Show the header of a letter with all its versions (API_DESIGN §4.5).
+
+    Access: User, also with a read-only account. `current` is the newest
+    confirmed version, or version 1 while nothing is confirmed.
+
+    Args:
+        letter_id: The letter.
+        current_user: The user who asks.
+        database_session: The session of the request.
+        encryption_keys: The keys for the headers.
+
+    Returns:
+        The current version and all versions, the newest first.
+    """
+    versions = await header_service.list_header_versions(
+        database_session,
+        user_id=current_user.user.id,
+        letter_id=letter_id,
+        encryption_keys=encryption_keys,
+    )
+    items = [
+        LetterHeaderVersionResponse.model_validate(version, from_attributes=True)
+        for version in versions
+    ]
+    # Only version 1 can be unconfirmed, so the newest version is the current one.
+    return LetterHeaderResponse(current=items[0], items=items)
+
+
+@router.post(
+    "/letters/{letter_id}/header/confirmation",
+    operation_id="confirm_letter_header",
+    responses={
+        404: describe_problem_answer("The user has no letter with this id."),
+        409: describe_problem_answer(
+            "A version is confirmed already (`header_already_confirmed`), the letter "
+            "is not ready, or it has no header."
+        ),
+    },
+)
+async def confirm_letter_header(
+    letter_id: UUID,
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
+    case_reference_hash_key: Annotated[
+        SecretBytes, Depends(get_case_reference_hash_key)
+    ],
+) -> LetterHeaderVersionResponse:
+    """Confirm the header that the AI found (API_DESIGN §4.5).
+
+    Access: User, also with a read-only account. It works once. After a
+    correction there is a confirmed version, so it gives
+    `409 header_already_confirmed`. The confirmed header updates the cases.
+
+    Args:
+        letter_id: The letter.
+        current_user: The user who asks.
+        database_session: The session of the request.
+        clock: Gives the time of the confirmation.
+        encryption_keys: The keys for the header and the cases.
+        case_reference_hash_key: The key that finds a case by its number.
+
+    Returns:
+        The confirmed version.
+    """
+    version = await header_service.confirm_header(
+        database_session,
+        user_id=current_user.user.id,
+        letter_id=letter_id,
+        encryption_keys=encryption_keys,
+        case_reference_hash_key=case_reference_hash_key,
+        clock=clock,
+    )
+    return LetterHeaderVersionResponse.model_validate(version, from_attributes=True)
+
+
+@router.post(
+    "/letters/{letter_id}/header/versions",
+    status_code=status.HTTP_201_CREATED,
+    operation_id="create_letter_header_version",
+    responses={
+        404: describe_problem_answer("The user has no letter with this id."),
+        409: describe_problem_answer(
+            "The letter has 100 versions (`header_version_limit_reached`), it is not "
+            "ready, or it has no header."
+        ),
+    },
+)
+async def create_letter_header_version(
+    letter_id: UUID,
+    request_body: LetterHeaderVersionCreateRequest,
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
+    case_reference_hash_key: Annotated[
+        SecretBytes, Depends(get_case_reference_hash_key)
+    ],
+) -> LetterHeaderVersionResponse:
+    """Save a corrected header as a new version (API_DESIGN §4.5).
+
+    Access: User, also with a read-only account. The new version is confirmed at
+    once, also before the first confirmation. Every field is required, and
+    `null` means "not known". The deadlines are copied from the version before;
+    a sent `deadlines` gives `422 validation_failed`. The new header updates the
+    cases.
+
+    Args:
+        letter_id: The letter.
+        request_body: The whole corrected header.
+        current_user: The user who asks.
+        database_session: The session of the request.
+        clock: Gives the time of the confirmation.
+        encryption_keys: The keys for the header and the cases.
+        case_reference_hash_key: The key that finds a case by its number.
+
+    Returns:
+        The new version.
+    """
+    version = await header_service.create_header_version(
+        database_session,
+        user_id=current_user.user.id,
+        letter_id=letter_id,
+        header_request=request_body.header,
+        encryption_keys=encryption_keys,
+        case_reference_hash_key=case_reference_hash_key,
+        clock=clock,
+    )
+    return LetterHeaderVersionResponse.model_validate(version, from_attributes=True)
 
 
 @router.post(

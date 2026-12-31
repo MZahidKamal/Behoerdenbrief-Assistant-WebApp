@@ -10,7 +10,9 @@ from app.features.letters.answer_checks import (
     has_bengali_sign,
     has_enough_bengali,
     has_visible_text,
+    is_email_address,
     read_answer_id,
+    tidy_line,
 )
 
 pytestmark = [allure.feature("letters")]
@@ -136,3 +138,43 @@ def test_text_with_only_spaces_and_joiners_is_not_visible(
     allure.dynamic.story(CHECK_STORY)
 
     assert has_visible_text(text) is is_visible
+
+
+def test_line_with_only_invisible_signs_is_no_value() -> None:
+    allure.dynamic.story("MEMORY D-252")
+
+    # The user could not save such a value again.
+    assert tidy_line(f" {JOINER} {JOINER}", 100, "invented_field") is None
+    assert tidy_line(f" {KA}{JOINER} \n b", 100, "invented_field") == f"{KA}{JOINER} b"
+    assert tidy_line(None, 100, "invented_field") is None
+
+
+@pytest.mark.parametrize(
+    ("text", "is_address"),
+    [
+        ("amt@musteramt.example", True),
+        ("Amt <amt@musteramt.example>", False),
+        ("amt@musteramt.example, amt@musteramt.example", False),
+        ("amt", False),
+        ("", False),
+        ("a\u200bmt@musteramt.example", False),
+        ("ämt@musteramt.example", False),
+        (f"{'a' * 64}@{'b' * 63}.{'c' * 63}.{'d' * 58}.de", True),
+        (f"{'a' * 64}@{'b' * 63}.{'c' * 63}.{'d' * 59}.de", False),
+    ],
+    ids=[
+        "normal",
+        "with_a_name",
+        "two_addresses",
+        "no_at_sign",
+        "empty",
+        "invisible_sign",
+        "umlaut_before_the_at_sign",
+        "longest",
+        "one_too_long",
+    ],
+)
+def test_only_one_plain_email_address_is_accepted(text: str, is_address: bool) -> None:
+    allure.dynamic.story("API_DESIGN §1.12")
+
+    assert is_email_address(text) is is_address

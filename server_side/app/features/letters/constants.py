@@ -147,6 +147,13 @@ class LetterHeaderVersionSource(StrEnum):
     CASE = "case"
 
 
+class LettersErrorCode(StrEnum):
+    """The own error codes of the letter routes (API_DESIGN §3.3, §4.5)."""
+
+    HEADER_ALREADY_CONFIRMED = "header_already_confirmed"
+    HEADER_VERSION_LIMIT_REACHED = "header_version_limit_reached"
+
+
 class ReferenceNumberKind(StrEnum):
     """The kind of a reference number in the header (API_DESIGN §1.12)."""
 
@@ -186,6 +193,7 @@ class LetterReadability(StrEnum):
 MAX_DEPARTMENT_CHARACTERS: Final = 100
 MAX_OFFICER_NAME_CHARACTERS: Final = 100
 MAX_PHONE_CHARACTERS: Final = 30
+MIN_HEADER_EMAIL_CHARACTERS: Final = 3
 MAX_HEADER_EMAIL_CHARACTERS: Final = 254
 MAX_HEADER_ADDRESS_CHARACTERS: Final = 200
 MAX_HEADER_ADDRESS_LINES: Final = 6
@@ -198,6 +206,8 @@ MAX_DEADLINE_QUOTE_CHARACTERS: Final = 300
 # searched in the whole letter, so thousands of them would block a worker. The
 # entries after these are not checked and count as dropped.
 MAX_CHECKED_HEADER_ENTRIES: Final = 50
+# The API returns all versions of a header at once, so their number has a limit.
+MAX_HEADER_VERSIONS: Final = 100
 
 # A full page of an official letter has about 3,000 to 5,000 characters. So 10
 # full pages fit with a reserve.

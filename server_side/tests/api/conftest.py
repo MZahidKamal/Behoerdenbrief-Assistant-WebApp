@@ -57,6 +57,7 @@ from tests.support.authenticated_requests import (
     TEST_ISSUER,
     TEST_JSON_WEB_KEY_SET_URL,
 )
+from tests.support.case_requests import CaseTestUser, save_case_test_user
 from tests.support.database_cleanup import empty_application_tables
 from tests.support.encrypted_account_rows import TEST_ENCRYPTION_KEYS
 from tests.support.in_memory_rate_limit_counter_store import (
@@ -340,6 +341,45 @@ async def server_error_client(
         base_url="http://test",
     ) as client:
         yield client
+
+
+@pytest.fixture
+def application_clock(access_level_application: FastAPI) -> ManualClock:
+    """Give the clock of the app, so a test can let time pass.
+
+    Args:
+        access_level_application: The app under test.
+
+    Returns:
+        The clock. The request limits use it too.
+    """
+    clock = access_level_application.state.clock
+    assert isinstance(clock, ManualClock)
+    return clock
+
+
+@pytest.fixture
+async def case_test_user(
+    access_level_application: FastAPI,
+    server_error_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> CaseTestUser:
+    """Give a logged-in user for the tests of the header and of the cases.
+
+    Args:
+        access_level_application: The app under test.
+        server_error_client: A client that gets a 500 instead of the app error.
+        test_database_engine: The engine for the TestDB.
+        signing_key: The test signing key.
+
+    Returns:
+        The user, with an authority and without any letter.
+    """
+    access_level_application.state.encryption_keys = TEST_ENCRYPTION_KEYS
+    return await save_case_test_user(
+        test_database_engine, signing_key, server_error_client
+    )
 
 
 @pytest.fixture

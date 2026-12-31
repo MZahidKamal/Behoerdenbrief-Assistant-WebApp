@@ -323,6 +323,27 @@ def get_identity_hash_key(request: Request) -> SecretBytes:
     return identity_hash_key
 
 
+def get_case_reference_hash_key(request: Request) -> SecretBytes:
+    """Return the case reference hash key that `create_app` stored in the app state.
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The key for the lookup hash of a case (SECURITY §5.6). Never shown when
+        printed.
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    case_reference_hash_key = getattr(
+        request.app.state, "case_reference_hash_key", None
+    )
+    if not isinstance(case_reference_hash_key, SecretBytes):
+        raise RuntimeError("the app has no case reference hash key")
+    return case_reference_hash_key
+
+
 def get_encryption_keys(request: Request) -> EncryptionKeys:
     """Return the encryption keys that `create_app` stored in the app state.
 

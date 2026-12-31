@@ -37,6 +37,11 @@ TABLES_IN_THE_EXPORT: Final = {
     "invoices",
     # The devices and the dates, never the address or a key.
     "push_subscriptions",
+    "user_authority_cases",
+    # Its two ids are not in the file. It only says which letters a case has.
+    "letter_cases",
+    "case_reference_numbers",
+    "case_contact_versions",
 }
 
 # Every table here needs a reason. Only the owner of the project may add one.
@@ -52,12 +57,6 @@ TABLES_LEFT_OUT: Final = {
     "shared_identity_permissions": (
         "Only the email, which is in the export, and it is there for days."
     ),
-    # Nothing writes these four tables before T-411, which puts them into the
-    # export.
-    "user_authority_cases": "Always empty until T-411.",
-    "letter_cases": "Always empty until T-411.",
-    "case_reference_numbers": "Always empty until T-411.",
-    "case_contact_versions": "Always empty until T-411.",
 }
 
 
