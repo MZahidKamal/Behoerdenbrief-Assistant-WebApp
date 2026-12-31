@@ -1170,7 +1170,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Chosen in the work, lock order: **row of the user, then letters by `id`, then reminders.** A new deadline takes `FOR SHARE` on the user, so two letters of one user change together, then the `UPDATE` of the letter. The settings take `FOR NO KEY UPDATE` on the user and `FOR KEY SHARE` on the letters, so no letter disappears in between.
 - Compared with the lock order: the day of the last login, the change of the own data, registration and identity hash, the upload, the deletion of a letter, the claim of background work and the job for stuck work. None locks a letter first and the user afterwards, so no deadlock was found. A new place that locks both must follow the order.
 - Added with D-383 (T-411): the lock for the cases of one user comes **after the letters and before every row of a case**. So the whole order is: user, letters by `id`, cases of the user, rows of the cases. Nobody may wait for a user row or a letter while holding the lock of the cases.
-- Added with D-384 (T-418, pending): the key of a new letter and the lock of the monthly limit come at the end. So the whole order is: user, letters by `id`, cases of the user, rows of the cases, key of a new letter, **monthly limit last**. An upload takes no cases, so it has user, key, limit. Whoever holds the limit takes none of the other locks; a second analysis (T-281) takes the cases before it checks the limit.
+- Added with D-384 (T-418): the key of a new letter and the lock of the monthly limit come at the end. So the whole order is: user, letters by `id`, cases of the user, rows of the cases, key of a new letter, **monthly limit last**. An upload takes no cases, so it has user, key, limit. Whoever holds the limit takes none of the other locks; a second analysis (T-281) takes the cases before it checks the limit.
 - Chosen in the work, deleted in between: a letter gives 404, a missing account 401, an account set to deleted 403 `account_deleted` as everywhere (API_DESIGN §2.2). Nothing is left behind.
 - Decision (reviewer), later tasks: the daily job sets `sent` after the provider has accepted the message, because a missed deadline is worse than a second message; email and push are separate (T-321). A letter task whose account, user row or letter is gone ends without a result and without a retry, but records its used tokens where the rows allow it (T-230).
 - Known limit: when the user changes the deadline or the days away and back on the same day, the reminder of today does not come back.
@@ -1442,7 +1442,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: `features/letters/header_service.py`, `features/cases/case_rebuild_service.py`; `test_letter_header.py`, `test_cases.py`, `test_case_races.py`, `test_invented_headers.py`; API_DESIGN §1.12, §4.3–§4.5; DATA_MODEL §5; TASKS T-281, T-405, T-414, T-417, T-418; MEMORY D-228, D-252, D-255, D-371, D-382
 
 #### D-384 · 2026-12-31 · T-417, T-418: letters from a case, and the header of a reply
-- Status: pending. The first decision is from the developer and closes K-70; "reviewer" and "chosen in the work" mark the others.
+- Status: confirmed by the developer (2026-12-31). The first decision is from the developer and closes K-70; "reviewer" and "chosen in the work" mark the others.
 - Decision (developer), limit: a composed letter counts towards the monthly limit like an uploaded one, in total and per authority, also after it is deleted.
 - Decision (reviewer), key: the route needs `Idempotency-Key` with the rules of the upload. The column `upload_key` holds it, so one key works for one letter of any kind.
 - Decision (reviewer), numbers: the header takes the first 10 current numbers in the order of the cases API, because a case can have more. The number of the case is always one of them.
@@ -3760,3 +3760,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-31 | 2.86 | D-383: the header API and the cases (T-409, T-411, T-412, T-413, pending); D-228: the lock for the cases in the lock order |
 | 2026-12-31 | 2.87 | D-383 confirmed by the developer, with the Bengali word for a case and the third known limit |
 | 2026-12-31 | 2.88 | D-384: letters from a case and the header of a reply (T-417, T-418, pending); K-70 done; D-228: the key and the monthly limit at the end of the lock order; notes at two older decisions about K-70 |
+| 2026-12-31 | 2.89 | D-384 confirmed by the developer |
