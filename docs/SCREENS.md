@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.52
+**Document Version:** 0.53
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -25,7 +25,7 @@
 | S-06 | Reset password | `/reset-password` | Auth | Public | T-102 |
 | S-07 | Reactivate account | `/reactivate` | Auth | Public | T-103 |
 | S-08 | Complete profile | `/complete-profile` | User | User | T-105 |
-| S-09 | Home | `/dashboard` | User | User | T-104, T-210, T-211, T-462 |
+| S-09 | Home | `/dashboard` | User | User | T-104, T-210, T-211, T-421, T-422, T-462 |
 | S-10 | Upload letter | `/upload` | User | Plan user | T-237–T-239 |
 | S-11 | Letter history | `/letters` | User | User | T-240 |
 | S-12 | Letter detail (tabs) | `/letters/[id]?tab=explanation\|reply\|original` | User | User | T-241–T-244, T-274–T-278, T-283 |
@@ -335,7 +335,7 @@ Below 1024 px: the tagline and the points above the card, in one centred column.
 
 **Purpose:** show first what needs attention.
 **PRD:** E-03, H-01, B-02, B-09, C-03, C-04.
-**Built so far:** T-104 adds the route with the page title "Home" (MEMORY D-237); T-445 gives it the layout of S-09 v2.2 with one link card to S-13 (MEMORY D-322). T-210 adds the usage card beside it: the numbers of this month and a link to S-15; a read-only account sees only the link; the loading text and an error with "Try again" stay inside the card. It also adds the message after the profile completion (S-08). T-211 adds the read-only banner (§2.2, MEMORY D-327). T-322 adds a second link card "Reminders" to S-14 beside the one to S-13 (MEMORY D-354). The other sections, the trial-ending note and "New letter" follow in later tasks.
+**Built so far:** T-104 adds the route with the page title "Home" (MEMORY D-237); T-445 gives it the layout of S-09 v2.2 with one link card to S-13 (MEMORY D-322). T-210 adds the usage card beside it: the numbers of this month and a link to S-15; a read-only account sees only the link; the loading text and an error with "Try again" stay inside the card. It also adds the message after the profile completion (S-08). T-211 adds the read-only banner (§2.2, MEMORY D-327). T-322 adds a second link card "Reminders" to S-14 beside the one to S-13 (MEMORY D-354). T-421 adds "My authorities" below the cards as a basic part with the title "Your cases": two selects and the case panel; the letter of each value is a text until S-12 exists (T-242), and "Write a new letter" comes with T-422 (MEMORY D-357). The other sections, the trial-ending note and "New letter" follow in later tasks.
 
 | Section | Content | Data |
 |---|---|---|
@@ -348,6 +348,13 @@ Below 1024 px: the tagline and the points above the card, in one centred column.
 | My authorities | Select of the authorities that have cases (`GET /cases`, grouped by authority) → list of its cases (reference label and number) → case panel: newest contact (department, officer, phone, email, address) with the letter it came from and its date, current reference numbers, "Older details" (collapsed, marked "older", each with source letter and date), button "Write a new letter" (disabled with a reason when read-only) → `POST /letters/composed` → S-12b of the new letter | `GET /cases`, `GET /cases/{case_id}`, `POST /letters/composed` |
 
 **States:** skeleton cards; no letters → `EmptyState` "No letters yet" and "Upload your first letter"; an error in one card does not block the others.
+
+**States of "My authorities"** (MEMORY D-357):
+- No case, or the first load of the list: the section does not show. It is the last part of the page, so nothing above it moves.
+- Error of the list: a small card with "Try again"; the other cards stay usable.
+- Exactly one authority, or exactly one case at the chosen authority: it is chosen already. Another authority resets the case.
+- Case panel: its own loading text and its own error with "Try again". Only values that exist show; a case without a contact says so in one sentence. A value without a letter date says "From a letter without a date".
+- The case is gone (`404`): a short message, and the list loads again. After the last case is gone, the title and the message stay until the page opens again.
 
 ```
 ┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
@@ -535,7 +542,7 @@ In the explanation tab instead of the content: `ProcessingSteps` with three step
 │                      │ Authority: Techniker Krankenkasse  Wrong? →  │ ┌ Letter chat ─────────┐│
 │                      │ ┌ Header (not confirmed yet) ──────────────┐ │ │ You: ei number ta ki?││
 │                      │ │ TK · Abt. Familienversicherung           │ │ │ App: এটি আপনার …     ││
-│                      │ │ Frau Müller · 040 4606 0 · fv@tk.de      │ │ │ Sources ↗            ││
+│                      │ │ Frau Müller · 040 4606 0 · fv@tk.example │ │ │ Sources ↗            ││
 │                      │ │ Letter of 12.11.2026 · deadline 03.12.   │ │ │ [ Write …       ][➤] ││
 │                      │ │ Versichertennummer: A123456789           │ │ └──────────────────────┘│
 │                      │ │ [ Confirm ]  [ Edit ]                    │ │ ┌ Deadline (amber) ────┐│
@@ -954,3 +961,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-30 | 0.50 | §1.1: a stored session that cannot be refreshed now shows an error with "Try again" in place of `/login`; §2.3: what the user sees when Supabase Auth gives no answer (TASKS T-467, MEMORY D-356) |
 | 2026-12-30 | 0.51 | S-14: the push checkbox, the card "Push on your devices" with its states, and the list of devices (TASKS T-323, MEMORY D-379) |
 | 2026-12-31 | 0.52 | S-26: the two periods for email, name and date of birth (TASKS T-344, MEMORY D-381) |
+| 2026-12-31 | 0.53 | S-09: "My authorities" built as a basic part, with its states (TASKS T-421, MEMORY D-357); S-12a: the drawing uses an example address |

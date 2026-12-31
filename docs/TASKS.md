@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.58
+**Document Version:** 2.61
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -2693,6 +2693,7 @@ Total: 467 tasks.
   - Depends on: T-241
   - Read: PRD E-01–E-06, E-09, §10; RAG §8.2; API_DESIGN §4.5; SCREENS S-12
   - Learn: Displaying AI results honestly
+  - Note: On the home page (S-09, "My authorities"), make the text "From the letter of …" a link to this letter; `source_letter_id` is already in the answer (`SourceLetter` in `CaseDetailPanel.tsx`, MEMORY D-357)
 
 - [ ] **T-243** · Frontend: deadline correction
   - Part: frontend
@@ -2707,7 +2708,7 @@ Total: 467 tasks.
   - Depends on: T-242, T-235, T-234
   - Read: PRD H-02, H-04; SCREENS S-12
   - Learn: Viewing protected files
-  - Note: Plan for a PDF in a frame: `#toolbar=0`, an own download button and a link "open in a new tab" on every screen size; each action asks for its own new token. Open points: MEMORY D-215
+  - Note: Plan for a PDF in a frame: `#toolbar=0`, an own download button and a link "open in a new tab" on every screen size; each action asks for its own new token. Open points: MEMORY D-215. A deleted letter can change or end a case: refresh the cases then (invalidate `casesQueryKey`, MEMORY D-357)
 
 - [ ] **T-414** · Frontend: header box
   - Part: frontend
@@ -2715,7 +2716,7 @@ Total: 467 tasks.
   - Depends on: T-242, T-409
   - Read: PRD E-11, E-12; SCREENS S-12a; API_DESIGN §4.5
   - Learn: Read view and edit form in the same place
-  - Note: Add the texts for `header_already_confirmed` and `header_version_limit_reached`. Send every field of the header; an empty input is `null`, never an empty text. Do not send `deadlines`. A correction is allowed before the first confirmation, and then no confirmation is needed any more (API_DESIGN §1.12, §4.5, MEMORY D-383)
+  - Note: Add the texts for `header_already_confirmed` and `header_version_limit_reached`. Send every field of the header; an empty input is `null`, never an empty text. Do not send `deadlines`. A correction is allowed before the first confirmation, and then no confirmation is needed any more (API_DESIGN §1.12, §4.5, MEMORY D-383). A confirmed or corrected header changes the cases: refresh them then (invalidate `casesQueryKey`, MEMORY D-357)
 
 - [ ] **T-415** · Frontend: translation with bold reference numbers
   - Part: frontend
@@ -3143,12 +3144,13 @@ Total: 467 tasks.
   - Note: What the API gives (T-416, API_DESIGN §4.5, MEMORY D-390): `explanation_chat` in `GET /letters/{letter_id}` has the same form as the chat of the reply, with the same counter for both chats. It is `null` for a composed letter and for a letter that is not ready: then show no chat. Poll this route while an answer is open. An open answer of the reply chat does not block this chat. `preview_was_updated` is always `false` here, so show no hint about the preview. After a question in one chat, the counter of the other chat is old until its data is loaded again
   - Note: Do not show this chat to users before T-354 has passed (MEMORY K-126)
 
-- [ ] **T-421** · Frontend: dashboard lookup
+- [x] **T-421** · Frontend: dashboard lookup
   - Part: frontend
   - Done when: Authority → case → newest contact with its reference numbers and source letter; older details marked as older; component tests
   - Depends on: T-412, T-104
   - Read: PRD C-03; SCREENS S-09; API_DESIGN §4.4
   - Learn: Master-detail views
+  - Note: Built as a basic part, open for the design round. The source letter is a text until T-242 (MEMORY D-357)
 
 - [ ] **T-422** · Frontend: write a new letter from a case
   - Part: frontend
@@ -3156,7 +3158,7 @@ Total: 467 tasks.
   - Depends on: T-421, T-418, T-419, T-274
   - Read: PRD C-04; SCREENS S-09, S-12b
   - Learn: Starting a flow from saved data
-  - Note: `POST /letters/composed` needs the header `Idempotency-Key`: one new UUID for each start, and the same one for a new try after a lost connection. The letter counts towards the monthly limit. Show `403 transaction_limit_reached` with the upgrade message, `409 invalid_state` (the authority is not active any more) and `404` (the case is gone) (T-418, MEMORY D-384)
+  - Note: `POST /letters/composed` needs the header `Idempotency-Key`: one new UUID for each start, and the same one for a new try after a lost connection. The letter counts towards the monthly limit. Show `403 transaction_limit_reached` with the upgrade message, `409 invalid_state` (the authority is not active any more) and `404` (the case is gone) (T-418, MEMORY D-384). The button goes into the case panel (`CaseDetailPanel.tsx`); after a `404`, and after a deleted letter or a confirmed or corrected header, refresh the cases (invalidate `casesQueryKey`, MEMORY D-357)
 
 - [x] **T-466** · Usage limit for one letter
   - Part: backend
@@ -4327,3 +4329,4 @@ Total: 467 tasks.
 | 2026-12-31 | 2.58 | T-410 done (MEMORY D-382); Notes in T-411 (order, letters without a date), T-412 (`NULLS LAST`), T-413 (what is still open) and T-338 (the cases are done) |
 | 2026-12-31 | 2.59 | T-409, T-411, T-412 and T-413 done (one package, MEMORY D-383); T-409 depends on T-404 and not on T-405; Notes in T-281, T-338, T-405, T-414, T-417 and T-418 |
 | 2026-12-31 | 2.60 | T-417 and T-418 done (one package, MEMORY D-384, K-70); Notes in T-260, T-264, T-281, T-419 and T-422 |
+| 2026-12-31 | 2.61 | T-421 done (MEMORY D-357); Notes in T-242 (link to the source letter), T-244, T-414 and T-422 (refresh the cases); the version in the header had stayed at 2.58 |
