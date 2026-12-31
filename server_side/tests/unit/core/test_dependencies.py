@@ -20,6 +20,7 @@ from app.core.dependencies import (
     get_database_session_factory,
     get_download_token_store,
     get_encryption_keys,
+    get_identity_data_retention,
     get_identity_hash_key,
     get_leaked_password_checker,
     get_letter_usage_limit,
@@ -30,6 +31,7 @@ from app.core.dependencies import (
     get_upload_places,
 )
 from app.core.encryption import EncryptionKeys
+from app.core.identity_data_retention import IdentityDataRetention
 from app.core.letter_usage_limit import LetterUsageLimit
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import build_rate_limit_groups
@@ -208,6 +210,12 @@ TEST_ENCRYPTION_KEYS = EncryptionKeys(
             LetterUsageLimit(max_units=2, assumed_units_per_unclear_call=1),
             id="letter_usage_limit",
         ),
+        pytest.param(
+            get_identity_data_retention,
+            "identity_data_retention",
+            IdentityDataRetention(years_after_invoice=9, days_after_deletion=30),
+            id="identity_data_retention",
+        ),
     ],
 )
 def test_app_state_getter_returns_value_when_app_state_has_it(
@@ -327,6 +335,13 @@ def test_app_state_getter_returns_value_when_app_state_has_it(
             None,
             "no usage limit for letters",
             id="usage_limit_missing",
+        ),
+        pytest.param(
+            get_identity_data_retention,
+            "identity_data_retention",
+            None,
+            "no retention for identity data",
+            id="retention_missing",
         ),
     ],
 )

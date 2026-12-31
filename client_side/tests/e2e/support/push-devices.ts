@@ -32,6 +32,14 @@ const settingsKey = "e2e-push-settings";
 const subscriptionKey = "e2e-push-address";
 const stepsKey = "e2e-push-steps";
 
+// Invented keys of the browser. The real API checks them, so the public key is
+// a real point of P-256. The private key and the secret decode to public texts.
+const browserKeys = {
+  p256dh:
+    "BBYd__aGX1aLc_Vdv4RS7WKL0O_261m90rAtmN2kFpt9Wg422nMmvK8UCnIVDlYR63D04Iddk2hOJibaH1shGOo",
+  auth: "ZnVsbC1zdGFjay10ZXN0cw",
+};
+
 /** Put the fake push functions into every tab of the browser. */
 export async function installFakePush(page: Page): Promise<void> {
   await page.context().addInitScript(
@@ -59,7 +67,7 @@ export async function installFakePush(page: Page): Promise<void> {
         options: { applicationServerKey: publicKey, userVisibleOnly: true },
         toJSON: () => ({
           endpoint: address,
-          keys: { p256dh: "invented-public", auth: "invented-secret" },
+          keys: keys.browserKeys,
         }),
         unsubscribe: async () => {
           addStep("unsubscribe");
@@ -119,6 +127,11 @@ export async function installFakePush(page: Page): Promise<void> {
             return readSettings().permission ?? "default";
           },
           requestPermission: async () => {
+            // After the first answer, a real browser shows no question again.
+            const answeredPermission = readSettings().permission;
+            if (answeredPermission !== undefined) {
+              return answeredPermission;
+            }
             // A browser such as Safari refuses a question outside a click.
             const isInClick = navigator.userActivation.isActive;
             addStep(isInClick ? "ask" : "ask_outside_a_click");
@@ -129,7 +142,7 @@ export async function installFakePush(page: Page): Promise<void> {
         },
       });
     },
-    { settingsKey, subscriptionKey, stepsKey },
+    { settingsKey, subscriptionKey, stepsKey, browserKeys },
   );
 }
 

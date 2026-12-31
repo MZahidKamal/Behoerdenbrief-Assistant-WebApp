@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.80
+**Document Version:** 2.81
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -513,7 +513,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: DATA_MODEL §8; SECURITY §6–§7
 
 #### D-045 · 2026-11-19 · Retention and deletion
-- Decision: Letter deletion is immediate and permanent; account deletion is a soft delete that keeps email, name and date of birth until the invoice retention ends, then only the identity hash remains; 3-year inactivity deletion; data export kept 7 days.
+- Decision: Letter deletion is immediate and permanent; account deletion is a soft delete that keeps email, name and date of birth until the invoice retention ends, then only the identity hash remains; 3-year inactivity deletion; data export kept 7 days. **Without an invoice 90 days since D-381 (2026-12-31).**
 - Reason: Right to erasure balanced with legal retention duties and trial-abuse prevention.
 - Alternatives: Hard delete of the account (rejected: duplicate check and invoices).
 - Details: PRD H-04–H-07; SECURITY §16.4
@@ -1251,7 +1251,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 #### D-373 · 2026-12-29 · T-234, T-337, parts of T-338: delete a letter and the own account
 - Decision (reviewer), files: a deletion writes the places of the files into the new table `pending_file_deletions`, in the same transaction. One task `delete_pending_files` replaces the planned `delete_letter_files` and `delete_account_files`; it is sent after the commit and runs every hour. A row stays for at least 1 hour, and its file is deleted once more before the row goes. So a file that is stored late does not stay (K-112). A failed upload writes these rows too.
 - Decision (reviewer), one letter: in every status, also for a read-only account. The transaction stays and counts for its month; only its link to the letter is gone. All data exports of the user end.
-- Decision (reviewer), account: every logged-in user, also with an incomplete profile; not an admin (`403 forbidden`). Only the address and the letters are deleted, and the exports end. `identity_data_retained_until` stays empty until T-344 knows the legal period.
+- Decision (reviewer), account: every logged-in user, also with an incomplete profile; not an admin (`403 forbidden`). Only the address and the letters are deleted, and the exports end. `identity_data_retained_until` stays empty until T-344 knows the legal period. **Filled since D-381 (2026-12-31).**
 - Decision (reviewer), lock: the deletion locks the row of the user first (D-228). An upload, a new export, a change of the own account, a letter deletion, a new deadline and the start of missing trials lock it too and check the status again. So no second look at the end is needed. Chosen in the work: the deletion takes `FOR NO KEY UPDATE`, the others `FOR SHARE`. A plain `FOR UPDATE` would wait for every foreign key to `users` and could end in a deadlock with a worker that holds a letter.
 - Decision (reviewer), login: after the commit, all sessions end and the user is disabled in Supabase Auth. `users.login_disabled_at` says when; a job tries every 10 minutes while it is empty. Chosen in the work: the sessions go first; the job holds the row of the user during the call, so it never works against a reactivation; ending the sessions cannot be repeated, because the token is not saved.
 - Chosen in the work, recent login: one shared function. The reset link counts only for a new password, not for the deletion (API_DESIGN §2.4).
@@ -1384,6 +1384,20 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: a list of things to remove is not safe, because the next version of the package can add a new field.
 - Alternatives (all not chosen): remove fields from the event of the package; the integrations for FastAPI, Celery and logging (they collect requests, SQL and arguments); Sentry in the main process of the worker.
 - Details: `core/sentry.py`, `core/error_reports.py`, `core/error_report_event.py`, `core/error_report_limit.py`, `worker/worker_error_reports.py`; SECURITY §15; MEMORY D-302, D-343, D-370, D-372
+
+#### D-381 · 2026-12-31 · T-344: how long the identity data of a deleted account stays
+- Status: confirmed by the developer (2026-12-31). Source of the decisions: the reviewer; "chosen in the work" marks own choices.
+- Decision (developer): an account without an issued invoice keeps email, name and date of birth for 90 days after its deletion.
+- Decision: with an issued invoice, until 31 December of (year of the newest invoice + 8), but never less than these 90 days. All days are Berlin days. `identity_data_retained_until` is the last day on which the data stays; T-345 purges on the day after.
+- Decision: two optional settings (8 years, 90 days); less than 8 years or less than 1 day stops the start. `DELETE /me` saves the day in its own transaction, under its lock; one pure function holds the rule.
+- Chosen in the work, invoices: only the status `draft` does not count. `void` and `uncollectible` count, because they were issued to the user. The status decides and not the date, because the table allows a draft with `issued_at`.
+- Chosen in the work, upper limits of the settings: 20 years and 365 days, so a typing error cannot keep the data for ever.
+- Chosen in the work, old accounts: the command `set_missing_identity_data_periods`, run once after the deployment. A migration runs before the new code, so the old code could still delete an account without a day after it; and the rule would exist a second time in SQL. The command can run again and changes only deleted accounts without a day. A deleted account without `deleted_at` is reported (exit code 1) and gets no guessed day.
+- Chosen in the work, a CHECK allows the day only on a `deleted` or `purged` account, so a reactivation cannot forget it.
+- Known limits: an invoice that arrives or changes after the deletion does not move the day yet (T-309). The day is not longer while a tax assessment is open (§ 147 (3) AO).
+- Reason: § 14b (1) UStG and § 147 (3) AO give 8 years for invoices, from the end of the year in which they were issued (K-34). This is not confirmed by a lawyer.
+- Alternatives (all not chosen): 10 years (the old law); a data step in the migration; counting only open and paid invoices; no CHECK; a guessed day for an account without `deleted_at`.
+- Details: `core/identity_data_retention.py`, `users/account_deletion_service.py`, `billing/invoice_service.py`; SECURITY §16.4; DATA_MODEL §3.1, §5; ARCHITECTURE §7.4, §11.1, §12.2; TASKS T-090, T-309, T-338, T-345, T-350, T-379; MEMORY D-373, K-34
 
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
@@ -2451,6 +2465,19 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): labels in each test; `detail: false` with the plain reporter; a clean-up of the results after the run; a plan that the test adds itself.
 - Details: RULES §10.3; ARCHITECTURE §9.3, §13.3; README "Test reports"; MEMORY D-104, D-153, D-163, D-166
 
+#### D-168 · 2026-12-31 · T-365: reminders and push on the full stack
+- Status: confirmed by the developer (2026-12-31). Source of the decisions: the reviewer; "chosen in the work" marks own choices.
+- Decision: the push functions of the browser are fake, the API and the database are real. The test stack has its own invented, public pair of VAPID keys. Both tests take the steps from the registration to the logout from `tests/full-stack/support/account-steps.ts`.
+- Chosen in the work, one fake for both kinds of tests: `installFakePush` now gives browser keys that the real API accepts (a point on the curve P-256 and 16 bytes), and it shows no second question after an answer, as a real browser does.
+- Chosen in the work, only the API gets the VAPID keys and the worker gets none, so nothing can be sent. A test compares the public key of the compose file with the one of the Playwright config and checks that no other service has a key.
+- Chosen in the work, the second browser is another browser context with its own login. A logout ends only the own session, so this browser can check afterwards that the device is gone (D-379).
+- Chosen in the work, `full_stack_clean_up.py` got the reading command `push-devices <address>`. The clean-up needed no change: the push rows go with their user (`CASCADE`).
+- Proven: three runs left all tables and Mailpit as before; two trials (the page asks when it opens; the days are not sent) each failed the test at the right line.
+- Known limits: no real push service and no real question of a browser is tested. The missing name server hides only names, not IP addresses (D-166).
+- Reason: a real push service needs the internet, and the test stack must reach nothing outside.
+- Alternatives (all not chosen): a second fake only for the full stack; VAPID keys for the worker too; a fake push service in a container.
+- Details: `tests/full-stack/reminders.spec.ts`, `tests/unit/full-stack-push-keys.test.ts`; ARCHITECTURE §9.3, §12.3; MEMORY D-166, D-167, D-377, D-379
+
 ### 2.7 User Interface (D-130 – D-149, D-230 – D-249, D-290 – D-309, D-310 – D-329, D-350 – D-369)
 
 #### D-130 · 2026-12-01 · UI components and icons
@@ -3201,7 +3228,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-31 | Rechtsdienstleistungsgesetz (RDG) check | PRD §12 | open | |
 | K-32 | Data protection impact assessment (Art. 35 DSGVO) | SECURITY §16.2 | open | |
 | K-33 | Wording of the explicit consent (Art. 9) and the legal bases | SECURITY §16.2 | open | |
-| K-34 | Invoice retention period (likely 10 years) and the legal basis for keeping identity data after deletion | SECURITY §16.4 | open | |
+| K-34 | Invoice retention period and the legal basis for keeping identity data after deletion. Checked on 2026-12-31 (gesetze-im-internet.de, UStAE): § 14b (1) UStG and § 147 (3) AO give **8 years** for invoices since 2025-01-01, before that 10. The period starts at the end of the calendar year in which the invoice was issued, and it can get longer while a tax assessment is open. Built in T-344 (D-381). **One question for a lawyer or tax adviser before the launch:** may the email and the date of birth stay for the whole period of the invoices, or only what the invoice itself needs? | SECURITY §16.4 | open | |
 | K-35 | Minimum age 18 is sufficient for contract and consent | API_DESIGN §1.12 | open | |
 | K-36 | TK terms of use allow crawling for a commercial product | RAG §3.2 | open | |
 | K-37 | robots.txt and terms of use of arbeitsagentur.de, bmwsb.bund.de, gesetze-im-internet.de and verwaltung.bund.de allow crawling for a commercial product | RAG §3.2 | open | |
@@ -3648,3 +3675,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-30 | 2.78 | D-166: full-stack tests with their own stack and one invented AI answer per step (T-357, T-358, pending); K-06 done; K-39: both Compose files; D-380 confirmed by the developer; new K-136 (typed password in the hidden registration page) |
 | 2026-12-30 | 2.79 | K-136 done: typed secrets are cleared when the page is left; D-166 confirmed by the developer, and a run stops when the containers have other code |
 | 2026-12-31 | 2.80 | D-167: Allure for the Playwright tests with safe public results, and the registration scenario (T-359, T-360, confirmed by the developer); K-137 done (sent secrets and the 2FA setup key); K-136: also after a failed request |
+| 2026-12-31 | 2.81 | D-381: how long the identity data of a deleted account stays (T-344, confirmed by the developer); D-168: reminders and push on the full stack (T-365, confirmed by the developer); K-34: 8 years with the sources, one question for a lawyer stays open; notes at D-373 and at the decision about deletion |

@@ -1,9 +1,9 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.55
+**Document Version:** 0.56
 **Status:** Draft
-**Last updated:** 2026-12-30
+**Last updated:** 2026-12-31
 
 > This document answers **what is stored in the database and how**.
 > Product rules: PRD.md · Flows, layers and configuration: ARCHITECTURE.md · Encryption method, keys and GDPR: SECURITY.md · Chunking and embedding model: RAG.md
@@ -248,7 +248,7 @@ One row per account. `id` equals the Supabase Auth user id (`auth.users.id`).
 | `inactivity_final_warning_sent_at` | timestamptz | yes | Final warning (7 days before deletion) |
 | `deleted_at` | timestamptz | yes | Set on account deletion (soft delete); no CHECK ties it to `account_status` (MEMORY D-174) |
 | `login_disabled_at` | timestamptz | yes | When the user of a deleted account was disabled in Supabase Auth. Empty on a deleted account: a job still tries (ARCHITECTURE §7.4). A reactivation empties it (MEMORY D-373) |
-| `identity_data_retained_until` | date | yes | End of the legal retention period of the account's invoices; afterwards email, name and date of birth are purged. A deletion leaves it empty until the period is decided (T-344) |
+| `identity_data_retained_until` | date | yes | The last day on which email, name and date of birth stay; from the next day on they can be purged. The deletion sets it with `deleted_at` (rule: §5). A reactivation must empty it (T-090). A deleted account without a value is never purged |
 | `created_at`, `updated_at` | timestamptz | no | |
 
 CHECK constraints of `users` (T-073, MEMORY D-174):
@@ -265,6 +265,7 @@ CHECK constraints of `users` (T-073, MEMORY D-174):
 | `ck_users_account_status_allowed_values` | the five status values |
 | `ck_users_role_allowed_values` | `user`, `admin` |
 | `ck_users_login_disabled_only_when_deleted` | `login_disabled_at IS NULL OR account_status IN ('deleted', 'purged')` |
+| `ck_users_identity_data_retained_until_only_when_deleted` | `identity_data_retained_until IS NULL OR account_status IN ('deleted', 'purged')` (T-344) |
 | `ck_users_reminder_days_before_deadline_valid` | the rule in the column table above |
 
 `user_authority_reference_numbers` (T-094) was removed by T-401 with the new migration `9931febd65f9_drop_user_authority_reference_numbers_table`, which drops the table; its downgrade creates it again (MEMORY D-250, D-256, D-257). Reference numbers now come from the letter headers (§3.5, §3.12).
@@ -1123,7 +1124,8 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Current values of a case: rows ordered by `source_letter_date` descending, then the `confirmed_at` of their header version; the first contact row and the first number row of each kind are current, the others are history. A later correction of an old letter keeps the place given by its letter date | `cases.service` |
 | Deleting a letter (PRD H-04) removes its header versions, translation, chats, links and case rows (`CASCADE`); then cases without a link from an uploaded letter are deleted in the same transaction; the links of their composed letters go with them (`CASCADE` on `letter_cases.case_id`), and the composed letters keep their header versions | `letters.service` |
 | Account deletion is a soft delete: `account_status = deleted`, `deleted_at` set; letters (with their header versions, translations and chats), cases, address and push subscriptions deleted (cases with T-338); email, name, date of birth, `identity_hash`, transactions, token usages, subscriptions and invoices kept (H-05). A test names every table as deleted or kept, with the reason | `users.account_deletion_service` |
-| A deleted account can be reactivated without a new trial (A-10) | `users.service`; trial index above |
+| The deletion sets `identity_data_retained_until`: the Berlin day of `deleted_at` + 90 days; with an issued invoice 31 December of (Berlin year of the newest `issued_at` + 8), when this is later. Every invoice except a `draft` counts, also `void` and `uncollectible`, because the user got it. Both numbers are settings (ARCHITECTURE §11.1). An invoice that arrives or changes after the deletion must move the day (T-309) (MEMORY D-381) | `core/identity_data_retention.py`; `users.account_deletion_service` in the transaction of the deletion; the command `set_missing_identity_data_periods` for accounts that were deleted before |
+| A deleted account can be reactivated without a new trial (A-10); this empties `identity_data_retained_until` (T-090) | `users.service`; trial index above; CHECK (§3.1) |
 | Admin views never read encrypted letter, header, translation, explanation, preview, chat, reply, case or contact columns (AD-10) | The `admin` feature reads through the services of the feature that owns the table (ARCHITECTURE §4.2). These services have their own read functions for admins, with an explicit list of columns; API tests |
 | Admin user overview shows customer number, email and name (AD-08) | `admin` feature (name decrypted only for this view) |
 | Stripe events are processed once | `stripe_events.id` primary key |
@@ -1410,3 +1412,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-29 | 0.53 | New columns `letter_pages.file_key_version` with its CHECK (§3.5) and `pending_file_deletions.not_before` (§3.13) (T-349, MEMORY D-374). The drawing shows only keys, so it does not change |
 | 2026-12-30 | 0.54 | New table `shared_identity_permissions` (§2 ERD text, §3.1, §7, §8, §10); `users.identity_distinguisher` with its CHECK; `identity_hash` is unique only without it (§3.1, §5, §7) (T-397, MEMORY D-375); the drawing follows with K-117 |
 | 2026-12-30 | 0.55 | §3.1: `push_subscriptions` is built, with its lengths, its CHECKs and the limit of 10 rows per user; §5: the account deletion removes them (T-320, MEMORY D-377) |
+| 2026-12-31 | 0.56 | §3.1: what `identity_data_retained_until` means, and its new CHECK; §5: how the deletion counts this day (T-344, MEMORY D-381) |

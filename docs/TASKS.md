@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.55
+**Document Version:** 2.56
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -1129,6 +1129,7 @@ Total: 467 tasks.
   - Read: API_DESIGN §4.2; DATA_MODEL §11; MEMORY D-195
   - Learn: Status transitions as rules
   - Note: From T-337 (MEMORY D-373). In one transaction: lock the row of the user with `lock_account(…, is_shared=False)`, enable the user in Supabase Auth first, then set `verified` and empty `login_disabled_at` (a CHECK refuses an open account with a value there). The lock stays until the commit, so the job `disable_logins_of_deleted_accounts` skips this row and can never disable the user again. Sessions that could not be ended at the deletion must end here too. A trial that was running can be used until its old end; no new trial (PRD A-10).
+  - Note: Empty `identity_data_retained_until` in the same UPDATE that sets `verified`. A CHECK refuses the date on an account that is not `deleted` or `purged`, so a forgotten column ends in an error and not in a later purge (MEMORY D-381)
   - Note: From T-397 (MEMORY D-375). The code opens only the account of the email it was sent to. Test it with two deleted accounts that have the same `identity_hash`: each code opens only its own account, and `identity_distinguisher` stays
 
 - [x] **T-091** · `GET /me`
@@ -3362,6 +3363,7 @@ Total: 467 tasks.
   - Read: ARCHITECTURE §7.6; DATA_MODEL §11
   - Learn: Mirroring provider data
   - Note: The table refuses a negative amount and any status except `draft` without number or date, so check these values before saving. A trigger refuses every UPDATE that names `user_id` or `subscription_id`, also with the same value, so an upsert must not list these columns in its SET part. Decide three cases (Stripe documentation, read on 2026-12-25): Stripe deletes a draft, but our row can never be deleted; Stripe can set `paid` back to `open` when a payment is removed; a total below 0 (MEMORY D-223)
+  - Note: When the account is already `deleted` and an invoice arrives, leaves `draft` or gets another `issued_at`, count `identity_data_retained_until` again with `IdentityDataRetention`, in the same transaction and under the lock of the account. The day only moves to a later one. `users` already imports `billing`, so plan the direction of this call first. A `purged` account has no identity data any more and stays as it is (MEMORY D-381)
 
 - [ ] **T-310** · Task `sync_subscription_status`
   - Part: backend
@@ -3627,6 +3629,7 @@ Total: 467 tasks.
   - Note: As in T-234, read the `pdf_storage_path` of all reply documents of the account, drafts and versions, before the rows are gone, and delete these files in the bucket `replies`. A locked version cannot be deleted alone, only together with its letter. T-343 reuses this (MEMORY D-336)
   - Note: The reminders go with their letters by the cascade, also sent and canceled ones; no own step is needed. Change the row of the user first and the letters after it (lock order, MEMORY D-228)
   - Note: Call `end_all_exports_of_user` (`users/data_export_service.py`) in the same transaction, after the letters are deleted: it ends every export, also a running one, and deletes the files after the commit. The rows of the files must stay until the daily job has run, so do not delete the row of the user or its exports here (MEMORY D-371)
+  - Note: The cancelled Stripe subscription can bring a last invoice after the deletion, or change an old one. Then the last day of the identity data must move (T-309, MEMORY D-381)
   - Note: This task must handle one rare case: the row of the account is deleted while the worker stores a file of an export, and the worker is killed before its clean-up. Then the rows go by the cascade, and nobody finds this file (MEMORY D-371)
   - Note: **This task must be finished before payments go live.** T-337 already deletes the letters, their files, the reminders and the address, and ends the exports (MEMORY D-373). Still open here: cancel the Stripe subscription (T-308), or a deleted account would go on paying; delete the cases (T-410). The push subscriptions are done: T-320 deletes them in the same transaction (MEMORY D-377). Do the database part inside the transaction of `delete_account`, and call Stripe after the commit with a job that repeats it, like the login. The task `delete_account_files` is not needed: `delete_pending_files` does its work
   - Note: The Note about a second look at the end is answered: the upload locks the account and ends with `403 account_deleted`. Everything new that saves rows of a user calls `keep_account_open` first in its transaction. The row of the user is never deleted by T-337, so the rare case of the Note above cannot happen there (MEMORY D-373)
@@ -3672,13 +3675,13 @@ Total: 467 tasks.
   - Read: ARCHITECTURE §7.10; PRD H-07
   - Learn: Reusing deletion logic
 
-- [ ] **T-344** **[Check K-34]** · Invoice retention period
+- [x] **T-344** **[Check K-34]** · Invoice retention period
   - Part: other
   - Done when: The retention period is confirmed (lawyer or official source); value in configuration and MEMORY.md
   - Depends on: —
   - Read: SECURITY §16.4
   - Learn: Legal retention duties
-  - Note: `DELETE /me` leaves `users.identity_data_retained_until` empty, because the period is not known yet. When it is decided: fill it at the deletion, and once for all accounts that are already `deleted`, counted from their `deleted_at` (MEMORY D-373)
+  - Note: Done: `DELETE /me` fills `users.identity_data_retained_until`; the command `set_missing_identity_data_periods` fills it once for the accounts that were deleted before, and it must run after the deployment. The period comes from the official sources; one question for a lawyer or tax adviser stays open in K-34 (MEMORY D-381)
 
 - [ ] **T-345** · Task `purge_expired_identity_data`
   - Part: backend
@@ -3686,7 +3689,9 @@ Total: 467 tasks.
   - Depends on: T-344, T-338
   - Read: SECURITY §16.4; DATA_MODEL §5
   - Learn: Pseudonymisation
-  - Note: An empty `identity_data_retained_until` means "not decided yet" and never "purge now": skip these accounts until T-344 has filled the column. `login_disabled_at` may keep its value on a `purged` account (MEMORY D-373)
+  - Note: An empty `identity_data_retained_until` never means "purge now": skip these accounts. `login_disabled_at` may keep its value on a `purged` account (MEMORY D-373)
+  - Note: `identity_data_retained_until` is the last day on which the data stays, as a Berlin day: purge from the next Berlin day on, never on the day itself. Under the lock of the account, count the day again with `IdentityDataRetention` and the newest invoice, because an invoice can have arrived after the deletion. Is the new day later, save it and do not purge (MEMORY D-381)
+  - Note: Before the first purge on the live system, ask the question of K-34: may email and date of birth stay for the whole period of the invoices?
 
 - [ ] **T-346** · Registration after purge
   - Part: backend
@@ -3729,6 +3734,7 @@ Total: 467 tasks.
   - Read: PRD H-05; API_DESIGN §2.4; SCREENS S-13, S-26
   - Learn: Dangerous actions in the UI
   - Note: The route exists since T-337. Body exactly `{ "confirmation": "delete_my_account" }`. `403 recent_login_required`: ask for the password again; a login through the reset link does not count. `403 forbidden` for an admin: do not show the button there. `403 account_deleted`: it is already done, show the result page. `503`: nothing was changed. The answer can take more than a minute when outside services are slow, although the account is already deleted after the first moment. A lost answer says nothing: the request may never have reached the server, and then nothing is deleted. So after a lost answer the page asks `GET /me` and shows "deleted" only on `403 account_deleted`. In every other case it does not claim that the account is deleted. After `204` every session is dead: clear all local data and the session without asking the API (MEMORY D-373)
+  - Note: The dialog and the result page tell the two periods for email, name and date of birth: 90 days without an invoice, otherwise until the end of the 8th year after the year of the newest invoice. `204` has no body, so the page names the rule and not an own date (SECURITY §16.4, MEMORY D-381)
 
 - [x] **T-351** · Frontend: download my data
   - Part: frontend
@@ -3860,12 +3866,13 @@ Total: 467 tasks.
   - Read: ARCHITECTURE §9.3
   - Learn: Testing permissions
 
-- [ ] **T-365** · E2E: reminder settings
+- [x] **T-365** · E2E: reminder settings
   - Part: frontend
   - Done when: Scenario 8 passes
   - Depends on: T-360, T-323
   - Read: ARCHITECTURE §9.3
   - Learn: Testing browser permissions
+  - Note: The next full-stack tests take the steps from the registration to the login from `tests/full-stack/support/account-steps.ts` (MEMORY D-168)
 
 - [ ] **T-366** · E2E: admin
   - Part: frontend
@@ -3992,6 +3999,7 @@ Total: 467 tasks.
   - Learn: Required legal pages for a German web service
   - Note: The Impressum gives the first contact address of the app. Then add one sentence with this address near the text of `409 possible_existing_account` on the registration page, in Bengali and English, for a person who never had an account (T-397, MEMORY D-375). The sentence is always there and never says that another account exists. Also write down how the developer checks such a case
   - Note: The privacy text names Sentry, the EU region, the account id in the error reports and the 30 days, also after the deletion of the account (SECURITY §16.3, MEMORY D-380)
+  - Note: The privacy text names the two periods for email, name and date of birth after the deletion of an account: 90 days without an invoice, otherwise until 31 December of the 8th year after the year of the newest invoice (SECURITY §16.4). Ask the question of K-34 before this text goes live (MEMORY D-381)
 
 - [ ] **T-459** · Frontend: landing page S-01
   - Part: frontend
@@ -4293,3 +4301,4 @@ Total: 467 tasks.
 | 2026-12-30 | 2.53 | T-379: what the privacy text says about Sentry; T-382: the `ERROR` lines of expected failures (MEMORY K-135) |
 | 2026-12-30 | 2.54 | T-357, T-358 done (MEMORY D-166, K-06); Notes for T-361 (scanner, stored files, tool calls of the fake, the other worker) and T-377 (`deploy.yml` exists) |
 | 2026-12-31 | 2.55 | T-359, T-360 done (MEMORY D-167, K-137) |
+| 2026-12-31 | 2.56 | T-344 done (MEMORY D-381, K-34), T-365 done (MEMORY D-168); Notes in T-090, T-309, T-338, T-345, T-350 and T-379 about the last day of the identity data |

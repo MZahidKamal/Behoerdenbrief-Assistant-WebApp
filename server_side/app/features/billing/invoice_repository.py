@@ -65,6 +65,29 @@ async def count_invoices_of_user(database_session: AsyncSession, user_id: UUID) 
     return result.scalar_one()
 
 
+async def find_newest_issue_time_of_user(
+    database_session: AsyncSession, user_id: UUID
+) -> datetime | None:
+    """Read when the newest issued invoice of one user was issued.
+
+    A void or uncollectible invoice counts, because the user got it. A draft
+    never counts, also when it has a date already.
+
+    Args:
+        database_session: The session to read with.
+        user_id: The account.
+
+    Returns:
+        The moment, or `None` when no invoice was issued.
+    """
+    result = await database_session.execute(
+        select(func.max(Invoice.issued_at)).where(
+            Invoice.user_id == user_id, Invoice.invoice_status != InvoiceStatus.DRAFT
+        )
+    )
+    return result.scalar_one()
+
+
 async def list_invoices_of_user(
     database_session: AsyncSession, user_id: UUID, *, offset: int, limit: int
 ) -> list[OwnInvoice]:

@@ -24,6 +24,7 @@ from app.core.dependencies import (
     get_database_session_factory,
     get_download_token_store,
     get_encryption_keys,
+    get_identity_data_retention,
     get_identity_hash_key,
     get_leaked_password_checker,
     get_rate_limit_groups,
@@ -34,6 +35,7 @@ from app.core.dependencies import (
 from app.core.download_tokens import DownloadTokenResponse, DownloadTokenStore
 from app.core.encryption import EncryptionKeys
 from app.core.exceptions import FieldErrorCode, describe_problem_answer
+from app.core.identity_data_retention import IdentityDataRetention
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import RateLimitGroups
 from app.features.billing import service as billing_service
@@ -489,6 +491,9 @@ async def delete_own_account(
     ],
     storage_adapter: Annotated[StorageAdapter, Depends(get_storage_adapter)],
     task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
+    identity_data_retention: Annotated[
+        IdentityDataRetention, Depends(get_identity_data_retention)
+    ],
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> None:
     """Delete the own account with all letters (API_DESIGN §4.3).
@@ -496,8 +501,9 @@ async def delete_own_account(
     Access: User, also with a read-only account and with an incomplete profile.
     It needs a password login under 5 minutes old and the fixed text in the
     body. All letters, their files, the address and the data exports go away,
-    and every session ends. The name, the email, the transactions and the
-    invoices stay. An admin account gives `403 forbidden`.
+    and every session ends. The transactions and the invoices stay. The email,
+    the name and the date of birth stay for a limited time (SECURITY §16.4). An
+    admin account gives `403 forbidden`.
 
     Args:
         _account_deletion_request: The checked body.
@@ -507,6 +513,7 @@ async def delete_own_account(
         authentication_adapter: Ends the sessions and disables the login.
         storage_adapter: Deletes the files of the data exports.
         task_sender: Sends the task that deletes the files of the letters.
+        identity_data_retention: How long the identity data stays.
         clock: Gives the moment of the deletion.
     """
     await account_deletion_service.delete_account(
@@ -517,6 +524,7 @@ async def delete_own_account(
         authentication_adapter=authentication_adapter,
         storage_adapter=storage_adapter,
         task_sender=task_sender,
+        identity_data_retention=identity_data_retention,
         clock=clock,
     )
 

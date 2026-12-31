@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.51
+**Document Version:** 0.52
 **Status:** Draft
-**Last updated:** 2026-12-30
+**Last updated:** 2026-12-31
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later · Design status of each screen: DESIGN_HANDOFF §6
@@ -871,7 +871,7 @@ Read-only table: time, admin customer number, action, table, target id, details 
 
 ### S-26 Account deleted — `/account-deleted`
 
-**Purpose:** confirm the account deletion (PRD H-05, TASKS T-350). Public page (the user is logged out). Content: the account is deleted; all letters and files are removed; invoices and transaction records stay, and email, name and date of birth stay only until the legal retention period of the invoices ends (PRD H-05); the account can be reactivated with the same email until then, without a new free trial (PRD A-10, link to S-07); link to the landing page.
+**Purpose:** confirm the account deletion (PRD H-05, TASKS T-350). Public page (the user is logged out). Content: the account is deleted; all letters and files are removed; invoices and transaction records stay, and email, name and date of birth stay only for a limited time: 90 days without an invoice, otherwise until the end of the 8th year after the year of the newest invoice (PRD H-05; the text names both periods); the account can be reactivated with the same email until then, without a new free trial (PRD A-10, link to S-07); link to the landing page.
 
 ## 8. Responsive Summary
 
@@ -953,3 +953,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-30 | 0.49 | §1.1: every end of a session leads to `/login` with one page load; §2.3: a logout acts at once, running changes before the way to the 2FA code, `reason=change_unconfirmed`; S-03: where this info shows, and an error of "Cancel" (TASKS T-464, MEMORY D-355). The header had stayed at 0.47 |
 | 2026-12-30 | 0.50 | §1.1: a stored session that cannot be refreshed now shows an error with "Try again" in place of `/login`; §2.3: what the user sees when Supabase Auth gives no answer (TASKS T-467, MEMORY D-356) |
 | 2026-12-30 | 0.51 | S-14: the push checkbox, the card "Push on your devices" with its states, and the list of devices (TASKS T-323, MEMORY D-379) |
+| 2026-12-31 | 0.52 | S-26: the two periods for email, name and date of birth (TASKS T-344, MEMORY D-381) |

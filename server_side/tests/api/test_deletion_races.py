@@ -215,7 +215,12 @@ async def _open_account_deletion(
         await users_repository.lock_account(
             session, racing_user.user_id, is_shared=False
         )
-        await users_repository.set_account_deleted(session, racing_user.user_id, NOW)
+        await users_repository.set_account_deleted(
+            session,
+            racing_user.user_id,
+            NOW,
+            identity_data_retained_until=NOW.date(),
+        )
         await letters_service.delete_all_letters_of_user(session, racing_user.user_id)
         yield session
 

@@ -200,8 +200,9 @@ export interface paths {
          *     Access: User, also with a read-only account and with an incomplete profile.
          *     It needs a password login under 5 minutes old and the fixed text in the
          *     body. All letters, their files, the address and the data exports go away,
-         *     and every session ends. The name, the email, the transactions and the
-         *     invoices stay. An admin account gives `403 forbidden`.
+         *     and every session ends. The transactions and the invoices stay. The email,
+         *     the name and the date of birth stay for a limited time (SECURITY §16.4). An
+         *     admin account gives `403 forbidden`.
          *
          *     Args:
          *         _account_deletion_request: The checked body.
@@ -211,6 +212,7 @@ export interface paths {
          *         authentication_adapter: Ends the sessions and disables the login.
          *         storage_adapter: Deletes the files of the data exports.
          *         task_sender: Sends the task that deletes the files of the letters.
+         *         identity_data_retention: How long the identity data stays.
          *         clock: Gives the moment of the deletion.
          */
         delete: operations["delete_own_account"];

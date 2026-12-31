@@ -403,7 +403,11 @@ async def lock_account(
 
 
 async def set_account_deleted(
-    database_session: AsyncSession, user_id: UUID, deleted_at: datetime
+    database_session: AsyncSession,
+    user_id: UUID,
+    deleted_at: datetime,
+    *,
+    identity_data_retained_until: date,
 ) -> None:
     """Mark an account as deleted and remove its address (PRD H-05).
 
@@ -413,6 +417,8 @@ async def set_account_deleted(
         database_session: The session that holds the lock of `lock_account`.
         user_id: The account id.
         deleted_at: The moment of the deletion.
+        identity_data_retained_until: The last day on which the email and the
+            identity stay.
     """
     await database_session.execute(
         update(User)
@@ -420,10 +426,57 @@ async def set_account_deleted(
         .values(
             account_status=AccountStatus.DELETED,
             deleted_at=deleted_at,
+            identity_data_retained_until=identity_data_retained_until,
             address_line_encrypted=None,
             postal_code_encrypted=None,
             city_encrypted=None,
         )
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def lock_deleted_users_without_last_day(
+    database_session: AsyncSession,
+) -> list[tuple[UUID, datetime | None]]:
+    """Lock the deleted accounts without a last day of their identity data.
+
+    While the locks are held, no account can be reactivated. An account that
+    is reactivated just now is not in the list.
+
+    Args:
+        database_session: The session that also saves the days.
+
+    Returns:
+        The id and the moment of the deletion of each account. The moment is
+        `None` when nobody saved it.
+    """
+    rows = await database_session.execute(
+        select(User.id, User.deleted_at)
+        .where(
+            User.account_status == AccountStatus.DELETED,
+            User.identity_data_retained_until.is_(None),
+        )
+        # Always the same order, so two runs never wait for each other.
+        .order_by(User.id)
+        .with_for_update(key_share=True)
+    )
+    return [(row.id, row.deleted_at) for row in rows]
+
+
+async def set_identity_data_last_day(
+    database_session: AsyncSession, user_id: UUID, last_day: date
+) -> None:
+    """Save how long the identity data of a deleted account stays.
+
+    Args:
+        database_session: The session that holds the lock of the account.
+        user_id: The account id.
+        last_day: The last day on which the email and the identity stay.
+    """
+    await database_session.execute(
+        update(User)
+        .where(User.id == user_id)
+        .values(identity_data_retained_until=last_day)
         .execution_options(synchronize_session=False)
     )
 

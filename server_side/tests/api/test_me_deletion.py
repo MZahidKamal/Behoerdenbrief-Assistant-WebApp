@@ -2,19 +2,21 @@
 
 import asyncio
 import logging
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 import allure
 import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.database import create_session_factory
-from app.features.billing.constants import SubscriptionStatus
+from app.core.identity_data_retention import IdentityDataRetention
+from app.features.billing.constants import InvoiceStatus, SubscriptionStatus
 from app.features.letters.models import Letter
 from app.features.transactions.models import Transaction
 from app.features.users.constants import AccountStatus, DataExportStatus, UserRole
@@ -25,6 +27,7 @@ from app.integrations.authentication.fake import (
     FakeAuthenticationAdapter,
     FakeAuthenticationUser,
 )
+from tests.factories.billing import build_invoice
 from tests.factories.data_exports import build_data_export
 from tests.support.authenticated_requests import (
     NOW,
@@ -47,12 +50,16 @@ from tests.support.recorded_task_sender import RecordedTaskSender
 pytestmark = [allure.feature("users")]
 
 DELETION_STORY = "PRD H-05"
+IDENTITY_PERIOD_STORY = "SECURITY §16.4"
 RECENT_LOGIN_STORY = "API_DESIGN §2.4"
 OUTAGE_STORY = "ARCHITECTURE §7.10"
 
 ME_PATH = "/api/v1/me"
 CONFIRMATION = {"confirmation": "delete_my_account"}
 DELETE_FILES_TASK_NAME = "app.features.file_deletion.tasks.delete_pending_files"
+
+# 90 days after the Berlin day of `NOW`, 2026-12-05.
+LAST_DAY_WITHOUT_INVOICE = date(2027, 3, 5)
 
 IDENTITY = UserIdentity(
     first_name="Rahima", last_name="Begum", date_of_birth=date(1988, 3, 4)
@@ -150,8 +157,8 @@ async def test_delete_account_removes_letters_and_address(
     assert user.address_line_encrypted is None
     assert user.postal_code_encrypted is None
     assert user.city_encrypted is None
-    # The legal period is not decided yet (T-344).
-    assert user.identity_data_retained_until is None
+    # A trial has no invoice, so only the 90 days count.
+    assert user.identity_data_retained_until == LAST_DAY_WITHOUT_INVOICE
     kept_columns = (
         "email",
         "customer_number",
@@ -185,6 +192,129 @@ async def test_delete_account_removes_letters_and_address(
     ]
     assert not fake_authentication_adapter.users[user_id].is_enabled
     assert task_sender.sent_tasks == [(DELETE_FILES_TASK_NAME, None)]
+
+
+async def _read_user_columns(engine: AsyncEngine, user_id: UUID) -> dict[str, object]:
+    async with create_session_factory(engine)() as session:
+        result = await session.execute(
+            select(*User.__table__.columns).where(User.id == user_id)
+        )
+        return dict(result.mappings().one())
+
+
+def _issue_at(year: int, month: int, day: int = 1, hour: int = 12) -> datetime:
+    return datetime(year, month, day, hour, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("invoices", "expected_last_day"),
+    [
+        pytest.param(
+            [
+                (InvoiceStatus.PAID, _issue_at(2025, 3)),
+                # Already 2026 in Berlin, so this one is the newest year.
+                (InvoiceStatus.OPEN, _issue_at(2025, 12, 31, 23)),
+                (InvoiceStatus.PAID, _issue_at(2024, 6)),
+            ],
+            date(2034, 12, 31),
+            id="several_invoices",
+        ),
+        pytest.param(
+            [(InvoiceStatus.DRAFT, None)], LAST_DAY_WITHOUT_INVOICE, id="only_a_draft"
+        ),
+        # The database allows a date on a draft, but nobody got this invoice.
+        pytest.param(
+            [
+                (InvoiceStatus.PAID, _issue_at(2023, 5)),
+                (InvoiceStatus.DRAFT, _issue_at(2026, 11)),
+            ],
+            date(2031, 12, 31),
+            id="draft_with_a_date_after_an_invoice",
+        ),
+        pytest.param(
+            [
+                (InvoiceStatus.PAID, _issue_at(2022, 5)),
+                (InvoiceStatus.VOID, _issue_at(2025, 5)),
+            ],
+            date(2033, 12, 31),
+            id="void_invoice_counts",
+        ),
+        pytest.param(
+            [(InvoiceStatus.UNCOLLECTIBLE, _issue_at(2024, 5))],
+            date(2032, 12, 31),
+            id="uncollectible_invoice_counts",
+        ),
+        pytest.param(
+            [(InvoiceStatus.PAID, _issue_at(2018, 5))],
+            LAST_DAY_WITHOUT_INVOICE,
+            id="old_invoice_keeps_the_90_days",
+        ),
+    ],
+)
+async def test_delete_account_saves_how_long_the_identity_stays(
+    invoices: list[tuple[InvoiceStatus, datetime | None]],
+    expected_last_day: date,
+    access_level_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> None:
+    allure.dynamic.story(IDENTITY_PERIOD_STORY)
+
+    # Arrange: another user has the newest invoice of all.
+    user_id = await _save_account(test_database_engine)
+    other_user_id = await _save_account(test_database_engine)
+    for owner_id, owner_invoices in (
+        (user_id, invoices),
+        (other_user_id, [(InvoiceStatus.PAID, _issue_at(2026, 12))]),
+    ):
+        subscription_id = await save_subscription_of_user(
+            test_database_engine, owner_id, SubscriptionStatus.ACTIVE
+        )
+        await save_and_commit_rows(
+            test_database_engine,
+            *(
+                build_invoice(owner_id, subscription_id, status, issued_at=issued_at)
+                for status, issued_at in owner_invoices
+            ),
+        )
+    old_other_user = await _read_user_columns(test_database_engine, other_user_id)
+
+    # Act
+    response = await _send_deletion(
+        access_level_client, _sign_header(user_id, signing_key)
+    )
+
+    # Assert
+    assert response.status_code == 204
+    user = await _read_user_columns(test_database_engine, user_id)
+    assert user["identity_data_retained_until"] == expected_last_day
+    other_user = await _read_user_columns(test_database_engine, other_user_id)
+    assert other_user == old_other_user
+
+
+async def test_delete_account_uses_the_periods_of_the_app(
+    access_level_application: FastAPI,
+    access_level_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> None:
+    allure.dynamic.story(IDENTITY_PERIOD_STORY)
+
+    # Arrange
+    user_id = await _save_account(test_database_engine)
+    access_level_application.state.identity_data_retention = IdentityDataRetention(
+        years_after_invoice=9, days_after_deletion=30
+    )
+
+    # Act
+    response = await _send_deletion(
+        access_level_client, _sign_header(user_id, signing_key)
+    )
+
+    # Assert
+    assert response.status_code == 204
+    user = await _read_user(test_database_engine, user_id)
+    assert user.identity_data_retained_until == date(2027, 1, 4)
 
 
 async def test_delete_account_ends_the_data_exports(
@@ -459,6 +589,8 @@ async def test_delete_account_twice_at_once_deletes_it_only_once(
     assert answers == [(204, ""), (403, "account_deleted")]
     assert len(fake_authentication_adapter.revoked_sessions) == 1
     assert len(await read_pending_files(test_database_engine)) == 1
+    user = await _read_user(test_database_engine, user_id)
+    assert user.identity_data_retained_until == LAST_DAY_WITHOUT_INVOICE
 
 
 async def test_delete_account_answers_401_when_the_row_is_gone(

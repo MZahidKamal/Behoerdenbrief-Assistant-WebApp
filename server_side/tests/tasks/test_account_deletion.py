@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import app.database_models  # noqa: F401
 from app.core.database import Base, commit_and_run_after_commit_callbacks
+from app.core.identity_data_retention import IdentityDataRetention
 from app.core.security import MfaLevel, VerifiedAccessToken
 from app.features.file_deletion import tasks as file_deletion_tasks
 from app.features.letters import service as letters_service
@@ -171,6 +172,9 @@ async def _delete_account(
         authentication_adapter=login_service,
         storage_adapter=world.storage,
         task_sender=RecordedTaskSender(),
+        identity_data_retention=IdentityDataRetention(
+            years_after_invoice=8, days_after_deletion=90
+        ),
         clock=world.clock,
     )
     await commit_and_run_after_commit_callbacks(session)
