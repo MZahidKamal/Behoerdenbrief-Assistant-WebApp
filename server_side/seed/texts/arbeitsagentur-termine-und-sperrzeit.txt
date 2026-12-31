@@ -1,7 +1,7 @@
 Termine bei der Agentur für Arbeit und Sperrzeit
 
-Die Agentur für Arbeit lädt zu Gesprächen ein und prüft Sperrzeiten. In einer Sperrzeit
-ruht das Arbeitslosengeld, es wird also nicht gezahlt (§ 159 SGB III).
+In einer Sperrzeit ruht das Arbeitslosengeld, es wird also nicht gezahlt (§ 159
+SGB III).
 
 Was Sie bei einer Einladung tun müssen
 
@@ -26,10 +26,11 @@ So lange dauert sie:
 - Verlangte eigene Bemühungen trotz Belehrung nicht nachgewiesen: zwei Wochen.
 - Arbeit, Maßnahme oder Kurs trotz Belehrung abgelehnt, oder Maßnahme oder Kurs
   abgebrochen: beim ersten Mal drei, beim zweiten Mal sechs, danach zwölf Wochen.
-- Arbeit selbst aufgegeben oder die Kündigung durch eigenes Verhalten verursacht: zwölf
-  Wochen. Es sind drei Wochen, wenn die Arbeit ohnehin innerhalb von sechs Wochen
-  geendet hätte. Es sind sechs Wochen, wenn sie ohnehin innerhalb von zwölf Wochen
-  geendet hätte oder bei besonderer Härte (§ 159 SGB III).
+- Arbeit selbst aufgegeben oder durch einen Verstoß gegen den Arbeitsvertrag die
+  Kündigung verursacht, und dadurch mit Absicht oder grob fahrlässig arbeitslos
+  geworden: zwölf Wochen. Es sind drei Wochen, wenn die Arbeit ohnehin innerhalb von
+  sechs Wochen geendet hätte. Es sind sechs Wochen, wenn sie ohnehin innerhalb von zwölf
+  Wochen geendet hätte oder bei besonderer Härte (§ 159 SGB III).
 
 Wann der ganze Anspruch endet
 

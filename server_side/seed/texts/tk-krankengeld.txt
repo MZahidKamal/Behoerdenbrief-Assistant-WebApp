@@ -9,7 +9,7 @@ macht. Wer über die Familienversicherung versichert ist, hat keinen Anspruch.
 Hauptberuflich Selbstständige haben ihn nur, wenn sie das gegenüber der Krankenkasse
 erklärt haben (§ 44 SGB V).
 
-Was Sie bis wann tun müssen
+Beginn und Fristen
 
 Der Anspruch entsteht an dem Tag, an dem die Arbeitsunfähigkeit ärztlich festgestellt
 wird, im Krankenhaus mit dem Beginn der Behandlung. Bei hauptberuflich Selbstständigen
@@ -24,7 +24,7 @@ Die Arbeitsunfähigkeit muss der Krankenkasse innerhalb einer Woche nach dem Beg
 gemeldet werden, sonst ruht das Krankengeld bis zur Meldung. Schickt die Praxis die
 Daten elektronisch, ist das auch genug (§ 49 SGB V).
 
-Wie lange Krankengeld gezahlt wird
+Dauer des Krankengeldes
 
 Für dieselbe Krankheit gibt es Krankengeld höchstens 78 Wochen innerhalb von je drei
 Jahren. Die drei Jahre beginnen mit dem ersten Tag der Arbeitsunfähigkeit. Kommt während
@@ -33,7 +33,8 @@ SGB V).
 
 Solange der Arbeitgeber den Lohn weiterzahlt, ruht das Krankengeld, es wird also nicht
 gezahlt (§ 49 SGB V). Auch diese Wochen zählen zu den 78 Wochen, ebenso andere Zeiten,
-in denen das Krankengeld ruht oder versagt wird (§ 48 SGB V).
+in denen das Krankengeld ruht oder versagt wird, und Zeiten mit Verletztengeld (§ 48
+SGB V).
 
 Nach 78 Wochen kann wegen derselben Krankheit erst in einem neuen Zeitraum von drei
 Jahren ein neuer Anspruch bestehen. Dafür muss die Person bei der neuen

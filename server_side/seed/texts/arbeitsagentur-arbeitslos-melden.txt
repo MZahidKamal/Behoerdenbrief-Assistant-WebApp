@@ -14,7 +14,8 @@ Gericht gegen das Ende klagt oder der Arbeitgeber eine Verlängerung in Aussicht
 
 Wer sich zu spät arbeitsuchend meldet, bekommt eine Sperrzeit von einer Woche, wenn es
 keinen wichtigen Grund gibt (§ 159 SGB III). Sie beginnt am Tag nach dem Ereignis, das
-sie auslöst. In dieser Woche ruht das Arbeitslosengeld (§ 159 SGB III).
+sie auslöst. Läuft dann eine andere Sperrzeit, beginnt sie nach deren Ende. In dieser
+Woche ruht das Arbeitslosengeld (§ 159 SGB III).
 
 Arbeitslos melden
 
