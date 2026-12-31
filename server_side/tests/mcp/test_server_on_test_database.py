@@ -25,8 +25,10 @@ from app.features.transactions.constants import TokenUsageOperationType
 from app.features.transactions.models import TokenUsage
 from app.features.users.models import User
 from app.integrations.embeddings.base import (
+    EmbeddingProviderError,
     EmbeddingProviderUnavailableError,
     EmbeddingRequest,
+    EmbeddingRequestRefusedError,
     EmbeddingResult,
 )
 from app.integrations.embeddings.fake import FakeEmbeddingProvider
@@ -47,6 +49,7 @@ from tests.support.encrypted_reply_rows import (
     save_ready_chat_message,
     save_ready_preview,
 )
+from tests.support.error_reports import run_error_reports
 from tests.support.knowledge_search import (
     ANSWER_TOKENS,
     SEARCH_TIME,
@@ -232,8 +235,21 @@ async def test_unknown_and_inactive_authority_give_the_same_answer(
     assert provider.received_requests == []
 
 
+@pytest.mark.parametrize(
+    ("error_class", "expected_level", "expected_reports"),
+    [
+        (EmbeddingProviderUnavailableError, "WARNING", []),
+        # Such as a missing permission or an unknown model: a person must act.
+        (EmbeddingRequestRefusedError, "ERROR", ["A tool of the MCP server failed"]),
+    ],
+    ids=["busy", "refused"],
+)
 async def test_failed_provider_is_an_error_and_never_nothing_found(
-    test_database_session: AsyncSession, caplog: pytest.LogCaptureFixture
+    test_database_session: AsyncSession,
+    caplog: pytest.LogCaptureFixture,
+    error_class: type[EmbeddingProviderError],
+    expected_level: str,
+    expected_reports: list[str],
 ) -> None:
     allure.dynamic.story(PRIVACY_STORY)
     authority_id = await _save_authority(test_database_session, "Jobcenter")
@@ -241,11 +257,12 @@ async def test_failed_provider_is_an_error_and_never_nothing_found(
         test_database_session, authority_id, [(GOOD_CONTENT, 0.0)]
     )
     await test_database_session.commit()
-    provider = FakeEmbeddingProvider(
-        [EmbeddingProviderUnavailableError(), EmbeddingProviderUnavailableError()]
-    )
+    provider = FakeEmbeddingProvider([error_class(), error_class()])
 
-    with caplog.at_level(logging.DEBUG, logger="app"):
+    with (
+        caplog.at_level(logging.DEBUG, logger="app"),
+        run_error_reports() as transport,
+    ):
         result = await call_tool_once(
             create_test_server(create_server_parts(test_database_session, provider)),
             "search_official_sources",
@@ -255,7 +272,10 @@ async def test_failed_provider_is_an_error_and_never_nothing_found(
     assert read_error_code(result) == "internal_error"
     [record] = [record for record in caplog.records if record.name.endswith("calls")]
     assert vars(record).get("tool_name") == "search_official_sources"
-    assert vars(record).get("error_type") == "EmbeddingProviderUnavailableError"
+    assert vars(record).get("error_type") == error_class.__name__
+    assert record.levelname == expected_level
+    messages = [event["logentry"]["message"] for event in transport.read_events()]
+    assert messages == expected_reports
     for any_record in caplog.records:
         values = repr(vars(any_record))
         assert "Geheimwort" not in values

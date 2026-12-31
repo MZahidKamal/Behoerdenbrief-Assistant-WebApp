@@ -1132,6 +1132,114 @@ def test_two_errors_of_one_indexing_give_two_error_reports(
     ]
 
 
+def _run_and_read_final_line(
+    source_id: UUID, caplog: pytest.LogCaptureFixture
+) -> tuple[logging.LogRecord, list[str]]:
+    """Run the indexing and give its final log line and the sent reports."""
+    with (
+        caplog.at_level(logging.INFO, logger="app"),
+        run_error_reports("worker") as transport,
+    ):
+        run_indexing(source_id)
+    [record] = [
+        record
+        for record in caplog.records
+        if record.getMessage() == "A background task failed finally"
+    ]
+    messages = [event["logentry"]["message"] for event in transport.read_events()]
+    return record, messages
+
+
+@pytest.mark.parametrize(
+    ("status_code", "expected_level", "expected_reports"),
+    [
+        (404, "WARNING", []),
+        (410, "WARNING", []),
+        # The site refuses our crawler: a person must look at it.
+        (403, "ERROR", ["A background task failed finally"]),
+    ],
+)
+def test_only_a_page_that_is_gone_is_an_expected_failure(
+    world: IngestionWorld,
+    caplog: pytest.LogCaptureFixture,
+    status_code: int,
+    expected_level: str,
+    expected_reports: list[str],
+) -> None:
+    allure.dynamic.story("SECURITY §15")
+
+    # Arrange
+    world.crawl_results[PAGE_ADDRESS] = create_crawl_error(
+        CrawlFailureReason.UNEXPECTED_STATUS, status_code
+    )
+    source_id = add_source(world, "url")
+
+    # Act
+    record, messages = _run_and_read_final_line(source_id, caplog)
+
+    # Assert: the saved state and the fields are the same for each level.
+    assert read_indexing(world, source_id).status == ("failed", "fetch_failed")
+    assert vars(record).get("error_code") == "fetch_failed"
+    assert vars(record).get("work_id") == source_id
+    assert "amt.example.test" not in str(vars(record))
+    assert record.levelname == expected_level
+    assert messages == expected_reports
+
+
+@pytest.mark.parametrize(
+    ("file_content", "error_code", "expected_level", "expected_reports"),
+    [
+        (NOT_A_READABLE_PDF, "pdf_not_readable", "WARNING", []),
+        (
+            build_pdf(None),
+            "no_text_layer",
+            "ERROR",
+            ["A background task failed finally"],
+        ),
+    ],
+    ids=["broken", "empty_page"],
+)
+def test_only_a_broken_pdf_is_an_expected_failure(
+    world: IngestionWorld,
+    caplog: pytest.LogCaptureFixture,
+    file_content: bytes,
+    error_code: str,
+    expected_level: str,
+    expected_reports: list[str],
+) -> None:
+    allure.dynamic.story("SECURITY §15")
+
+    # Arrange
+    source_id = add_source(world, "pdf", file_content=file_content)
+
+    # Act
+    record, messages = _run_and_read_final_line(source_id, caplog)
+
+    # Assert
+    assert read_indexing(world, source_id).status == ("failed", error_code)
+    assert vars(record).get("error_code") == error_code
+    assert record.levelname == expected_level
+    assert messages == expected_reports
+
+
+def test_missing_file_of_a_pdf_source_still_gives_one_error_report(
+    world: IngestionWorld, caplog: pytest.LogCaptureFixture
+) -> None:
+    allure.dynamic.story("SECURITY §15")
+
+    # Arrange: the row names a file that our storage does not have.
+    source_id = add_source(world, "pdf", file_content=build_pdf(FIRST_PDF_TEXT))
+    world.storage.files.clear()
+
+    # Act
+    record, messages = _run_and_read_final_line(source_id, caplog)
+
+    # Assert: the source gets the code of a broken PDF, but this is our mistake.
+    assert read_indexing(world, source_id).status == ("failed", "pdf_not_readable")
+    assert record.levelname == "WARNING"
+    assert messages == ["The file of a knowledge source is missing in the storage"]
+
+
 # Logs.
 
 

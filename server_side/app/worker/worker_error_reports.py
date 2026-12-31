@@ -70,7 +70,7 @@ def _remember_task(task_id: str, task: _NamedTask, **signal_arguments: object) -
 def _report_failed_task(exception: BaseException, **signal_arguments: object) -> None:
     # Celery sends this signal only for the last failure of a task: not for a
     # retry that still follows, and not for a task that ends with `Ignore`. A
-    # task of `background_tasks.py` ends so, after its own `ERROR` line.
+    # task of `background_tasks.py` ends so, after its own log line.
     report_unexpected_error(exception)
 
 

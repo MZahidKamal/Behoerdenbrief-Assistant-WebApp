@@ -257,6 +257,12 @@ title = "§ 46 SGB V: Entstehen des Anspruchs auf Krankengeld"
 source_url = "https://www.gesetze-im-internet.de/sgb_5/__46.html"
 
 [[web_pages]]
+seed_key = "source:techniker-krankenkasse:sgb-5-48"
+authority = "authority:techniker-krankenkasse"
+title = "§ 48 SGB V: Dauer des Krankengeldes"
+source_url = "https://www.gesetze-im-internet.de/sgb_5/__48.html"
+
+[[web_pages]]
 seed_key = "source:techniker-krankenkasse:sgb-5-49"
 authority = "authority:techniker-krankenkasse"
 title = "§ 49 SGB V: Ruhen des Krankengeldes"
@@ -407,6 +413,12 @@ seed_key = "source:agentur-fuer-arbeit:sgb-3-159"
 authority = "authority:agentur-fuer-arbeit"
 title = "§ 159 SGB III: Ruhen bei Sperrzeit"
 source_url = "https://www.gesetze-im-internet.de/sgb_3/__159.html"
+
+[[web_pages]]
+seed_key = "source:agentur-fuer-arbeit:sgb-3-161"
+authority = "authority:agentur-fuer-arbeit"
+title = "§ 161 SGB III: Erlöschen des Anspruchs"
+source_url = "https://www.gesetze-im-internet.de/sgb_3/__161.html"
 
 [[web_pages]]
 seed_key = "source:agentur-fuer-arbeit:sgb-3-309"

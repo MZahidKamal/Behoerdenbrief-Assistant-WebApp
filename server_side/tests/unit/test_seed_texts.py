@@ -23,7 +23,7 @@ pytestmark = [allure.feature("knowledge"), allure.story("RAG §3.2")]
 INITIAL_DATA = load_initial_data(DEFAULT_SEED_FILE_PATH)
 TEXT_FOLDER = DEFAULT_SEED_FILE_PATH.parent / "texts"
 
-MAXIMUM_WEB_PAGES = 61
+MAXIMUM_WEB_PAGES = 63
 
 # The folder of each law on www.gesetze-im-internet.de.
 LAW_FOLDERS = {

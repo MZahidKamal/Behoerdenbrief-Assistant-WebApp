@@ -6,6 +6,7 @@ Beat sends the two periodic jobs. Their times are in `BEAT_SCHEDULE`
 
 import logging
 from functools import partial
+from http import HTTPStatus
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +21,7 @@ from app.features.knowledge.constants import (
     IndexingStatus,
     KnowledgeSourceErrorCode,
 )
+from app.features.knowledge.document_reading import DocumentNotUsableError
 from app.features.knowledge.ingestion_service import (
     IngestionTools,
     finish_failed_source,
@@ -27,6 +29,7 @@ from app.features.knowledge.ingestion_service import (
 )
 from app.features.knowledge.models import KnowledgeSource
 from app.features.knowledge.text_chunking import ChunkSizes
+from app.integrations.crawler.base import CrawlFailedError, CrawlFailureReason
 from app.integrations.crawler.web_crawler import build_web_crawler
 from app.integrations.embeddings.model import build_embedding_model
 from app.integrations.malware_scanner.clamd import ClamdMalwareScannerAdapter
@@ -128,12 +131,28 @@ async def _finish_failed_source(
     )
 
 
+def _is_expected_failure(error: Exception) -> bool:
+    # A page that is gone and a broken PDF are no mistake of our app. The admin
+    # sees the error code of the source. Every other reason stays an `ERROR`,
+    # for example a site that refuses our crawler.
+    if isinstance(error, CrawlFailedError):
+        return (
+            error.reason == CrawlFailureReason.UNEXPECTED_STATUS
+            and error.status_code in {HTTPStatus.NOT_FOUND, HTTPStatus.GONE}
+        )
+    return (
+        isinstance(error, DocumentNotUsableError)
+        and error.code == KnowledgeSourceErrorCode.PDF_NOT_READABLE
+    )
+
+
 index_knowledge_source = create_background_task(
     celery_app,
     name=INDEX_KNOWLEDGE_SOURCE_TASK_NAME,
     work_kind=KNOWLEDGE_SOURCE_INDEXING,
     service_function=_index_source,
     failure_function=_finish_failed_source,
+    is_expected_failure=_is_expected_failure,
     timeout_seconds=INDEXING_TIMEOUT_SECONDS,
 )
 

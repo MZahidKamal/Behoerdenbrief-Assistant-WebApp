@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.65
+**Document Version:** 2.66
 **Status:** Draft
-**Last updated:** 2026-12-31
+**Last updated:** 2027-01-01
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -2119,7 +2119,7 @@ Total: 467 tasks.
   - Note: Decided by the developer on 2026-12-31 (MEMORY D-279, RAG §3.2): the sources of the Jobcenter, the Agentur für Arbeit, the Familienkasse and the Wohngeldstelle become text blocks of our own. They are written from the facts and not copied, each with the link and the date of reading. tk.de and verwaltung.bund.de are unclear, so they are treated the same way until there is an answer. gesetze-im-internet.de may be crawled. This decision goes before the older Notes above where they speak of crawling these sites
   - Note: The developer asks arbeitsagentur.de and bmwsb.bund.de for permission by hand; the reviewer writes the texts. No crawl of these two sites without a written permission. With a permission, a text block can become a web page again
   - Note: To solve here: a text block has no `source_url` (DATA_MODEL §3.3), so the link and the date stand in its text, and the seed needs another natural key for it, for example the authority with the title. A text block is not read again by itself: plan how somebody checks it when the official page changes
-  - Note: Done on 2026-12-31 (MEMORY D-391): 61 pages with one section each, 21 texts of our own, the table `seed_records` with a fixed key for each entry, and the interval. MEMORY K-110 and K-118 are closed. The texts are written only from the pages of the law; the other sites were not opened. The last part of "Done when", the local indexing, is a part of T-193: here the indexing ran only in tests, with a fake for the embeddings
+  - Note: Done on 2026-12-31 (MEMORY D-391): 61 pages with one section each (63 since the free part of T-193), 21 texts of our own, the table `seed_records` with a fixed key for each entry, and the interval. MEMORY K-110 and K-118 are closed. The texts are written only from the pages of the law; the other sites were not opened. The last part of "Done when", the local indexing, is a part of T-193: here the indexing ran only in tests, with a fake for the embeddings
 
 - [ ] **T-193** **[Check K-28]** · Seed pages give enough text
   - Part: backend
@@ -2127,9 +2127,11 @@ Total: 467 tasks.
   - Depends on: T-192
   - Read: RAG §3.2, §4
   - Learn: Checking crawled content before relying on it
-  - Note: Run the migration and the seed on the local database first; T-192 used only the TestDB. Then all 82 sources wait at once, and the job for stuck work sends at most 100 of them. Real embeddings cost money, so this waits for the reset of the spend cap and needs an approval of its own (MEMORY D-391)
+  - Note: Run the migration and the seed on the local database first; T-192 used only the TestDB. Then all 84 sources wait at once, and the job for stuck work sends at most 100 of them. Real embeddings cost money, so this waits for the reset of the spend cap and needs an approval of its own (MEMORY D-391)
   - Note: Every page was read once with our crawler on 2026-12-31, without the database: no redirect, no linked PDF, 1 to 6 chunks. Three pages have fewer than 500 characters, § 137 SGB III, § 66 EStG and § 355 AO. They are complete; the small share of kept text comes from the menus (MEMORY D-391)
   - Note: Check here with real vectors that typical questions find the right text at the first place. The tests of T-192 prove only the first three chunks of the full-text part (MEMORY D-391)
+  - Note: The free part is done on 2027-01-01: two more pages (§ 48 SGB V, § 161 SGB III) and three texts with more facts (how long Krankengeld is paid, when the claim to Arbeitslosengeld ends, Kindergeld for EU citizens). Still open, so this task stays open: the local run with the real model, after the reset of the spend cap and with an approval of its own (MEMORY D-391)
+  - Note: Check here too: a question about Kindergeld in the first three months in Germany must find our text before or together with the section § 62 EStG, and the answer must not state the exclusion as valid (MEMORY D-391)
 
 - [x] **T-194** · Search query validation
   - Part: backend
@@ -2415,6 +2417,7 @@ Total: 467 tasks.
   - Note: The view of an original page trusts `is_letter_scanned` in `features/letters/service.py`: it reads from the status, the step and the error code whether all pages have passed the scan. If this task changes when a file counts as scanned, for example with a new step or error code, or a step `reading` before the end of the scan, it changes this function too (MEMORY D-226)
   - Note: Built with `create_background_task` (MEMORY D-273). `processing_step` is saved in its own short transaction on a second session, so the polling frontend sees it while the work runs. The work transaction must not write or lock the letter row before its end, else the second session waits for it. A final failure with a retryable code, `authority_not_supported` or `transaction_limit_reached` also sets `transactions.transaction_status` to `failed`, in the same transaction as the failure of the letter (API_DESIGN §4.5); the shared code gets a small extension point for this in this task.
   - Note: Open point, to decide before the code of this task: the work is one transaction, so a temporary error in a late step repeats all earlier AI steps and their cost. Decide whether finished steps are saved in between and skipped by the next start (MEMORY D-273). In both cases, child rows of the letter are written only at the end of the work or in short transactions of their own, because saving a child row locks the letter weakly until the commit, and a user who deletes the letter would wait for the AI work; a test deletes the letter while the work runs.
+  - Note: A letter that nobody can read (`letter_unreadable`) is an expected failure: its last log line is a `WARNING`, so it sends no error report. Pass a function for this as `is_expected_failure` to `create_background_task` (MEMORY K-135)
   - Note: The scan uses `ClamdMalwareScannerAdapter` (T-138, MEMORY D-214). An infected file is deleted and the letter fails with `malware_detected`. The delays between the retries must together be longer than a restart and a reload of the scanner (measured: 7 s and 11 s) and than the first download of the signatures (23 s with a fast connection, minutes with a slow one). A file that is "not fully scanned" is handled like a refused file, never like a clean one; proposal: `letter_unreadable`, to be confirmed in this task.
   - Note: Open point, to decide in this task: `record_token_usage` (T-146) writes in the caller's transaction. When the work rolls back, the usage row is lost although the model call cost money. Decide how the cost of failed attempts is kept (MEMORY D-216). Since T-153 the result and the final error of `LlmClient` hold every started call (`calls`). `token_usages` takes one row for each and has `used_fallback`. A call without counts is saved with `token_counts_complete = false`, so it never looks free (built with T-165, MEMORY D-343).
   - Note: To decide before the first real letter: how paid calls are kept when the task is cancelled by its time limit, or when our own code fails after a paid call. The list `calls` is lost in both cases, also for the running round of a tool-calling loop. The finished rounds of a loop are saved already (MEMORY D-342, D-343)
@@ -4030,6 +4033,7 @@ Total: 467 tasks.
   - Read: PRD §11
   - Learn: Verifying a release
   - Note: Send one test error from the real server and look at it in Sentry: it must hold only the fields of SECURITY §15, no IP address and no place, and the short commit id as release (T-368, MEMORY D-380)
+  - Note: To build before the launch: one `ERROR` line for each crawl round in which an unusually large share of the sources fails. Without it nobody gets a report when all web pages are gone at once (MEMORY K-138)
 
 
 ### M22 Legal and Launch
@@ -4076,8 +4080,9 @@ Total: 467 tasks.
   - Note: T-464 is done: a logout ends after at most 3 seconds (MEMORY D-355). T-467 is done: each request to Supabase Auth ends after 10 seconds, and a refresh that was cut off logs nobody out (MEMORY D-356)
   - Note: Before the launch, test on a real Supabase server: the refresh token directly before the active one still works after more than 10 seconds, and two requests with the same token at the same moment do not end the session. Use only a test account, and never print a token (MEMORY D-356)
   - Note: Before the launch, test `/mcp` behind the real proxy: `Host`, client address, body limit and time limit (MEMORY D-277)
-  - Note: Before the launch, the `ERROR` lines of expected failures are `WARNING` lines, so they give no error report (MEMORY K-135)
+  - Note: MEMORY K-135 is done: the log lines of expected failures are `WARNING` lines, so they give no error report. Open before the launch is MEMORY K-138: a report when many sources fail at once (T-378)
   - Note: Before the launch, the reviewer reads all 21 text blocks of `server_side/seed/texts/` again: every section that a text names is compared with its page of that day, and every link to an official page is opened by hand. A changed text comes into a database that has it already only through the admin panel (RAG §3.2, MEMORY D-391)
+  - Note: Before the launch, check whether § 62 Abs. 1a EStG has been changed. The change is planned with the Jahressteuergesetz 2026 (Bundestag paper 21/6786, answer 12). Then correct the text `familienkasse-kindergeld-beantragen`, which says that the law still names the exclusion (MEMORY D-391)
 
 - [ ] **T-394** **[Developer]** · Switch the repository to private
   - Part: other
@@ -4355,3 +4360,4 @@ Total: 467 tasks.
 | 2026-12-31 | 2.63 | Decisions of the developer (MEMORY D-279): T-192 has a new "Done when" (web pages only from gesetze-im-internet.de, all others as our own text blocks); T-374 stays on Supabase Free, with Notes about our own backup, the retention, a warning and the pause; T-372 and T-373: the hosting is decided before T-374 |
 | 2026-12-31 | 2.64 | T-192 done (MEMORY D-391, K-110, K-118); Notes in T-193 (local run, first place with real vectors) and T-382 (the text blocks are read again) |
 | 2026-12-31 | 2.65 | Notes in T-192 and T-193: 61 pages and 82 sources, with § 31b SGB II (MEMORY D-391) |
+| 2027-01-01 | 2.66 | T-193 stays open: its free part is done, 63 pages and 84 sources, and one more check for the local run; Notes in T-219 (`letter_unreadable`), T-378 (MEMORY K-138) and T-382 (K-135 done; has § 62 EStG been changed?) |

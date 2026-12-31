@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.49
+**Document Version:** 0.50
 **Status:** Draft
-**Last updated:** 2026-12-31
+**Last updated:** 2027-01-01
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -326,7 +326,7 @@ Structure and the general frontend rules: **ARCHITECTURE §6**. In addition:
 | Unexpected error | Do not catch it in feature code; it reaches the global handler (`500 internal_error`) and Sentry |
 | `except` blocks | Only for specific exception types; never `except Exception: pass`; when re-raising, use `raise … from error` |
 | External services | Integrations turn provider errors into the project's own exceptions (`LlmUnavailableError`, `StorageUnavailableError`, …); no provider exception type leaks into services |
-| Background tasks | A failed task sets `failed` and an `error_code` from API_DESIGN §3.4. Only temporary errors are retried: 3 times, after about 10, 20 and 40 seconds. Temporary is an error class of an integration that extends `TemporaryError` (`app/core/exceptions.py`; timeouts, network, storage, email, push) and a lost database connection. Not retried: validation and business errors, unexpected errors, and our own time limit, because a second long AI run would cost again. A retry is one `WARNING`, a final failure one `ERROR` with the traceback (MEMORY D-273) |
+| Background tasks | A failed task sets `failed` and an `error_code` from API_DESIGN §3.4. Only temporary errors are retried: 3 times, after about 10, 20 and 40 seconds. Temporary is an error class of an integration that extends `TemporaryError` (`app/core/exceptions.py`; timeouts, network, storage, email, push) and a lost database connection. Not retried: validation and business errors, unexpected errors, and our own time limit, because a second long AI run would cost again. A retry is one `WARNING`, a final failure one `ERROR` with the traceback, or one `WARNING` with the traceback when the task names it as expected (`is_expected_failure`, MEMORY D-273, K-135) |
 | Messages | Exception messages and `detail` are English and never contain personal data or letter content |
 
 ## 8. Logging
@@ -338,7 +338,7 @@ What may and may not be logged: **SECURITY §15**. In addition:
 | Logger | `logging.getLogger(__name__)` with the setup from `core/logging.py`; never `print` |
 | Format | JSON lines in production, readable text locally; every line has time, level, logger, message, and the request id or task id |
 | Values | Pass ids, statuses and counts as structured fields (`extra={"letter_id": …}`), never formatted into messages |
-| Levels | `DEBUG` local details · `INFO` important state changes (letter ready, version locked, source indexed) · `WARNING` handled problems (retry, fallback model used, weak retrieval) · `ERROR` failed task or request · `CRITICAL` the app cannot work (database or encryption keys missing) |
+| Levels | `DEBUG` local details · `INFO` important state changes (letter ready, version locked, source indexed) · `WARNING` handled problems (retry, fallback model used, weak retrieval) and the expected failures of MEMORY K-135 · `ERROR` every other failed task or request · `CRITICAL` the app cannot work (database or encryption keys missing) |
 | httpx and httpcore | `configure_logging` sets the loggers of httpx and httpcore to `WARNING`, whatever `LOG_LEVEL` says. At `INFO` httpx writes the full address of every request, and an address can hold a user id (storage paths, admin calls to Supabase Auth). At `DEBUG` httpcore writes IP addresses and headers. An integration writes its own line: operation, status and error code, never the address (MEMORY D-212, D-221) |
 | pypdf | `configure_logging` sets the logger of pypdf to `CRITICAL`, whatever `LOG_LEVEL` says. Its warnings can repeat values of the file, so text of a letter. Our code says in its own words that a PDF is not allowed (MEMORY D-213) |
 | python-multipart | `configure_logging` sets the logger `python_multipart` to `CRITICAL`, whatever `LOG_LEVEL` says. The library reads the forms, and its lines can hold parts of the body, so content of a letter (SECURITY §8) |
@@ -500,3 +500,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-30 | 0.47 | §5: the oldest browsers for the app code (T-464, MEMORY D-355) |
 | 2026-12-30 | 0.48 | §1.5: `npm run test:full-stack` (T-358, MEMORY D-166) |
 | 2026-12-31 | 0.49 | §10.3: Allure for the Playwright tests: labels from one table, `test.step` as step, what the public results may hold (T-359, MEMORY D-167) |
+| 2027-01-01 | 0.50 | §7, §8: an expected failure is a `WARNING`, every other final failure stays an `ERROR` (MEMORY K-135) |

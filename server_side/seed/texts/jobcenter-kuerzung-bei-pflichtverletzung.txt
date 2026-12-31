@@ -1,10 +1,10 @@
 Anhörung wegen einer Kürzung beim Jobcenter
 
 Das Jobcenter kann das Grundsicherungsgeld (früher Bürgergeld) kürzen, wenn eine
-Person ihre Pflichten verletzt (§ 31a SGB II). Vorher kommt meistens eine Anhörung.
-Dieser Brief ist noch keine Entscheidung.
+Person ihre Pflichten verletzt (§ 31a SGB II). Vorher kommt meistens eine Anhörung. Sie
+ist noch keine Entscheidung.
 
-Was eine Pflichtverletzung ist
+Pflichtverletzungen
 
 Eine Pflichtverletzung liegt zum Beispiel vor, wenn Personen, die arbeiten können,
 trotz schriftlicher Belehrung oder Kenntnis der Folgen (§ 31 SGB II):
@@ -14,7 +14,7 @@ trotz schriftlicher Belehrung oder Kenntnis der Folgen (§ 31 SGB II):
 - eine zumutbare Maßnahme, einen Integrationskurs oder einen berufsbezogenen
   Deutschkurs nicht antreten oder abbrechen.
 
-Was Sie tun können
+Ihre Antwort
 
 Vor der Entscheidung muss die Person sich zu den wichtigen Tatsachen äußern können
 (§ 24 SGB X). Das soll persönlich möglich sein, wenn sie es verlangt, bei einer
@@ -24,7 +24,7 @@ bekannten psychischen Erkrankung oder wenn sie sich schriftlich nicht äußern k
 Gab es einen wichtigen Grund für das Verhalten, liegt keine Pflichtverletzung vor. Die
 Person muss den Grund nennen und nachweisen (§ 31 SGB II).
 
-Wie hoch die Kürzung ist
+Höhe der Kürzung
 
 Das Grundsicherungsgeld sinkt um 30 Prozent des Regelbedarfs. Auch mehrere Kürzungen
 dürfen zusammen nicht höher sein. Das Geld für Miete und Heizung darf dadurch nicht
@@ -34,26 +34,27 @@ Wer eine zumutbare Arbeit, die er wirklich sofort anfangen könnte, mit Absicht
 verweigert, verliert den ganzen Regelbedarf. Das Geld für die Wohnung soll dann direkt
 an den Vermieter gehen (§ 31a SGB II).
 
-Beginn und Dauer der Kürzung
+Beginn und Dauer
 
 Die Kürzung beginnt mit dem nächsten Kalendermonat, nachdem der Bescheid wirksam
 geworden ist. Bei einer Sperrzeit beginnt sie schon mit der Sperrzeit. Sie dauert drei
-Monate (§ 31b SGB II).
+Monate (§ 31b SGB II), bei einer Sperrzeit wegen eines versäumten Termins einen Monat
+(§ 32 SGB II).
 
 Der Verlust des ganzen Regelbedarfs endet nach einem Monat, wenn man die Arbeit nicht
 mehr anfangen kann, spätestens nach zwei Monaten. Das Jobcenter darf eine Kürzung nur
 innerhalb von sechs Monaten nach der Pflichtverletzung feststellen (§ 31b SGB II).
 
-Wann eine Kürzung wegfällt
+Ende der Kürzung
 
-Erfüllt die Person ihre Pflicht oder erklärt sie sich ernsthaft und dauerhaft dazu
-bereit, muss die Kürzung aufgehoben werden (§ 31a SGB II), aber frühestens nach einem
-Monat (§ 31b SGB II). Bei einer außergewöhnlichen Härte gibt es keine Kürzung (§ 31a
-SGB II).
+Bei außergewöhnlicher Härte gibt es keine Kürzung. Erfüllt die Person ihre Pflicht
+oder erklärt sie sich ernsthaft und dauerhaft dazu bereit, muss die Kürzung aufgehoben
+werden (§ 31a SGB II), aber frühestens nach einem Monat (§ 31b SGB II).
 
 Rechtsgrundlagen und amtliche Seite
 
-Dieser Text beruht auf § 31 SGB II, § 31a SGB II, § 31b SGB II und § 24 SGB X.
+Dieser Text beruht auf § 31 SGB II, § 31a SGB II, § 31b SGB II, § 32 SGB II und § 24
+SGB X.
 
 Alle Einzelheiten stehen auf der amtlichen Seite:
 https://www.arbeitsagentur.de/grundsicherung/pflichten-verstehen-und-beachten/rechte-pflichten-minderungen
