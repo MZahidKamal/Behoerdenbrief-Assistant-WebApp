@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.94
+**Document Version:** 2.95
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -2133,7 +2133,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: API_DESIGN §4.5; RAG §7.1, §7.3, §7.5, §7.8, §8.3; ARCHITECTURE §4.2, §7.2, §7.11, §11.1; SECURITY §16.3; `explanation_chat_v1.md`, `scripts/try_explanation_chat.py`; TASKS T-354, T-416, T-420; MEMORY D-254, D-337, D-345, D-346, D-348, D-371, K-126
 
 #### D-391 · 2026-12-31 · T-192: the sources of the six launch authorities, and a record of what the seed has done
-- Status: pending; source of the decisions: the reviewer. "Chosen in the work" marks the rest.
+- Status: confirmed by the reviewer on 2026-12-31, after the check of the texts and with the corrections of this check
 - Decision, records: the table `seed_records` holds the fixed `seed_key` of each authority and each source, the id of its row and `created_at`. A recorded key is never inserted again. This closes K-110: a renamed, changed or deleted row does not come back.
 - Decision, existing database: an authority with the same name (case ignored), a web page with the same address and a text with the same title only get their record and stay unchanged. A source goes to the authority of the recorded id. When this row is gone, the source is left out and named in the output.
 - Decision, web pages: only single sections of `www.gesetze-im-internet.de`, never an index or a whole law. The seed accepts only this exact host, and tests with tricks prove it. A section that several authorities need is a source for each of them, because a search sees only one authority.
@@ -2142,7 +2142,8 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Chosen in the work: `row_id` has no foreign key, because the record must outlive its row, and `reject_update()` refuses every change of a record.
 - Chosen in the work: the interval of 30 days comes from the constant `RECRAWL_INTERVAL_DEFAULT_DAYS` (D-219) and not from the seed file.
 - Chosen in the work: `seed_key` has a fixed form, and the key of a source holds the name of its authority, so a source cannot stand under the wrong authority without a message.
-- Result: 60 pages (TK 11, Jobcenter 13, Agentur für Arbeit 10, Wohngeldstelle 10, Wohnungsamt 6, Familienkasse 10) and 21 texts. The 13 are one more than planned, because § 7b SGB II (three missed appointments in a row) came in after reading.
+- Result: 61 pages (TK 11, Jobcenter 14, Agentur für Arbeit 10, Wohngeldstelle 10, Wohnungsamt 6, Familienkasse 10) and 21 texts. The 14 are two more than planned: § 7b SGB II (three missed appointments in a row) came in after reading, and § 31b SGB II (start and duration of a reduction) after the check of the texts.
+- Found in the check of the texts: `jobcenter-kuerzung-bei-pflichtverletzung` named no duration of the reduction and left out that it can be lifted only after one month, because § 31b SGB II was not among the pages. Ten more texts named a consequence without its start, its duration, its end or a condition, and were completed too.
 - Known limits: a changed text in the file does not reach a database that has it already. An authority renamed before the first seed with records comes once more. The downgrade forgets the records.
 - Tested: only the TestDB, a saved law page and a fake for the embeddings. The words of 17 questions find the right text in the first three chunks; the first place needs real vectors (T-193). No crawl into a database and no paid call.
 - Reason: Rules in the task prompt. The terms of use allow only one site for the crawler (D-279).
@@ -3829,3 +3830,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-31 | 2.92 | D-279 (platforms, processors and seed sites, pending); §5 filled, with new columns for the agreement, the transfer and its legal basis; K-09 and K-11 done; answers in K-10, K-12, K-13, K-16, K-17, K-22, K-36, K-37, K-98, K-123, K-128 and K-129 |
 | 2026-12-31 | 2.93 | D-279: three points confirmed by the developer (hosting decided before T-374, Supabase Free with its risks, own text blocks for the seed sites); K-123: the three groups of the abuse monitoring; K-11: price of Mailjet corrected; K-36, K-37, K-98, K-129; §5: a row for netcup |
 | 2026-12-31 | 2.94 | D-391: the sources of the seed and the records of the seed (T-192, pending); K-110 and K-118 done |
+| 2026-12-31 | 2.95 | D-391 confirmed after the check of the texts: 61 pages with § 31b SGB II, eleven texts corrected (T-192) |

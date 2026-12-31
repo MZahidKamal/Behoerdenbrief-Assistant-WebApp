@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.61
+**Document Version:** 0.62
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -1377,7 +1377,7 @@ Initial data comes from a versioned file and a command, not from migrations.
 | Known limits | A changed title, address or text in the file does not reach a database that has the entry already; an admin changes it there. An authority that was renamed before the first seed with records is inserted once more. The downgrade of the migration forgets the records |
 | Transaction | Everything in one transaction, so a failed seed saves nothing. It first takes an advisory lock; a second seed waits for it and then finds the plans of the first one (MEMORY D-223) |
 | Stripe | The seed writes database rows only. Missing Stripe products and prices are created by the worker task `create_missing_stripe_prices` (Stripe keys stay in Render) |
-| Crawling | Seeded URL sources get `indexing_status = pending`; the job for stuck work sends their tasks after about 15 to 20 minutes (ARCHITECTURE §7.9), so CI needs no access to the broker. `recrawl_due_sources` never takes a `pending` source (MEMORY D-331). The first run after T-192 makes 81 sources wait at once |
+| Crawling | Seeded URL sources get `indexing_status = pending`; the job for stuck work sends their tasks after about 15 to 20 minutes (ARCHITECTURE §7.9), so CI needs no access to the broker. `recrawl_due_sources` never takes a `pending` source (MEMORY D-331). The first run after T-192 makes 82 sources wait at once |
 
 **Content of `initial_data.toml`**
 
@@ -1387,7 +1387,7 @@ Initial data comes from a versioned file and a command, not from migrations.
 | `plans` | None: inserted only when no trial plan exists at all, active or not | **Free trial:** `plan_type = trial`, 30 days, 5 transactions per calendar month, `limit_scope = total`, 20 chat messages per letter, active |
 | `plans` + `plan_prices` | None: inserted only when no paid plan exists at all, active or not | **Monthly:** `plan_type = paid`, 15 transactions per calendar month, `limit_scope = total`, 20 chat messages per letter, `499` cents `EUR`, active and current, `stripe_sync_status = pending` |
 | `application_settings` | `setting_key` | `recrawl_interval_days = 30`. It is not in the file: the seed takes the constant `RECRAWL_INTERVAL_DEFAULT_DAYS`, so the number exists only once (MEMORY D-219) |
-| `knowledge_sources` | `seed_key`, the first time `source_url` for a web page and `title` for a text | The sources of RAG §3.2, all `pending`: 60 web pages (`[[web_pages]]`, `source_type = url`), only from gesetze-im-internet.de, and 21 texts of our own (`[[text_blocks]]`, `source_type = text`) with the link and the date of reading inside the text (MEMORY D-279, D-391) |
+| `knowledge_sources` | `seed_key`, the first time `source_url` for a web page and `title` for a text | The sources of RAG §3.2, all `pending`: 61 web pages (`[[web_pages]]`, `source_type = url`), only from gesetze-im-internet.de, and 21 texts of our own (`[[text_blocks]]`, `source_type = text`) with the link and the date of reading inside the text (MEMORY D-279, D-391) |
 
 Development-only test users are not part of the seed; automated tests create their own data.
 
@@ -1456,3 +1456,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-31 | 0.59 | §3.4, §5: composed letters count towards the monthly limit; §3.5, §5: `upload_key` is also the key of a letter from a case, and what this means for unfinished uploads; the place of the lock of the limit (T-418, MEMORY D-384) |
 | 2026-12-31 | 0.60 | §12: the planned seed sources: web pages only from gesetze-im-internet.de, all others as our own text blocks (T-192, MEMORY D-279); the version in the header had stayed at 0.57 |
 | 2026-12-31 | 0.61 | New table `seed_records` (§1, §3.14, §8 – §10); §5, §12: the seed finds authorities and sources by their seed key, the sources and the interval are in the seed, the checks and the known limits (T-192, MEMORY D-391, K-110) |
+| 2026-12-31 | 0.62 | §12: 61 web pages and 82 sources, with § 31b SGB II (T-192, MEMORY D-391) |

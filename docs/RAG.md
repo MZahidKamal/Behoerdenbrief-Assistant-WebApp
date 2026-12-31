@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.55
+**Document Version:** 0.56
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -122,14 +122,14 @@ Recognition notes (in the prompt, §7.9): a Familienkasse letter also shows "Bun
 
 ### 3.2 Launch sources (seed data)
 
-The sources are in `seed/initial_data.toml` (DATA_MODEL §12): 60 web pages with one section of a law each, and 21 text blocks of our own in `seed/texts/` (T-192, MEMORY D-391).
+The sources are in `seed/initial_data.toml` (DATA_MODEL §12): 61 web pages with one section of a law each, and 21 text blocks of our own in `seed/texts/` (T-192, MEMORY D-391).
 
 **Crawled sections, all on www.gesetze-im-internet.de.** A section that several authorities need is a source for each of them, because a search sees only one authority. Never the index of a law and never a whole law. All pages were read once with our crawler on 2026-12-31: no redirect and no linked PDF.
 
 | Authority | Sections |
 |---|---|
 | Techniker Krankenkasse (TK) (11) | SGB V §§ 9, 10, 44, 46, 49, 62, 206, 240; SGB I §§ 60, 66; SGG § 84 |
-| Jobcenter (13) | SGB II §§ 7b, 22, 31, 31a, 32, 37, 39, 41a; SGB I §§ 60, 66; SGB X §§ 24, 50; SGG § 84 |
+| Jobcenter (14) | SGB II §§ 7b, 22, 31, 31a, 31b, 32, 37, 39, 41a; SGB I §§ 60, 66; SGB X §§ 24, 50; SGG § 84 |
 | Agentur für Arbeit (10) | SGB III §§ 38, 137, 141, 159, 309; SGB I §§ 60, 66; SGB X §§ 24, 50; SGG § 84 |
 | Wohngeldstelle (10) | WoGG §§ 3, 7, 22, 23, 25, 27, 28; SGB I § 66; SGB X § 50; VwGO § 70 |
 | Wohnungsamt (6) | WoFG §§ 9, 21, 27, 32; VwGO §§ 68, 70 |
@@ -944,3 +944,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-31 | 0.53 | §3.2: robots.txt and terms of use of the five seed sites, one result for each, and candidates for Wohngeld and the Wohnberechtigungsschein (T-191, MEMORY D-279); the version in the header had stayed at 0.51 |
 | 2026-12-31 | 0.54 | §3.2: decided how each source comes in: only gesetze-im-internet.de is crawled, all others are text blocks of our own with a link and a date (T-192, MEMORY D-279) |
 | 2026-12-31 | 0.55 | §3.2: the real list of the 60 crawled sections and the 21 text blocks, how a text block is checked, and which addresses are only links; the dead Wohngeld address and the index of the WoGG are gone (T-192, MEMORY D-391) |
+| 2026-12-31 | 0.56 | §3.2: § 31b SGB II is the 61st crawled section, so the Jobcenter has 14 (T-192, MEMORY D-391) |

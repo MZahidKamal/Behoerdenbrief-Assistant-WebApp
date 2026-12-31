@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.64
+**Document Version:** 2.65
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -2119,7 +2119,7 @@ Total: 467 tasks.
   - Note: Decided by the developer on 2026-12-31 (MEMORY D-279, RAG §3.2): the sources of the Jobcenter, the Agentur für Arbeit, the Familienkasse and the Wohngeldstelle become text blocks of our own. They are written from the facts and not copied, each with the link and the date of reading. tk.de and verwaltung.bund.de are unclear, so they are treated the same way until there is an answer. gesetze-im-internet.de may be crawled. This decision goes before the older Notes above where they speak of crawling these sites
   - Note: The developer asks arbeitsagentur.de and bmwsb.bund.de for permission by hand; the reviewer writes the texts. No crawl of these two sites without a written permission. With a permission, a text block can become a web page again
   - Note: To solve here: a text block has no `source_url` (DATA_MODEL §3.3), so the link and the date stand in its text, and the seed needs another natural key for it, for example the authority with the title. A text block is not read again by itself: plan how somebody checks it when the official page changes
-  - Note: Done on 2026-12-31 (MEMORY D-391): 60 pages with one section each, 21 texts of our own, the table `seed_records` with a fixed key for each entry, and the interval. MEMORY K-110 and K-118 are closed. The texts are written only from the pages of the law; the other sites were not opened. The last part of "Done when", the local indexing, is a part of T-193: here the indexing ran only in tests, with a fake for the embeddings
+  - Note: Done on 2026-12-31 (MEMORY D-391): 61 pages with one section each, 21 texts of our own, the table `seed_records` with a fixed key for each entry, and the interval. MEMORY K-110 and K-118 are closed. The texts are written only from the pages of the law; the other sites were not opened. The last part of "Done when", the local indexing, is a part of T-193: here the indexing ran only in tests, with a fake for the embeddings
 
 - [ ] **T-193** **[Check K-28]** · Seed pages give enough text
   - Part: backend
@@ -2127,7 +2127,7 @@ Total: 467 tasks.
   - Depends on: T-192
   - Read: RAG §3.2, §4
   - Learn: Checking crawled content before relying on it
-  - Note: Run the migration and the seed on the local database first; T-192 used only the TestDB. Then all 81 sources wait at once, and the job for stuck work sends at most 100 of them. Real embeddings cost money, so this waits for the reset of the spend cap and needs an approval of its own (MEMORY D-391)
+  - Note: Run the migration and the seed on the local database first; T-192 used only the TestDB. Then all 82 sources wait at once, and the job for stuck work sends at most 100 of them. Real embeddings cost money, so this waits for the reset of the spend cap and needs an approval of its own (MEMORY D-391)
   - Note: Every page was read once with our crawler on 2026-12-31, without the database: no redirect, no linked PDF, 1 to 6 chunks. Three pages have fewer than 500 characters, § 137 SGB III, § 66 EStG and § 355 AO. They are complete; the small share of kept text comes from the menus (MEMORY D-391)
   - Note: Check here with real vectors that typical questions find the right text at the first place. The tests of T-192 prove only the first three chunks of the full-text part (MEMORY D-391)
 
@@ -4354,3 +4354,4 @@ Total: 467 tasks.
 | 2026-12-31 | 2.62 | T-191 done (MEMORY D-279); T-372 and T-373 stay open, with Notes about what is missing and the list for the developer; the measurement of a large export moved from T-372 to T-375; Notes in T-192, T-374, T-375, T-376 and T-377 |
 | 2026-12-31 | 2.63 | Decisions of the developer (MEMORY D-279): T-192 has a new "Done when" (web pages only from gesetze-im-internet.de, all others as our own text blocks); T-374 stays on Supabase Free, with Notes about our own backup, the retention, a warning and the pause; T-372 and T-373: the hosting is decided before T-374 |
 | 2026-12-31 | 2.64 | T-192 done (MEMORY D-391, K-110, K-118); Notes in T-193 (local run, first place with real vectors) and T-382 (the text blocks are read again) |
+| 2026-12-31 | 2.65 | Notes in T-192 and T-193: 61 pages and 82 sources, with § 31b SGB II (MEMORY D-391) |
