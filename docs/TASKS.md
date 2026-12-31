@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.63
+**Document Version:** 2.64
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -2107,7 +2107,7 @@ Total: 467 tasks.
   - Note: Seen on 2026-12-24: robots.txt allows the crawler on all seven pages that were read (MEMORY D-078). The old Wohngeld address of bmwsb.bund.de answers 404; candidates are https://www.bmwsb.bund.de/DE/wohnen/wohngeld/wohngeld-plus/wohngeld-plus_node.html and https://www.bmwsb.bund.de/SharedDocs/faqs/DE/wohnen/wohngeld/wohngeld-faq-liste.html, so check their terms of use too
   - Note: Done on 2026-12-31. The result per site is in RAG §3.2 (our reading, not legal advice): gesetze-im-internet.de allowed; arbeitsagentur.de and bmwsb.bund.de not allowed without permission; tk.de and verwaltung.bund.de unclear. Both Wohngeld pages answer and have text without JavaScript (MEMORY D-279, K-36, K-37)
 
-- [ ] **T-192** · Seed sources of the six launch authorities and the re-crawl interval
+- [x] **T-192** · Seed sources of the six launch authorities and the re-crawl interval
   - Part: backend
   - Done when: The seed adds the sources of RAG §3.2 for all six authorities (`pending`) and `recrawl_interval_days = 30` only if missing: the pages of gesetze-im-internet.de as URL sources (crawl due now), all others as our own text blocks, each with the link to the official page and the date of reading; no address of another site is in the seed as a URL source, and a test checks this; locally the worker indexes them
   - Depends on: T-116, T-188, T-191
@@ -2119,6 +2119,7 @@ Total: 467 tasks.
   - Note: Decided by the developer on 2026-12-31 (MEMORY D-279, RAG §3.2): the sources of the Jobcenter, the Agentur für Arbeit, the Familienkasse and the Wohngeldstelle become text blocks of our own. They are written from the facts and not copied, each with the link and the date of reading. tk.de and verwaltung.bund.de are unclear, so they are treated the same way until there is an answer. gesetze-im-internet.de may be crawled. This decision goes before the older Notes above where they speak of crawling these sites
   - Note: The developer asks arbeitsagentur.de and bmwsb.bund.de for permission by hand; the reviewer writes the texts. No crawl of these two sites without a written permission. With a permission, a text block can become a web page again
   - Note: To solve here: a text block has no `source_url` (DATA_MODEL §3.3), so the link and the date stand in its text, and the seed needs another natural key for it, for example the authority with the title. A text block is not read again by itself: plan how somebody checks it when the official page changes
+  - Note: Done on 2026-12-31 (MEMORY D-391): 60 pages with one section each, 21 texts of our own, the table `seed_records` with a fixed key for each entry, and the interval. MEMORY K-110 and K-118 are closed. The texts are written only from the pages of the law; the other sites were not opened. The last part of "Done when", the local indexing, is a part of T-193: here the indexing ran only in tests, with a fake for the embeddings
 
 - [ ] **T-193** **[Check K-28]** · Seed pages give enough text
   - Part: backend
@@ -2126,6 +2127,9 @@ Total: 467 tasks.
   - Depends on: T-192
   - Read: RAG §3.2, §4
   - Learn: Checking crawled content before relying on it
+  - Note: Run the migration and the seed on the local database first; T-192 used only the TestDB. Then all 81 sources wait at once, and the job for stuck work sends at most 100 of them. Real embeddings cost money, so this waits for the reset of the spend cap and needs an approval of its own (MEMORY D-391)
+  - Note: Every page was read once with our crawler on 2026-12-31, without the database: no redirect, no linked PDF, 1 to 6 chunks. Three pages have fewer than 500 characters, § 137 SGB III, § 66 EStG and § 355 AO. They are complete; the small share of kept text comes from the menus (MEMORY D-391)
+  - Note: Check here with real vectors that typical questions find the right text at the first place. The tests of T-192 prove only the first three chunks of the full-text part (MEMORY D-391)
 
 - [x] **T-194** · Search query validation
   - Part: backend
@@ -4073,6 +4077,7 @@ Total: 467 tasks.
   - Note: Before the launch, test on a real Supabase server: the refresh token directly before the active one still works after more than 10 seconds, and two requests with the same token at the same moment do not end the session. Use only a test account, and never print a token (MEMORY D-356)
   - Note: Before the launch, test `/mcp` behind the real proxy: `Host`, client address, body limit and time limit (MEMORY D-277)
   - Note: Before the launch, the `ERROR` lines of expected failures are `WARNING` lines, so they give no error report (MEMORY K-135)
+  - Note: Before the launch, the reviewer reads all 21 text blocks of `server_side/seed/texts/` again: every section that a text names is compared with its page of that day, and every link to an official page is opened by hand. A changed text comes into a database that has it already only through the admin panel (RAG §3.2, MEMORY D-391)
 
 - [ ] **T-394** **[Developer]** · Switch the repository to private
   - Part: other
@@ -4348,3 +4353,4 @@ Total: 467 tasks.
 | 2026-12-31 | 2.61 | T-421 done (MEMORY D-357); Notes in T-242 (link to the source letter), T-244, T-414 and T-422 (refresh the cases); the version in the header had stayed at 2.58 |
 | 2026-12-31 | 2.62 | T-191 done (MEMORY D-279); T-372 and T-373 stay open, with Notes about what is missing and the list for the developer; the measurement of a large export moved from T-372 to T-375; Notes in T-192, T-374, T-375, T-376 and T-377 |
 | 2026-12-31 | 2.63 | Decisions of the developer (MEMORY D-279): T-192 has a new "Done when" (web pages only from gesetze-im-internet.de, all others as our own text blocks); T-374 stays on Supabase Free, with Notes about our own backup, the retention, a warning and the pause; T-372 and T-373: the hosting is decided before T-374 |
+| 2026-12-31 | 2.64 | T-192 done (MEMORY D-391, K-110, K-118); Notes in T-193 (local run, first place with real vectors) and T-382 (the text blocks are read again) |

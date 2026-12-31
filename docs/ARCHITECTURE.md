@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.71
+**Document Version:** 1.72
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -168,6 +168,7 @@ server_side/
 │   ├── main.py                       # App factory, middleware, router registration, /health, MCP route /mcp
 │   ├── command_line.py               # Developer commands, e.g. promote_user_to_admin, run_mcp_server_local
 │   ├── initial_data_seed.py          # Seed data: checks seed/initial_data.toml, inserts only missing rows (DATA_MODEL §12)
+│   ├── initial_knowledge_sources.py  # Seed data: the rules and the insert of the web pages and our own texts (RAG §3.2)
 │   ├── tool_registry.py              # Collects the AI tools from the features' tools.py, each marked public or user_scoped; gives each step its tool list and the MCP server only the public tools; no service imports it (§7.11)
 │   ├── core/                         # Cross-cutting, no business logic
 │   │   ├── config.py                 # Settings from environment variables
@@ -254,6 +255,7 @@ server_side/
 │   │   ├── cases/                    # Cases per user and authority: reference numbers and contact history from confirmed headers
 │   │   ├── downloads/                # Gives out one stored file for a one-time download token
 │   │   ├── file_deletion/            # Files whose rows are deleted: remembers their places and deletes them (§7.4)
+│   │   ├── initial_data/             # Remembers which entries of the seed file came in once (DATA_MODEL §3.14)
 │   │   ├── knowledge/                # Sources, crawling, ingestion, chunks, retrieval (RAG)
 │   │   ├── letters/                  # Upload and composed letters, pages, extracted text, header versions, translation, explanation, letter chat, deadline correction
 │   │   ├── replies/                  # Bengali preview, reply chat, draft, versions, download, email
@@ -290,7 +292,8 @@ server_side/
 │       └── reply_letter.html         # DIN 5008 template for WeasyPrint (fixed parts: RAG §7.6)
 ├── migrations/                       # Alembic
 ├── seed/
-│   └── initial_data.toml             # Seed data (DATA_MODEL §12)
+│   ├── initial_data.toml             # Seed data (DATA_MODEL §12)
+│   └── texts/                        # Our own German texts, one file for each text block (RAG §3.2)
 ├── scripts/                          # Repository scripts, standard library only; not part of the Docker image
 │   └── update_task_progress.py       # Builds the progress view docs/TASK.md from docs/TASKS.md (RULES §11.4)
 ├── tests/                            # Mirrors app/ structure (see §9)
@@ -1820,3 +1823,4 @@ Costs per use: Google models (MEMORY D-339); Stripe 1.5 % + 0.25 € for a stand
 | 2026-12-31 | 1.69 | §6: `features/cases/` in the client tree (T-421, MEMORY D-357); the version in the header had stayed at 1.67 |
 | 2026-12-31 | 1.70 | §13.5: three hosting choices with prices, the sum for a launch, and the answers about regions, deploy hooks, Mailjet and Stripe (T-372, MEMORY D-279) |
 | 2026-12-31 | 1.71 | §13.5: the sums again with Supabase Free, the workspace plan of Render and a server that can be ordered, with the calculation; the lines CX and CPX of Hetzner; backup rows and §13.4: no built-in backups on the Free plan (T-372, T-374, MEMORY D-279) |
+| 2026-12-31 | 1.72 | §5 tree: `initial_knowledge_sources.py`, the feature `initial_data/` and `seed/texts/`; the deployment does not change (T-192, MEMORY D-391) |

@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.54
+**Document Version:** 0.55
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -122,13 +122,28 @@ Recognition notes (in the prompt, §7.9): a Familienkasse letter also shows "Bun
 
 ### 3.2 Launch sources (seed data)
 
-T-192 puts these sources into `seed/initial_data.toml` (DATA_MODEL §12), one block per authority. Until then the file has none.
+The sources are in `seed/initial_data.toml` (DATA_MODEL §12): 60 web pages with one section of a law each, and 21 text blocks of our own in `seed/texts/` (T-192, MEMORY D-391).
+
+**Crawled sections, all on www.gesetze-im-internet.de.** A section that several authorities need is a source for each of them, because a search sees only one authority. Never the index of a law and never a whole law. All pages were read once with our crawler on 2026-12-31: no redirect and no linked PDF.
+
+| Authority | Sections |
+|---|---|
+| Techniker Krankenkasse (TK) (11) | SGB V §§ 9, 10, 44, 46, 49, 62, 206, 240; SGB I §§ 60, 66; SGG § 84 |
+| Jobcenter (13) | SGB II §§ 7b, 22, 31, 31a, 32, 37, 39, 41a; SGB I §§ 60, 66; SGB X §§ 24, 50; SGG § 84 |
+| Agentur für Arbeit (10) | SGB III §§ 38, 137, 141, 159, 309; SGB I §§ 60, 66; SGB X §§ 24, 50; SGG § 84 |
+| Wohngeldstelle (10) | WoGG §§ 3, 7, 22, 23, 25, 27, 28; SGB I § 66; SGB X § 50; VwGO § 70 |
+| Wohnungsamt (6) | WoFG §§ 9, 21, 27, 32; VwGO §§ 68, 70 |
+| Familienkasse (10) | EStG §§ 62, 63, 66, 67, 68, 70; AO §§ 37, 355; BKGG § 6a; SGG § 84 |
+
+**Text blocks (21):** Techniker Krankenkasse (TK) 4, Jobcenter 4, Agentur für Arbeit 4, Wohngeldstelle 3, Wohnungsamt 2, Familienkasse 4. Each has 150 to 400 German words about one topic. Every duty, deadline and consequence names its section, and a text says nothing that no section says. It ends with the sections, the link to the official page and the date on which the law was read. A test checks the length, the sections, the link and the date.
+
+**How a text block is checked:** the app never reads it again by itself. The reviewer compares it with the law at every change of a crawled section that it names, and reads all of them once before the launch (T-382). A corrected file does not change a database that has the text already: an admin changes it there too.
 
 **How each source comes in (decided by the developer on 2026-12-31, MEMORY D-279):**
 
 - **Crawled:** only the pages of gesetze-im-internet.de, with the robots.txt check of §4.
 - **Our own text block:** every other page below, so all sources of the Jobcenter, the Agentur für Arbeit and the Familienkasse, and the pages of the ministry for the Wohngeldstelle and the Wohnungsamt. tk.de and verwaltung.bund.de are unclear and are treated the same way until there is an answer.
-- **How a text block is written:** from the facts of the page, in our own words. No sentence is copied. Each block names the address of the official page and the date of reading. The addresses below are the pages to read and to link, not pages to crawl.
+- **How a text block is written:** in our own words, only from the crawled sections of the law above; T-192 did not open the other sites. No sentence is copied. Each block names the address of the official page and the date of reading. The addresses below are only links for the reader and possible sources after a permission, not pages to crawl.
 - At the same time the developer asks arbeitsagentur.de and bmwsb.bund.de for permission, by hand. No crawl of these two sites without a written permission.
 
 robots.txt of all five sites allows the pages below, and none of the five files has a reservation for text and data mining (read 2026-12-31). The terms of use are a different question, see the table. Since 1 July 2026 the Jobcenter benefit is called **Grundsicherungsgeld** instead of Bürgergeld; Jobcenter letters can still use the old name for a while.
@@ -186,17 +201,15 @@ robots.txt of all five sites allows the pages below, and none of the five files 
 
 | Title | URL |
 |---|---|
-| Wohngeld (Bundesministerium für Wohnen, Stadtentwicklung und Bauwesen) | https://www.bmwsb.bund.de/Webs/BMWSB/DE/themen/stadt-wohnen/wohnraumfoerderung/wohngeld/wohngeld-node.html — **answers 404 (2026-12-24)**, to be replaced in T-192, candidates below |
-| Wohngeldgesetz (WoGG) | https://www.gesetze-im-internet.de/wogg/ |
+| Fragen und Antworten zum Wohngeld (Bundesministerium für Wohnen, Stadtentwicklung und Bauwesen) | https://www.bmwsb.bund.de/SharedDocs/faqs/DE/wohnen/wohngeld/wohngeld-faq-liste.html (its older page, which answers 404 since 2026-12-24, is no longer used) |
 
 **Wohnungsamt** (nationwide information on the Wohnberechtigungsschein)
 
 | Title | URL |
 |---|---|
-| Wohnberechtigungsschein beantragen (Verwaltungsportal des Bundes) | https://verwaltung.bund.de/leistungsverzeichnis/de/leistung/99107022012000 — **almost no text without JavaScript (464 characters, 2026-12-24)**, needs a text block or another official page (T-192) |
-| Wohnraumförderungsgesetz § 27 (Wohnberechtigungsschein) | https://www.gesetze-im-internet.de/wofg/__27.html |
+| Wohnberechtigungsschein beantragen (Verwaltungsportal des Bundes) | https://verwaltung.bund.de/leistungsverzeichnis/de/leistung/99107022012000 — almost no text without JavaScript (464 characters, 2026-12-24), so it is only the link in our two text blocks |
 
-Pages for the text blocks of T-192, read on 2026-12-31. All are on bmwsb.bund.de, so they are only a source of facts and a link in our own text block:
+More pages of bmwsb.bund.de, read on 2026-12-31 in T-191. They are possible sources after a permission; our text blocks do not use their content:
 
 - Wohngeld: [Wohngeld-Plus](https://www.bmwsb.bund.de/DE/wohnen/wohngeld/wohngeld-plus/wohngeld-plus_node.html) and the [questions and answers](https://www.bmwsb.bund.de/SharedDocs/faqs/DE/wohnen/wohngeld/wohngeld-faq-liste.html). Both answer and have their text without JavaScript.
 - Wohnberechtigungsschein: the [questions and answers about social housing](https://www.bmwsb.bund.de/SharedDocs/faqs/DE/buergerkom/SWB/SWB-FAQ-Artikel.html) have their text without JavaScript. They say who gets the certificate and which documents are needed. The limits of income are set by each Land.
@@ -930,3 +943,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-31 | 0.52 | §7.6: what a reply takes from the current confirmed header, read once, and no date line for a letter from a case (T-417, MEMORY D-384) |
 | 2026-12-31 | 0.53 | §3.2: robots.txt and terms of use of the five seed sites, one result for each, and candidates for Wohngeld and the Wohnberechtigungsschein (T-191, MEMORY D-279); the version in the header had stayed at 0.51 |
 | 2026-12-31 | 0.54 | §3.2: decided how each source comes in: only gesetze-im-internet.de is crawled, all others are text blocks of our own with a link and a date (T-192, MEMORY D-279) |
+| 2026-12-31 | 0.55 | §3.2: the real list of the 60 crawled sections and the 21 text blocks, how a text block is checked, and which addresses are only links; the dead Wohngeld address and the index of the WoGG are gone (T-192, MEMORY D-391) |
