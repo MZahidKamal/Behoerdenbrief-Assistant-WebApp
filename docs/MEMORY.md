@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.85
+**Document Version:** 2.91
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -3264,6 +3264,20 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (not chosen): a page load for "Try again", which loses open forms and shows the error page of the browser without a network; `AbortSignal.any`; the page stays in `loading` without a button.
 - Details: `lib/auth-request.ts`, `lib/fresh-access-token.ts`, `lib/supabase.ts`, `lib/session-storage.ts`, `lib/AuthSessionProvider.tsx`; `features/profile/hooks/useTotpFactorChanges.ts`; `tests/e2e/auth-time-limit.spec.ts`; SECURITY §4.2; SCREENS §1.1, §2.3; MEMORY D-145, D-234, D-292, D-355
 
+#### D-357 · 2026-12-31 · The lookup of the cases on the home page (T-421)
+- Status: confirmed by the developer (2026-12-31), with the Bengali texts. "Decision (reviewer)" and "Own choice" mark the source of each.
+- Decision (reviewer), empty: a user without a case, and the first load of the list, see no section. An error of the list is a small card with "Try again".
+- Decision (reviewer), letter: the source is a text with the date of the letter, or a text for a letter without a date, until its page exists (T-242). No button for "Write a new letter" before T-422.
+- Decision (reviewer), links: phone and email are links only when a clean number or one plain address remains; the email address is encoded, so no value can add a subject or a second receiver.
+- Own choice, phone: "(0)" after the country code is left out; a slash counts as a separator only after an area code; 3 to 15 digits. Two numbers in one text stay a text.
+- Own choice, a case that is gone (`404`): its id is left out of the list on this page, so an old list cannot open it again and again. When it was the last case, the title and the message stay, because the user would not see why the section went away.
+- Own choice, error: a user who is known to have no case sees no error when a later reload of the list fails.
+- Own choice, screen readers: the status message about a loaded panel comes only after a choice of the user. When the focused element goes away, the focus moves to the title of the section, or to the title of the page (`useKeptFocus`).
+- Reason: SCREENS S-09 had no state for this section. The values are printed text of a letter, so anything can stand in them.
+- Known limits: the look is a basic part and open for the design round. No visual baseline shows the section, because the mocked list of all other tests is empty.
+- Alternatives (all not chosen): an empty card for a user without a case; a disabled button for the new letter; every phone text as a link.
+- Details: `features/cases/`; `tests/e2e/case-lookup.spec.ts`; SCREENS S-09; DESIGN_HANDOFF §7.10; MEMORY D-322, D-327, D-382, D-383
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -3761,3 +3775,5 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-31 | 2.87 | D-383 confirmed by the developer, with the Bengali word for a case and the third known limit |
 | 2026-12-31 | 2.88 | D-384: letters from a case and the header of a reply (T-417, T-418, pending); K-70 done; D-228: the key and the monthly limit at the end of the lock order; notes at two older decisions about K-70 |
 | 2026-12-31 | 2.89 | D-384 confirmed by the developer |
+| 2026-12-31 | 2.90 | D-357: the lookup of the cases on the home page (T-421, pending); the version in the header had stayed at 2.85 |
+| 2026-12-31 | 2.91 | D-357 confirmed by the developer |

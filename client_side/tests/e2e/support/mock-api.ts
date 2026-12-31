@@ -12,6 +12,7 @@ import {
   userHasVerifiedFactor,
 } from "@/tests/e2e/support/mock-supabase-auth";
 import { dataExportsPath } from "@/tests/support/data-export";
+import { caseListPath } from "@/tests/support/letter-case";
 import { buildSubscriptionOverview } from "@/tests/support/subscription-overview";
 
 // The invented API address of playwright.config.ts; requestApi adds the
@@ -101,6 +102,22 @@ async function refuseMissingSecondFactor(
 }
 
 /**
+ * Answer `GET /api/v1/cases` (useCaseList) with an empty list, so the home
+ * page has no case lookup. It is a route of the context, so a route of the
+ * page wins. mockGetOwnAccount calls it; a test that answers the account in
+ * its own way and opens the home page calls it itself.
+ *
+ * @param page - The Playwright page.
+ */
+export async function mockEmptyCaseList(page: Page): Promise<void> {
+  await page
+    .context()
+    .route(`${apiBaseUrl}${caseListPath}`, (route) =>
+      fulfillJson(route, 200, { items: [] }),
+    );
+}
+
+/**
  * Answer `GET /api/v1/me` (useOwnAccount, useLogIn) with the account, or
  * with 403 `mfa_required` like the server.
  * Other methods on the same path fall through to the next handler, and
@@ -110,7 +127,8 @@ async function refuseMissingSecondFactor(
  * as its default answer. It is a route of the context: a mockGetSubscription
  * of the test wins, also when it was called before. The same is true for the
  * data exports of the profile page and the push devices of the reminders page:
- * there are none by default.
+ * there are none by default. There is also no case, so the home page has no
+ * case lookup.
  *
  * @param page - The Playwright page.
  * @param ownAccount - The account to return.
@@ -129,6 +147,7 @@ export async function mockGetOwnAccount(
     .route(`${apiBaseUrl}/api/v1/me/push-subscriptions`, (route) =>
       fulfillJson(route, 200, { items: [] }),
     );
+  await mockEmptyCaseList(page);
   await page.context().route(
     (url) => url.href === `${apiBaseUrl}${dataExportsPath}`,
     async (route) => {

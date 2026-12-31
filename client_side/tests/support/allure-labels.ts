@@ -38,6 +38,7 @@ export const labelsBySpecFile: Record<string, SpecFileLabels> = {
     feature: "users",
     stories: ["SECURITY §4.2"],
   },
+  "e2e/case-lookup.spec.ts": { feature: "cases", stories: ["C-02", "C-03"] },
   "e2e/complete-profile-page.spec.ts": { feature: "users", stories: ["A-09"] },
   "e2e/data-export.spec.ts": { feature: "users", stories: ["H-06"] },
   "e2e/design-system.spec.ts": { feature: "web_app", stories: ["UI_DESIGN §9"] },

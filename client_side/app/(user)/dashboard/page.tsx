@@ -1,8 +1,8 @@
 /**
  * Home page `/dashboard` (SCREENS S-09; S-09 v2.2 spec.md §2): the title,
  * the message after the profile completion, the links to the profile and the
- * reminder settings, and the usage of this month. The letter cards come with
- * later tasks.
+ * reminder settings, the usage of this month, and the lookup of the own
+ * cases. The letter cards come with later tasks.
  */
 import { ArrowRight, Bell, UserRound } from "lucide-react";
 import type { Metadata } from "next";
@@ -12,9 +12,12 @@ import { useTranslations } from "next-intl";
 import { UserPage, UserPageTitle } from "@/components/ui/UserPage";
 import { ProfileCompletedMessage } from "@/features/billing/components/ProfileCompletedMessage";
 import { UsageCard } from "@/features/billing/components/UsageCard";
+import { CaseLookupSection } from "@/features/cases/components/CaseLookupSection";
 import { reminderSettingsPath } from "@/features/notifications/notification-paths";
 import { profilePath } from "@/features/users/user-navigation";
 import { getPageTitleMetadata } from "@/lib/page-title-metadata";
+
+const pageTitleId = "home-page-title";
 
 // The link cards in their order.
 const linkCards = [
@@ -45,7 +48,7 @@ export default function DashboardPage() {
   const translateDashboard = useTranslations("dashboard");
   return (
     <UserPage>
-      <UserPageTitle title={translateDashboard("title")} />
+      <UserPageTitle id={pageTitleId} title={translateDashboard("title")} />
 
       <ProfileCompletedMessage />
 
@@ -71,6 +74,10 @@ export default function DashboardPage() {
         ))}
         <UsageCard />
       </div>
+
+      {/* The last part of the page: it comes in after its list has loaded,
+          and nothing above it moves. */}
+      <CaseLookupSection pageTitleId={pageTitleId} />
     </UserPage>
   );
 }

@@ -19,6 +19,7 @@ import {
   apiBaseUrl,
   buildOwnAccountResponse,
   mockChangeOwnAccount,
+  mockEmptyCaseList,
   mockGetOwnAccountError,
   mockGetSubscription,
 } from "@/tests/e2e/support/mock-api";
@@ -237,8 +238,9 @@ test("test_retry_button_keeps_focus_during_slow_second_error_and_success", async
 }) => {
   await startLoggedIn(page);
   const ownAccountAnswers = await controlGetOwnAccount(page);
-  // The usage card of the home page.
+  // The usage card and the case lookup of the home page.
   await mockGetSubscription(page, buildSubscriptionOverview());
+  await mockEmptyCaseList(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/dashboard");
   await ownAccountAnswers.answerOldestRequest(429, rateLimitedProblem);

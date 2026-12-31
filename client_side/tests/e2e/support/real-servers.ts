@@ -20,6 +20,8 @@ import {
   test as playwrightTest,
 } from "@playwright/test";
 
+import { caseListPath } from "@/tests/support/letter-case";
+
 // The invented public addresses of playwright.config.ts.
 const authServerAddress = "127.0.0.1:54399";
 const apiServerAddress = "127.0.0.1:54398";
@@ -86,8 +88,10 @@ function readUserId(authorization: string | undefined): string | null {
   return payload.sub;
 }
 
-/** Start one server on a free port. */
-async function startLocalServer(): Promise<{
+/** Start one server on a free port; a test can replace a default answer. */
+async function startLocalServer(
+  defaultAnswers: Record<string, LocalAnswer> = {},
+): Promise<{
   localServer: LocalServer;
   port: number;
   unknownRequests: string[];
@@ -159,7 +163,9 @@ async function startLocalServer(): Promise<{
     }
     const answer = isPreflight
       ? { status: 204 }
-      : (requestAnswer ?? localServer.answers[requestKey]);
+      : (requestAnswer ??
+        localServer.answers[requestKey] ??
+        defaultAnswers[requestKey]);
     if (answer === undefined) {
       unknownRequests.push(requestKey);
     }
@@ -214,7 +220,10 @@ export const test = playwrightTest.extend<RealServerFixtures>({
 
   servers: async ({ hostResolverRules }, runTest) => {
     const auth = await startLocalServer();
-    const api = await startLocalServer();
+    // The home page asks for the cases; by default there are none.
+    const api = await startLocalServer({
+      [`GET ${caseListPath}`]: { status: 200, body: { items: [] } },
+    });
     hostResolverRules.value = [
       `MAP ${authServerAddress} 127.0.0.1:${auth.port}`,
       `MAP ${apiServerAddress} 127.0.0.1:${api.port}`,

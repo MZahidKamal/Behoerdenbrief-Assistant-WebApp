@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.67
+**Document Version:** 1.69
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -418,6 +418,7 @@ client_side/
 ├── features/                   # Mirrors backend domains
 │   ├── users/                  # registration form, its Zod schema and hook; components/AuthFrame.tsx (frame of the auth pages); personal-data-field-schemas.ts (shared name, date and address rules)
 │   ├── letters/                # components, hooks (TanStack Query), zod schemas
+│   ├── cases/                  # lookup of the own cases on the home page, its hooks, safe phone and email links
 │   ├── replies/                # Bengali preview, chat box, PDF preview, download / email actions
 │   ├── profile/                # profile completion form, profile page cards, their schemas and hook
 │   ├── notifications/          # reminder settings, push on this device and the list of devices
@@ -1771,3 +1772,4 @@ pull request that changes this workflow, the test stack, the full-stack tests or
 | 2026-12-31 | 1.66 | The letter chat: §4.2: what both chats share and the new modules; §7.2: its way; §7.11: the largest excess of one letter with two chats; §11.1: `PROMPT_VERSION_EXPLANATION_CHAT` exists (T-416, MEMORY D-390) |
 | 2026-12-31 | 1.67 | §7.4: the deletion of an account takes the cases after the letters; §11.1: `CASE_REFERENCE_HASH_KEY` is required now (T-410, MEMORY D-382) |
 | 2026-12-31 | 1.68 | §4.2: how `letters` and `cases` use each other; §7.1: the services and locks of step 8a; §7.4: a deleted letter takes the cases without an uploaded letter with it (T-409, T-411, T-413, MEMORY D-383) |
+| 2026-12-31 | 1.69 | §6: `features/cases/` in the client tree (T-421, MEMORY D-357); the version in the header had stayed at 1.67 |

@@ -97,6 +97,10 @@ beforeEach(() => {
     if (path === "/api/v1/me") {
       return completeAccount;
     }
+    // Without a case, the home page has no case lookup.
+    if (path === "/api/v1/cases") {
+      return { items: [] };
+    }
     if (subscriptionAnswer instanceof Error) {
       throw subscriptionAnswer;
     }
