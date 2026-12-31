@@ -28,6 +28,7 @@ from app.core.encryption import (
     KEY_LENGTH_IN_BYTES,
     REACTIVATION_CODE_HASH_KEY_LENGTH_IN_BYTES,
 )
+from app.core.identity_data_retention import IdentityDataRetention
 from app.core.letter_usage_limit import LetterUsageLimit
 
 # Allure groups the results by feature. Settings belong to no single feature.
@@ -2421,6 +2422,61 @@ def test_load_settings_refuses_a_wrong_usage_limit(
     monkeypatch: pytest.MonkeyPatch, setting_name: str, wrong_value: str
 ) -> None:
     allure.dynamic.story("MEMORY D-346 (usage limit)")
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv(setting_name, wrong_value)
+
+    with pytest.raises(InvalidSettingsError, match=setting_name):
+        load_settings(environment_file=None)
+
+
+@pytest.mark.parametrize(
+    ("years_value", "days_value", "expected_periods"),
+    [
+        (None, None, (8, 90)),
+        ("", "", (8, 90)),
+        ("8", "1", (8, 1)),
+        ("20", "365", (20, 365)),
+    ],
+    ids=["missing", "empty", "smallest", "largest"],
+)
+def test_identity_data_retention_comes_from_the_settings(
+    monkeypatch: pytest.MonkeyPatch,
+    years_value: str | None,
+    days_value: str | None,
+    expected_periods: tuple[int, int],
+) -> None:
+    allure.dynamic.story("SECURITY §16.4")
+    _set_other_required_settings(monkeypatch)
+    if years_value is not None and days_value is not None:
+        monkeypatch.setenv("IDENTITY_DATA_RETENTION_YEARS_AFTER_INVOICE", years_value)
+        monkeypatch.setenv("IDENTITY_DATA_RETENTION_DAYS_AFTER_DELETION", days_value)
+
+    settings = load_settings(environment_file=None)
+
+    retention = IdentityDataRetention.from_settings(settings)
+
+    periods = (retention.years_after_invoice, retention.days_after_deletion)
+    assert periods == expected_periods
+
+
+# A smaller value would delete the data too early, a much larger one is a typo.
+@pytest.mark.parametrize(
+    ("setting_name", "wrong_value"),
+    [
+        ("IDENTITY_DATA_RETENTION_YEARS_AFTER_INVOICE", "7"),
+        ("IDENTITY_DATA_RETENTION_YEARS_AFTER_INVOICE", "0"),
+        ("IDENTITY_DATA_RETENTION_YEARS_AFTER_INVOICE", "21"),
+        ("IDENTITY_DATA_RETENTION_YEARS_AFTER_INVOICE", "8.5"),
+        ("IDENTITY_DATA_RETENTION_DAYS_AFTER_DELETION", "0"),
+        ("IDENTITY_DATA_RETENTION_DAYS_AFTER_DELETION", "-1"),
+        ("IDENTITY_DATA_RETENTION_DAYS_AFTER_DELETION", "366"),
+        ("IDENTITY_DATA_RETENTION_DAYS_AFTER_DELETION", "many"),
+    ],
+)
+def test_load_settings_refuses_a_wrong_identity_data_retention(
+    monkeypatch: pytest.MonkeyPatch, setting_name: str, wrong_value: str
+) -> None:
+    allure.dynamic.story("SECURITY §16.4")
     _set_other_required_settings(monkeypatch)
     monkeypatch.setenv(setting_name, wrong_value)
 

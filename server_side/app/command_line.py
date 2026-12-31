@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from pydantic import SecretStr
     from sqlalchemy.ext.asyncio import AsyncSession
 
+    from app.core.identity_data_retention import IdentityDataRetention
     from app.initial_data_seed import InitialData
 
 # The program name in the help text, so it shows the real way to start it.
@@ -472,6 +473,85 @@ def run_start_missing_trials(parsed_arguments: argparse.Namespace) -> int:
     return asyncio.run(_start_missing_trials_with_new_engine(settings.database_url))
 
 
+async def set_missing_identity_data_periods_in_database(
+    database_session: AsyncSession, retention: IdentityDataRetention
+) -> int:
+    """Give deleted accounts without a last day of their identity data its day.
+
+    For accounts that were deleted before the rule existed (SECURITY §16.4). It
+    deletes nothing, and a second run changes nothing. The messages show only
+    numbers.
+
+    Args:
+        database_session: The session to read and write with.
+        retention: How long the identity data stays.
+
+    Returns:
+        0 when every deleted account has its last day; 1 when an account has
+        no day of the deletion, so nobody can count its period.
+    """
+    # Import here, not at the top: listing the commands needs no settings.
+    from app.features.users.account_deletion_service import (
+        set_missing_identity_data_periods,
+    )
+
+    result = await set_missing_identity_data_periods(database_session, retention)
+    await database_session.commit()
+    print(f"Deleted accounts with a new last day: {result.changed_count}.")
+    if result.unclear_count > 0:
+        print(
+            f"Deleted accounts without a day of deletion: {result.unclear_count}. "
+            "Check them by hand.",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+async def _set_missing_identity_data_periods_with_new_engine(
+    database_url: SecretStr, retention: IdentityDataRetention
+) -> int:
+    from app.core.database import create_database_engine, create_session_factory
+
+    database_engine = create_database_engine(database_url)
+    try:
+        async with create_session_factory(database_engine)() as database_session:
+            return await set_missing_identity_data_periods_in_database(
+                database_session, retention
+            )
+    finally:
+        # Close the pooled connections before `asyncio.run` ends its loop.
+        await database_engine.dispose()
+
+
+def run_set_missing_identity_data_periods(parsed_arguments: argparse.Namespace) -> int:
+    """Set the missing last days in the database of the settings.
+
+    Args:
+        parsed_arguments: The read options. This command has none.
+
+    Returns:
+        0 when every deleted account has its last day; 1 when an account has
+        no day of the deletion, or when a setting is missing or wrong.
+    """
+    from app.core.config import get_settings
+    from app.core.identity_data_retention import IdentityDataRetention
+
+    # Without correct settings there is no database address. Show the short
+    # message (it never contains values), not a long traceback.
+    try:
+        settings = get_settings()
+    except InvalidSettingsError as error:
+        print(f"Cannot read the settings: {error}", file=sys.stderr)
+        return 1
+
+    return asyncio.run(
+        _set_missing_identity_data_periods_with_new_engine(
+            settings.database_url, IdentityDataRetention.from_settings(settings)
+        )
+    )
+
+
 async def reindex_all_sources_in_database(database_session: AsyncSession) -> int:
     """Let the worker index and embed every knowledge source again (RAG §10).
 
@@ -666,6 +746,15 @@ DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
         description="Start a trial for every active account that never got one.",
         add_arguments=_add_no_arguments,
         run=run_start_missing_trials,
+    ),
+    DeveloperCommand(
+        name="set_missing_identity_data_periods",
+        description=(
+            "Save how long the identity data stays, for deleted accounts where "
+            "this day is missing. It deletes nothing."
+        ),
+        add_arguments=_add_no_arguments,
+        run=run_set_missing_identity_data_periods,
     ),
     DeveloperCommand(
         name="reindex_all_sources",

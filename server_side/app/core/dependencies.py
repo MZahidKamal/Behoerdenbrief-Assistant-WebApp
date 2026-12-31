@@ -25,6 +25,7 @@ from app.core.date_and_time import Clock
 from app.core.download_tokens import DownloadTokenStore
 from app.core.encryption import EncryptionKeys
 from app.core.error_reports import remember_current_user
+from app.core.identity_data_retention import IdentityDataRetention
 from app.core.letter_usage_limit import LetterUsageLimit
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import RateLimitGroups
@@ -356,6 +357,24 @@ def get_letter_usage_limit(request: Request) -> LetterUsageLimit:
     if not isinstance(letter_usage_limit, LetterUsageLimit):
         raise RuntimeError("the app has no usage limit for letters")
     return letter_usage_limit
+
+
+def get_identity_data_retention(request: Request) -> IdentityDataRetention:
+    """Return how long identity data stays, as `create_app` stored it.
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The two periods (SECURITY §16.4).
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    retention = getattr(request.app.state, "identity_data_retention", None)
+    if not isinstance(retention, IdentityDataRetention):
+        raise RuntimeError("the app has no retention for identity data")
+    return retention
 
 
 def get_rate_limiter(request: Request) -> RateLimiter:

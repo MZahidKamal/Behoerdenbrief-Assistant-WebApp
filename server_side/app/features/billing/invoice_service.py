@@ -1,6 +1,7 @@
 """Business rules of the invoice lists (PRD B-06, AD-09)."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,6 +42,26 @@ async def list_own_invoices(
         database_session, user_id, offset=pagination.offset, limit=pagination.limit
     )
     return invoices, total_items
+
+
+async def find_newest_issue_time(
+    database_session: AsyncSession, user_id: UUID
+) -> datetime | None:
+    """Tell when the newest issued invoice of a user was issued.
+
+    The legal period of the identity data starts with it (SECURITY §16.4).
+
+    Args:
+        database_session: The session of the caller.
+        user_id: The account.
+
+    Returns:
+        The moment, or `None` when the user never got an invoice. A draft does
+        not count.
+    """
+    return await invoice_repository.find_newest_issue_time_of_user(
+        database_session, user_id
+    )
 
 
 async def view_all_invoices(

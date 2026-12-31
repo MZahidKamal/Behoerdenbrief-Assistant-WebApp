@@ -610,7 +610,10 @@ def test_deleted_account_ends_the_preview_quietly_and_keeps_its_cost(
     async def delete_account(session: AsyncSession) -> None:
         user_id = (await session.scalars(select(Letter.user_id))).one()
         await users_repository.lock_account(session, user_id, is_shared=False)
-        await users_repository.set_account_deleted(session, user_id, datetime.now(UTC))
+        now = datetime.now(UTC)
+        await users_repository.set_account_deleted(
+            session, user_id, now, identity_data_retained_until=now.date()
+        )
         await letters_service.delete_all_letters_of_user(session, user_id)
 
     async def delete_elsewhere() -> None:

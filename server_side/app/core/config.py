@@ -275,6 +275,13 @@ class Settings(BaseSettings):
         data_export_retention_days: How many days a user can download a
             finished data export (SECURITY §16.4). Optional, the default is 7.
             From 1 to 30.
+        identity_data_retention_years_after_invoice: How many full years the
+            identity data of a deleted account stays after the year of its
+            newest invoice (SECURITY §16.4). Optional, the default is 8, the
+            legal period of invoices. From 8 to 20.
+        identity_data_retention_days_after_deletion: How many days this data
+            stays at least after the deletion (SECURITY §16.4). Optional, the
+            default is 90. From 1 to 365.
         trusted_proxy_count: How many proxies in front of the API add an
             entry to `X-Forwarded-For` (SECURITY §11, MEMORY D-181).
             Optional, the default is 0: the address of the direct
@@ -463,6 +470,9 @@ class Settings(BaseSettings):
     rate_limit_mcp_per_day_token: int = Field(default=1000, gt=0)
     # At most 30 days: an export is a second copy of all data (SECURITY §16.4).
     data_export_retention_days: int = Field(default=7, gt=0, le=30)
+    # The law asks for 8 years, so a smaller number must never start the app.
+    identity_data_retention_years_after_invoice: int = Field(default=8, ge=8, le=20)
+    identity_data_retention_days_after_deletion: int = Field(default=90, ge=1, le=365)
     # 0 means: trust no `X-Forwarded-For` entry at all (MEMORY D-181).
     trusted_proxy_count: int = Field(default=0, ge=0)
     # This field comes after the other keys, so its check can compare it

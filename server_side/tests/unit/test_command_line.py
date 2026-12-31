@@ -22,6 +22,7 @@ from app.command_line import (
     main,
 )
 from app.core.config import InvalidSettingsError
+from app.core.identity_data_retention import IdentityDataRetention
 from app.features.billing.constants import Currency, LimitScope
 from app.initial_data_seed import (
     InitialAuthority,
@@ -410,6 +411,41 @@ def test_database_command_passes_database_url_to_runner(
     assert received_arguments == [FAKE_DATABASE_URL]
 
 
+def test_set_missing_identity_data_periods_passes_the_settings_to_runner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    received_arguments: list[object] = []
+
+    async def record_runner_arguments(
+        database_url: SecretStr, retention: IdentityDataRetention
+    ) -> int:
+        received_arguments.extend([database_url, retention])
+        return 7
+
+    fake_settings = SimpleNamespace(
+        database_url=FAKE_DATABASE_URL,
+        identity_data_retention_years_after_invoice=9,
+        identity_data_retention_days_after_deletion=30,
+    )
+    monkeypatch.setattr(app.core.config, "get_settings", lambda: fake_settings)
+    monkeypatch.setattr(
+        app.command_line,
+        "_set_missing_identity_data_periods_with_new_engine",
+        record_runner_arguments,
+    )
+
+    # Act
+    exit_code = main(["set_missing_identity_data_periods"])
+
+    # Assert
+    assert exit_code == 7
+    assert received_arguments == [
+        FAKE_DATABASE_URL,
+        IdentityDataRetention(years_after_invoice=9, days_after_deletion=30),
+    ]
+
+
 def test_reindex_all_sources_help_warns_about_costs_and_waiting_letters(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -427,7 +463,9 @@ def test_reindex_all_sources_help_warns_about_costs_and_waiting_letters(
     ) in help_text
 
 
-@pytest.mark.parametrize("command_name", DATABASE_COMMAND_NAMES)
+@pytest.mark.parametrize(
+    "command_name", [*DATABASE_COMMAND_NAMES, "set_missing_identity_data_periods"]
+)
 def test_database_command_returns_1_when_settings_are_invalid(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],

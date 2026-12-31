@@ -10,7 +10,8 @@ This module imports the `letters` feature, and `letters` imports
 """
 
 import logging
-from datetime import timedelta
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from functools import partial
 from typing import Final
 from uuid import UUID
@@ -21,11 +22,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.background_task_sender import BackgroundTaskSender
 from app.core.database import open_own_transaction, run_after_commit
 from app.core.date_and_time import Clock
+from app.core.identity_data_retention import IdentityDataRetention
 from app.core.security import (
     ForbiddenError,
     RecentLoginRequiredError,
     VerifiedAccessToken,
 )
+from app.features.billing import invoice_service
 from app.features.file_deletion import service as file_deletion_service
 from app.features.letters import service as letters_service
 from app.features.notifications import push_subscription_service
@@ -59,13 +62,14 @@ async def delete_account(
     authentication_adapter: AuthenticationAdapter,
     storage_adapter: StorageAdapter,
     task_sender: BackgroundTaskSender,
+    identity_data_retention: IdentityDataRetention,
     clock: Clock,
 ) -> None:
     """Delete the account of the token with all its letters.
 
     The email, the identity, the transactions, the plan and the invoices stay
-    (DATA_MODEL §5). `identity_data_retained_until` stays empty until the legal
-    period is decided (T-344).
+    (DATA_MODEL §5). `identity_data_retained_until` says how long the email and
+    the identity stay (SECURITY §16.4).
 
     Args:
         database_session: The session of the request.
@@ -75,6 +79,7 @@ async def delete_account(
         authentication_adapter: Ends the sessions and disables the login.
         storage_adapter: Deletes the files of the data exports.
         task_sender: Sends the task that deletes the files of the letters.
+        identity_data_retention: How long the identity data stays.
         clock: Gives the moment of the deletion.
 
     Raises:
@@ -99,7 +104,16 @@ async def delete_account(
         _log_refused_deletion(AccountDeletionRefusalReason.ACCOUNT_IS_ADMIN)
         raise ForbiddenError
 
-    await repository.set_account_deleted(database_session, user_id, clock.now())
+    # One moment for both values, so they fit also at midnight.
+    deleted_at = clock.now()
+    await repository.set_account_deleted(
+        database_session,
+        user_id,
+        deleted_at,
+        identity_data_retained_until=await _find_last_day_of_identity_data(
+            database_session, user_id, deleted_at, identity_data_retention
+        ),
+    )
     await letters_service.delete_all_letters_of_user(database_session, user_id)
     # No device of the user may get a message any more.
     await push_subscription_service.delete_all_push_subscriptions_of_user(
@@ -125,6 +139,64 @@ async def delete_account(
         user_id=user_id,
         storage_adapter=storage_adapter,
         clock=clock,
+    )
+
+
+@dataclass(frozen=True, kw_only=True)
+class MissingPeriodsResult:
+    """What `set_missing_identity_data_periods` has done.
+
+    Attributes:
+        changed_count: How many accounts got their last day.
+        unclear_count: How many accounts have no moment of the deletion. They
+            stay without a last day, so nothing is ever purged by mistake.
+    """
+
+    changed_count: int
+    unclear_count: int
+
+
+async def set_missing_identity_data_periods(
+    database_session: AsyncSession, identity_data_retention: IdentityDataRetention
+) -> MissingPeriodsResult:
+    """Give every deleted account without a last day its day.
+
+    For accounts that were deleted before the rule existed. Each day counts
+    from the moment of its own deletion. A second run changes nothing.
+
+    Args:
+        database_session: The session. The caller commits it.
+        identity_data_retention: How long the identity data stays.
+
+    Returns:
+        How many accounts were changed, and how many are unclear.
+    """
+    accounts = await repository.lock_deleted_users_without_last_day(database_session)
+    changed_count = 0
+    for user_id, deleted_at in accounts:
+        if deleted_at is None:
+            continue
+        last_day = await _find_last_day_of_identity_data(
+            database_session, user_id, deleted_at, identity_data_retention
+        )
+        await repository.set_identity_data_last_day(database_session, user_id, last_day)
+        changed_count += 1
+    return MissingPeriodsResult(
+        changed_count=changed_count, unclear_count=len(accounts) - changed_count
+    )
+
+
+async def _find_last_day_of_identity_data(
+    database_session: AsyncSession,
+    user_id: UUID,
+    deleted_at: datetime,
+    identity_data_retention: IdentityDataRetention,
+) -> date:
+    return identity_data_retention.find_last_day(
+        deleted_at=deleted_at,
+        newest_invoice_issued_at=await invoice_service.find_newest_issue_time(
+            database_session, user_id
+        ),
     )
 
 

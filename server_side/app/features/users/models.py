@@ -107,6 +107,12 @@ class User(Base):
             f"('{AccountStatus.DELETED}', '{AccountStatus.PURGED}')",
             name="login_disabled_only_when_deleted",
         ),
+        # A day that is forgotten at a reactivation could purge a living account.
+        CheckConstraint(
+            f"identity_data_retained_until IS NULL OR account_status IN "
+            f"('{AccountStatus.DELETED}', '{AccountStatus.PURGED}')",
+            name="identity_data_retained_until_only_when_deleted",
+        ),
         # The job that disables logins finds nothing here almost every time.
         Index(
             "ix_users_login_not_disabled",

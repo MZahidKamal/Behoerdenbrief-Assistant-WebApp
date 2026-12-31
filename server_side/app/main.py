@@ -29,6 +29,7 @@ from app.core.error_reports import (
 )
 from app.core.exceptions import register_exception_handlers
 from app.core.general_rate_limit_middleware import GeneralRateLimitMiddleware
+from app.core.identity_data_retention import IdentityDataRetention
 from app.core.letter_usage_limit import LetterUsageLimit
 from app.core.logging import RequestIdMiddleware, configure_logging
 from app.core.rate_limit import RateLimiter, RedisRateLimitCounterStore
@@ -263,6 +264,11 @@ def create_app() -> FastAPI:
 
     # How much AI work one letter may use before its chats close (MEMORY D-346).
     application.state.letter_usage_limit = LetterUsageLimit.from_settings(settings)
+
+    # How long the identity data of a deleted account stays (MEMORY D-381).
+    application.state.identity_data_retention = IdentityDataRetention.from_settings(
+        settings
+    )
 
     # Without the VAPID keys nobody can subscribe. The API never sends a push
     # message, so it needs only this answer and not the keys (MEMORY D-377).
