@@ -54,6 +54,7 @@ def test_every_step_names_its_thinking_effort_and_uses_low() -> None:
             "letters/letter_explanation.py",
             "letters/letter_reading.py",
             "letters/letter_translation.py",
+            "replies/explanation_chat_answer.py",
             "replies/german_letter.py",
             "replies/reply_chat_answer.py",
             "replies/reply_preview.py",

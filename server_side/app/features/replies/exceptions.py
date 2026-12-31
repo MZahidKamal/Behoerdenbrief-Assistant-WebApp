@@ -9,7 +9,7 @@ from app.features.replies.constants import RepliesErrorCode
 
 
 class InvalidReplyStateError(AppException):
-    """The action does not fit the state of the reply.
+    """The action does not fit the state of the reply or of a chat.
 
     Args:
         reason: A fixed sentence of our own code. The answer shows it.
@@ -52,12 +52,15 @@ class ChatMessageNotFoundError(AppException):
     title = "Chat message not found"
 
 
-class ChatKindNotSupportedError(Exception):
-    """No service function answers the questions of this chat."""
+class LetterNotUsableForChatError(Exception):
+    """An answer of the letter chat waits for a letter without text or explanation.
+
+    The start of the work never allows that, so it is an error of our own data.
+    """
 
     def __init__(self) -> None:
         """Set a text without any value."""
-        super().__init__("The questions of this chat cannot be answered yet.")
+        super().__init__("The letter of the letter chat is not complete.")
 
 
 class LetterNotUsableForPreviewError(Exception):

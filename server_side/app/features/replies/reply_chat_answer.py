@@ -6,7 +6,8 @@ the answer (RAG §7.5).
 
 An answer says what it is based on, and the user sees this. So the check never
 guesses: an answer that names official sources without a real one is refused,
-and the caller tries again (MEMORY D-336).
+and the caller tries again (MEMORY D-336). It is also the one check for the
+answers of the letter chat.
 
 All functions are pure: no database and no call of a model. No log line and no
 error holds a text of the chat (SECURITY §15).
@@ -25,6 +26,7 @@ from app.features.replies.chat_answer_text import (
     NOT_FOUND_TEXT,
     names_emergency_number,
 )
+from app.features.replies.chat_request import build_chat_message
 from app.features.replies.constants import (
     MAX_CHAT_ANSWER_CHARACTERS,
     REPLY_CHAT_MAX_OUTPUT_TOKENS,
@@ -44,20 +46,14 @@ from app.integrations.llm.answers import (
 from app.integrations.llm.base import (
     LlmRequest,
     LlmResult,
-    LlmTextPart,
     LlmThinkingEffort,
     LlmToolDefinition,
-    LlmUserMessage,
 )
 from app.integrations.llm.prompt_building import (
-    ChatHistoryBlock,
     ChatMessage,
-    DataBlock,
     DataBlockName,
     KnowledgeBlock,
-    TextBlock,
     build_optional_text_blocks,
-    build_user_message_text,
 )
 from app.integrations.llm.prompt_files import PromptFile
 
@@ -137,27 +133,20 @@ def build_reply_chat_request(
     """
     if {tool.name for tool in tools} != REPLY_CHAT_TOOL_NAMES:
         raise ValueError("The reply chat needs exactly its three tools.")
-    # A limit of 0 would send the whole chat, because `[-0:]` is everything.
-    if history_message_limit < 1:
-        raise ValueError("The history needs a limit of at least one message.")
-
-    data_blocks: list[DataBlock] = [
-        *build_optional_text_blocks(DataBlockName.LETTER_TEXT, letter_text),
-        *knowledge_blocks,
-        *build_optional_text_blocks(DataBlockName.REPLY_PREVIEW, reply_preview),
-        *build_open_question_blocks(open_questions),
-    ]
-    if earlier_messages:
-        data_blocks.append(
-            ChatHistoryBlock(messages=tuple(earlier_messages[-history_message_limit:]))
-        )
-    data_blocks.append(
-        TextBlock(block_name=DataBlockName.USER_MESSAGE, text=user_message)
+    message = build_chat_message(
+        [
+            *build_optional_text_blocks(DataBlockName.LETTER_TEXT, letter_text),
+            *knowledge_blocks,
+            *build_optional_text_blocks(DataBlockName.REPLY_PREVIEW, reply_preview),
+            *build_open_question_blocks(open_questions),
+        ],
+        earlier_messages=earlier_messages,
+        user_message=user_message,
+        history_message_limit=history_message_limit,
     )
-    message_text = build_user_message_text(data_blocks)
     return LlmRequest(
         system_prompt=prompt_file.text,
-        messages=(LlmUserMessage(parts=(LlmTextPart(text=message_text),)),),
+        messages=(message,),
         answer_json_schema=build_answer_json_schema(ReplyChatAnswer),
         temperature=REPLY_CHAT_TEMPERATURE,
         max_output_tokens=REPLY_CHAT_MAX_OUTPUT_TOKENS,

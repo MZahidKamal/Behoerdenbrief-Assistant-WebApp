@@ -22,6 +22,7 @@ from app.features.replies.chat_answer_service import (
     ChatAnswerTools,
     answer_chat_message,
 )
+from app.features.replies.chat_loop_service import ChatStep
 from app.features.replies.constants import (
     ANSWER_CHAT_MESSAGE_TASK_NAME,
     CREATE_REPLY_PREVIEW_TASK_NAME,
@@ -85,6 +86,13 @@ def build_chat_answer_tools(settings: Settings) -> ChatAnswerTools:
         step_tools=tool_registry.get_step_tools(PromptStep.REPLY_CHAT_ANSWER),
         prompt_file=load_prompt_file(
             PromptStep.REPLY_CHAT_ANSWER, settings.prompt_version_reply_chat_answer
+        ),
+        explanation_chat_step=ChatStep(
+            prompt_step=PromptStep.EXPLANATION_CHAT,
+            step_tools=tool_registry.get_step_tools(PromptStep.EXPLANATION_CHAT),
+            prompt_file=load_prompt_file(
+                PromptStep.EXPLANATION_CHAT, settings.prompt_version_explanation_chat
+            ),
         ),
         build_embedding_model=partial(build_embedding_model, settings),
         search_rules=SearchRules.from_settings(settings),

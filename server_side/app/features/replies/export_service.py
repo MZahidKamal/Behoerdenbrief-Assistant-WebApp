@@ -20,7 +20,7 @@ from app.core.encryption import (
 )
 from app.features.letters.ownership_service import select_own_letter_id
 from app.features.replies import export_repository, repository
-from app.features.replies.constants import DocumentStatus
+from app.features.replies.constants import ChatKind, DocumentStatus
 from app.features.replies.models import LetterChatMessage, ReplyDocument, ReplyPreview
 from app.integrations.storage.base import StorageBucket
 
@@ -32,9 +32,10 @@ async def read_reply_for_export(
     letter_id: UUID,
     encryption_keys: EncryptionKeys,
 ) -> ExportedContent | None:
-    """Read and decrypt the preview, the reply chat, the draft and the versions.
+    """Read and decrypt both chats, the preview, the draft and the versions.
 
-    A part that does not exist yet has no entry. A chat answer that waits or
+    The letter chat has a name of its own, so nobody takes it for a part of the
+    reply. A part that does not exist yet has no entry. A chat answer that waits or
     that failed has no text, so it is left out.
 
     Args:
@@ -52,8 +53,11 @@ async def read_reply_for_export(
     """
     own_letter_id = select_own_letter_id(letter_id, user_id)
     preview = await repository.find_reply_preview(database_session, own_letter_id)
-    messages = await repository.list_reply_chat_messages(
-        database_session, own_letter_id
+    explanation_messages = await repository.list_chat_messages(
+        database_session, own_letter_id, ChatKind.EXPLANATION
+    )
+    reply_messages = await repository.list_chat_messages(
+        database_session, own_letter_id, ChatKind.REPLY
     )
     documents = await export_repository.list_complete_reply_documents(
         database_session, own_letter_id
@@ -62,13 +66,20 @@ async def read_reply_for_export(
     values: dict[str, object] = {}
     if preview is not None and preview.bengali_preview_encrypted is not None:
         values["preview"] = _build_preview(preview, encryption_keys)
-    chat = [
+    if explanation_chat := [
         _build_message(message, encryption_keys)
-        for message in messages
+        for message in explanation_messages
         if message.message_text_encrypted is not None
-    ]
-    if chat:
-        values["reply_chat"] = chat
+    ]:
+        values["explanation_chat"] = explanation_chat
+    if reply_chat := [
+        # Only an answer in this chat can change the preview.
+        _build_message(message, encryption_keys)
+        | {"preview_was_updated": message.preview_was_updated}
+        for message in reply_messages
+        if message.message_text_encrypted is not None
+    ]:
+        values["reply_chat"] = reply_chat
 
     files: list[ExportedFile] = []
     versions: list[dict[str, object]] = []
@@ -123,7 +134,6 @@ def _build_message(
             encryption_keys,
         ),
         "answer_basis": message.answer_basis,
-        "preview_was_updated": message.preview_was_updated,
         # Without the id of the chunk, because it is an id of another table.
         "sources": [
             {"title": reference["title"], "url": reference["url"]}

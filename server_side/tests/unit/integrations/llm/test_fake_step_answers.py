@@ -202,6 +202,18 @@ async def test_reply_chat_answer_is_based_on_the_letter() -> None:
     assert result.used_knowledge_ids == ()
 
 
+async def test_explanation_chat_answer_names_the_deadline_of_the_letter() -> None:
+    allure.dynamic.story(FAKE_STORY)
+
+    result: ReplyChatAnswerResult = await _read_step_answer(
+        PromptStep.EXPLANATION_CHAT,
+        lambda llm_result: read_chat_answer(llm_result, (), has_new_preview=False),
+    )
+
+    assert "03.12.2099" in result.answer_text
+    assert result.used_knowledge_ids == ()
+
+
 async def test_german_letter_answer_fits_to_the_invented_preview() -> None:
     allure.dynamic.story(FAKE_STORY)
     preview = await _read_preview()

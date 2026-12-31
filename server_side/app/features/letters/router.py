@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from app.core.background_task_sender import BackgroundTaskSender
 from app.core.date_and_time import Clock
 from app.core.dependencies import (
+    ChatRateLimit,
     CurrentUser,
     DatabaseSession,
     PlanUser,
@@ -18,11 +19,13 @@ from app.core.dependencies import (
     get_clock,
     get_download_token_store,
     get_encryption_keys,
+    get_letter_usage_limit,
     get_storage_adapter,
 )
 from app.core.download_tokens import DownloadTokenResponse, DownloadTokenStore
 from app.core.encryption import EncryptionKeys
 from app.core.exceptions import describe_problem_answer
+from app.core.letter_usage_limit import LetterUsageLimit
 from app.core.pagination import (
     PaginatedResponse,
     PaginationParameters,
@@ -32,11 +35,11 @@ from app.core.uploaded_file_checks import MAX_UPLOADED_FILES
 from app.features.letters import service
 from app.features.letters.constants import LETTER_PAGES_FIELD_NAME
 from app.features.letters.dependencies import ReadLetterUpload
-from app.features.letters.schemas import (
-    LetterListItemResponse,
-    LetterResponse,
-    LetterUpdateRequest,
-)
+from app.features.letters.letter_response_schemas import LetterResponse
+from app.features.letters.letter_response_service import build_letter_response
+from app.features.letters.schemas import LetterListItemResponse, LetterUpdateRequest
+from app.features.replies import explanation_chat_question_service
+from app.features.replies.schemas import ReplyChatMessageCreateRequest
 from app.integrations.storage.base import StorageAdapter
 
 router = APIRouter(tags=["letters"])
@@ -102,6 +105,7 @@ async def upload_letter(
     database_session: DatabaseSession,
     clock: Annotated[Clock, Depends(get_clock)],
     storage_adapter: Annotated[StorageAdapter, Depends(get_storage_adapter)],
+    letter_usage_limit: Annotated[LetterUsageLimit, Depends(get_letter_usage_limit)],
     encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
     task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
 ) -> LetterResponse:
@@ -130,7 +134,8 @@ async def upload_letter(
         database_session: The session of the request.
         clock: Gives the time of the upload.
         storage_adapter: Stores the encrypted files.
-        encryption_keys: The keys for the files.
+        letter_usage_limit: How much AI work one letter may use.
+        encryption_keys: The keys for the files and the letter chat.
         task_sender: Sends the background task.
 
     Returns:
@@ -148,7 +153,15 @@ async def upload_letter(
             encryption_keys=encryption_keys,
             task_sender=task_sender,
         )
-    return LetterResponse.model_validate(letter, from_attributes=True)
+    # The letter of an earlier upload can be ready, and then it has its chat.
+    return await build_letter_response(
+        database_session,
+        letter,
+        user_id=plan_user.user.id,
+        now=clock.now(),
+        letter_usage_limit=letter_usage_limit,
+        encryption_keys=encryption_keys,
+    )
 
 
 @router.get("/letters", operation_id="list_letters")
@@ -200,26 +213,43 @@ async def list_letters(
     responses={404: describe_problem_answer("The user has no letter with this id.")},
 )
 async def get_letter(
-    letter_id: UUID, current_user: CurrentUser, database_session: DatabaseSession
+    letter_id: UUID,
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
+    letter_usage_limit: Annotated[LetterUsageLimit, Depends(get_letter_usage_limit)],
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
 ) -> LetterResponse:
     """Show one letter of the user (API_DESIGN §4.5).
 
     Access: User, also with a read-only account. The frontend asks again while
-    the status is `queued` or `processing`. A letter of another user, a deleted
-    letter and an unknown id give the same `404 not_found`.
+    the status is `queued` or `processing`, or while an answer in
+    `explanation_chat` is open. A letter of another user, a deleted letter and
+    an unknown id give the same `404 not_found`.
 
     Args:
         letter_id: The letter.
         current_user: The user who asks.
         database_session: The session of the request.
+        clock: Gives the time for the limit of the plan.
+        letter_usage_limit: How much AI work one letter may use.
+        encryption_keys: The keys for the letter chat.
 
     Returns:
         The letter.
     """
+    user_id = current_user.user.id
     letter = await service.get_letter(
-        database_session, user_id=current_user.user.id, letter_id=letter_id
+        database_session, user_id=user_id, letter_id=letter_id
     )
-    return LetterResponse.model_validate(letter, from_attributes=True)
+    return await build_letter_response(
+        database_session,
+        letter,
+        user_id=user_id,
+        now=clock.now(),
+        letter_usage_limit=letter_usage_limit,
+        encryption_keys=encryption_keys,
+    )
 
 
 @router.patch(
@@ -236,6 +266,8 @@ async def update_letter(
     current_user: CurrentUser,
     database_session: DatabaseSession,
     clock: Annotated[Clock, Depends(get_clock)],
+    letter_usage_limit: Annotated[LetterUsageLimit, Depends(get_letter_usage_limit)],
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
 ) -> LetterResponse:
     """Correct the deadline of a letter (API_DESIGN §4.5).
 
@@ -250,19 +282,29 @@ async def update_letter(
         current_user: The user who asks.
         database_session: The session of the request.
         clock: Gives the day of today for the reminders.
+        letter_usage_limit: How much AI work one letter may use.
+        encryption_keys: The keys for the letter chat.
 
     Returns:
         The letter after the change.
     """
+    user_id = current_user.user.id
     letter = await service.update_letter(
         database_session,
-        user_id=current_user.user.id,
+        user_id=user_id,
         letter_id=letter_id,
         is_deadline_sent="user_deadline" in letter_update_request.model_fields_set,
         user_deadline=letter_update_request.user_deadline,
         clock=clock,
     )
-    return LetterResponse.model_validate(letter, from_attributes=True)
+    return await build_letter_response(
+        database_session,
+        letter,
+        user_id=user_id,
+        now=clock.now(),
+        letter_usage_limit=letter_usage_limit,
+        encryption_keys=encryption_keys,
+    )
 
 
 @router.delete(
@@ -351,4 +393,153 @@ async def create_letter_page_download_token(
         letter_page_id=letter_page_id,
         download_token_store=download_token_store,
         clock=clock,
+    )
+
+
+@router.post(
+    "/letters/{letter_id}/explanation/chat-messages",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="send_explanation_chat_message",
+    dependencies=[ChatRateLimit],
+    responses={
+        403: describe_problem_answer(
+            "The letter has all questions of the plan "
+            "(`chat_message_limit_reached`), it has used all its AI work "
+            "(`letter_usage_limit_reached`), or the account is read-only."
+        ),
+        404: describe_problem_answer("The user has no letter with this id."),
+        409: describe_problem_answer(
+            "The letter is not ready, it was made from a case, or the previous "
+            "answer is not finished."
+        ),
+    },
+)
+async def send_explanation_chat_message(
+    letter_id: UUID,
+    request_body: ReplyChatMessageCreateRequest,
+    plan_user: PlanUser,
+    database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
+    letter_usage_limit: Annotated[LetterUsageLimit, Depends(get_letter_usage_limit)],
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
+) -> LetterResponse:
+    """Send a question to the letter chat (API_DESIGN §4.5).
+
+    Access: Plan user, with the chat rate limit. The question is saved with an
+    empty answer that is `queued`; the background work writes it. Ask for the
+    letter until the answer in `explanation_chat` is `ready` or `failed`.
+
+    This chat explains the letter and never changes the reply. So it does not
+    depend on the state of the reply, and an open answer in the reply chat does
+    not stop it. The text has the same rules as in the reply chat. The questions
+    of both chats of a letter count together. A refused question is not saved
+    and not counted.
+
+    Args:
+        letter_id: The letter.
+        request_body: The question.
+        plan_user: The user who asks, with a current plan.
+        database_session: The session of the request.
+        clock: Gives the time for the limit of the plan.
+        letter_usage_limit: How much AI work one letter may use.
+        encryption_keys: The keys for the texts.
+        task_sender: Starts the background work after the commit.
+
+    Returns:
+        The letter with the new question and its waiting answer.
+    """
+    user_id = plan_user.user.id
+    now = clock.now()
+    await explanation_chat_question_service.send_explanation_chat_question(
+        database_session,
+        user_id=user_id,
+        letter_id=letter_id,
+        question_text=request_body.message_text,
+        now=now,
+        letter_usage_limit=letter_usage_limit,
+        encryption_keys=encryption_keys,
+        task_sender=task_sender,
+    )
+    letter = await service.get_letter(
+        database_session, user_id=user_id, letter_id=letter_id
+    )
+    return await build_letter_response(
+        database_session,
+        letter,
+        user_id=user_id,
+        now=now,
+        letter_usage_limit=letter_usage_limit,
+        encryption_keys=encryption_keys,
+    )
+
+
+@router.post(
+    "/letters/{letter_id}/explanation/chat-messages/{chat_message_id}/retry",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="retry_explanation_chat_message",
+    dependencies=[ChatRateLimit],
+    responses={
+        403: describe_problem_answer(
+            "The letter has used all its AI work (`letter_usage_limit_reached`), or "
+            "the account is read-only."
+        ),
+        404: describe_problem_answer(
+            "The user has no such message in the letter chat of this letter."
+        ),
+        409: describe_problem_answer(
+            "This is not a failed answer at the end of the chat, the letter is not "
+            "ready, or it was made from a case."
+        ),
+    },
+)
+async def retry_explanation_chat_message(
+    letter_id: UUID,
+    chat_message_id: UUID,
+    plan_user: PlanUser,
+    database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
+    letter_usage_limit: Annotated[LetterUsageLimit, Depends(get_letter_usage_limit)],
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
+) -> LetterResponse:
+    """Try a failed answer of the letter chat again (API_DESIGN §4.5).
+
+    Access: Plan user, with the chat rate limit. Only the last message of the
+    chat can be tried again, and only when it is a `failed` answer. A retry is
+    no new question: it is not counted, and it is possible at the limit of the
+    plan. It is refused when the letter has used all its AI work.
+
+    Args:
+        letter_id: The letter.
+        chat_message_id: The failed answer.
+        plan_user: The user who asks, with a current plan.
+        database_session: The session of the request.
+        clock: Gives the time for the limit of the plan.
+        letter_usage_limit: How much AI work one letter may use.
+        encryption_keys: The keys for the texts.
+        task_sender: Starts the background work after the commit.
+
+    Returns:
+        The letter; the answer is `queued` again.
+    """
+    user_id = plan_user.user.id
+    await explanation_chat_question_service.retry_explanation_chat_answer(
+        database_session,
+        user_id=user_id,
+        letter_id=letter_id,
+        chat_message_id=chat_message_id,
+        letter_usage_limit=letter_usage_limit,
+        task_sender=task_sender,
+    )
+    letter = await service.get_letter(
+        database_session, user_id=user_id, letter_id=letter_id
+    )
+    return await build_letter_response(
+        database_session,
+        letter,
+        user_id=user_id,
+        now=clock.now(),
+        letter_usage_limit=letter_usage_limit,
+        encryption_keys=encryption_keys,
     )

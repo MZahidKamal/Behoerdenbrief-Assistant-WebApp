@@ -17,122 +17,85 @@ paid answer.
 A failed loop changes nothing except the cost, and a preview that somebody else
 has changed is never overwritten. No log line and no error holds a text
 (SECURITY §15).
+
+Both chats use the same three parts. Only the second one differs: the reply chat
+is here, because its preview is saved together with the answer. The letter chat
+is in `explanation_chat_answer_service.py`.
 """
 
 import asyncio
 import logging
-from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.background_work import BackgroundWorkStoppedError, WorkStopReason
 from app.core.database import open_read_only_snapshot
-from app.core.date_and_time import Clock
 from app.core.encryption import (
     EncryptionKeys,
     decrypt_json_column_value,
     decrypt_text_column_value,
     encrypt_text_column_value,
 )
-from app.core.letter_usage_limit import LetterUsageLimit
 from app.core.repeated_save import save_in_own_transaction
 from app.core.reply_preview_holder import ReplyPreviewHolder
-from app.core.search_rules import SearchRules
-from app.features.knowledge.knowledge_block_service import (
-    build_searched_blocks,
-    build_source_references,
-    load_knowledge_blocks,
-)
-from app.features.knowledge.tools import SearchOfficialSourcesToolOutput
+from app.features.knowledge.knowledge_block_service import build_source_references
 from app.features.letters import service as letters_service
-from app.features.letters.chat_letter_service import LetterForChat, find_letter_for_chat
 from app.features.letters.exceptions import LetterNotFoundError
-from app.features.replies import repository
+from app.features.replies import explanation_chat_answer_service, repository
 from app.features.replies.background_save import (
     check_run_may_save,
     roll_back_work_session,
 )
 from app.features.replies.chat_answer_text import build_complete_answer_text
+from app.features.replies.chat_loop_service import (
+    ChatLoopTools,
+    ChatSnapshot,
+    ChatStep,
+    list_known_blocks,
+    read_chat_snapshot,
+    run_chat_loop,
+)
 from app.features.replies.constants import (
     ChatKind,
     ChatMessageErrorCode,
     ChatMessageStatus,
     GenerationStatus,
 )
-from app.features.replies.exceptions import ChatKindNotSupportedError
 from app.features.replies.models import LetterChatMessage, ReplyPreview
 from app.features.replies.preview_changes import ChangedPreview
 from app.features.replies.preview_columns import set_open_questions, set_preview_text
 from app.features.replies.reply_chat_answer import (
     build_reply_chat_request,
     list_source_texts,
-    read_chat_answer,
 )
 from app.features.replies.schemas import ReplyChatAnswerResult
 from app.features.replies.tools import UpdateReplyPreviewToolOutput
-from app.features.transactions import service as transactions_service
-from app.features.transactions.constants import ToolCallOperationType
-from app.features.transactions.tool_loop_recorder import TransactionToolLoopRecorder
-from app.integrations.embeddings.model import EmbeddingModel
-from app.integrations.llm.base import LlmRequest, LlmResult
-from app.integrations.llm.client import LlmClient
-from app.integrations.llm.prompt_building import (
-    ChatMessage,
-    ChatMessageRole,
-    KnowledgeBlock,
-)
+from app.integrations.llm.base import LlmRequest
 from app.integrations.llm.prompt_files import PromptFile, PromptStep
-from app.integrations.llm.tool_calling import (
-    SuccessfulToolRun,
-    ToolLoopResult,
-    run_tool_calling_loop,
-)
-from app.integrations.llm.tools import (
-    StepTools,
-    ToolResources,
-    ToolScope,
-    TransactionTokenPayer,
-)
+from app.integrations.llm.tool_calling import ToolLoopResult
+from app.integrations.llm.tools import StepTools
 
 logger = logging.getLogger(__name__)
 
 
 # `repr=False`: the parts hold keys (SECURITY §15).
 @dataclass(frozen=True, kw_only=True, repr=False)
-class ChatAnswerTools:
-    """With what an answer is written. The task module builds it.
+class ChatAnswerTools(ChatLoopTools):
+    """With what an answer of either chat is written. The task module builds it.
 
     Attributes:
-        session_factory: Opens the sessions beside the one of the work. Up to
-            three are open at the same time: loop, tool and saved cost.
-        build_llm_client: Builds the client of the model.
         step_tools: The tools of the step `reply_chat_answer`.
         prompt_file: The prompt of the same step.
-        build_embedding_model: Builds the model for the search tool.
-        search_rules: The numbers of the search.
-        search_results_limit: How many chunks one search gives.
-        history_message_limit: How many earlier messages the model reads.
-        max_tool_rounds: How many rounds with tools the loop has.
-        letter_usage_limit: How much AI work the letter may use.
-        encryption_keys: The keys for the texts.
-        clock: Tells the current time.
+        explanation_chat_step: The step, the tools and the prompt of the letter
+            chat.
     """
 
-    session_factory: async_sessionmaker[AsyncSession]
-    build_llm_client: Callable[[], LlmClient]
     step_tools: StepTools
     prompt_file: PromptFile
-    build_embedding_model: Callable[[], EmbeddingModel]
-    search_rules: SearchRules
-    search_results_limit: int
-    history_message_limit: int
-    max_tool_rounds: int
-    letter_usage_limit: LetterUsageLimit
-    encryption_keys: EncryptionKeys
-    clock: Clock
+    explanation_chat_step: ChatStep
 
 
 # `repr=False`: the data are the texts of the user.
@@ -141,21 +104,6 @@ class _PreviewContent:
     preview_id: UUID
     preview_text: str
     open_questions: tuple[str, ...]
-
-
-@dataclass(frozen=True, kw_only=True, repr=False)
-class _ChatSnapshot:
-    letter_id: UUID
-    letter: LetterForChat
-    transaction_id: UUID
-    is_usage_limit_reached: bool
-    # The start of the work that this run belongs to.
-    work_start_count: int
-    question_text: str
-    earlier_messages: tuple[ChatMessage, ...]
-    knowledge_blocks: tuple[KnowledgeBlock, ...]
-    # `None` when the letter has no finished preview any more.
-    preview: _PreviewContent | None
 
 
 @dataclass(frozen=True, kw_only=True, repr=False)
@@ -184,33 +132,39 @@ async def answer_chat_message(
         BackgroundWorkStoppedError: Always when an answer was saved or ended as
             failed here, because nothing is left to do for the session of the
             work. Also when the answer is gone or belongs to another run.
-        ChatKindNotSupportedError: Nothing answers this chat yet.
+        LetterNotUsableForChatError: The letter of the letter chat has no text or
+            no explanation.
         LlmStepFailedError: The model gave no usable answer.
         SaveFailedError: The answer is paid, but no try to save it worked.
     """
+    old_preview: _PreviewContent | None = None
+    # Only the letter chat builds its request here, because it needs the database.
+    explanation_request: LlmRequest | None = None
     async with open_read_only_snapshot(tools.session_factory) as session:
         answer = await repository.find_chat_message(session, chat_message_id)
         if answer is None:
             raise BackgroundWorkStoppedError(WorkStopReason.ROW_DELETED)
-        if answer.chat_kind != ChatKind.REPLY:
-            raise ChatKindNotSupportedError
-        snapshot = await _read_snapshot(session, answer, tools)
+        snapshot = await read_chat_snapshot(session, answer, tools)
+        if answer.chat_kind == ChatKind.EXPLANATION:
+            explanation_request = (
+                await explanation_chat_answer_service.build_first_request(
+                    session, snapshot, step=tools.explanation_chat_step, tools=tools
+                )
+            )
+        else:
+            preview = await repository.find_preview_of_letter(session, answer.letter_id)
+            old_preview = _read_ready_preview(preview, tools.encryption_keys)
 
-    old_preview = snapshot.preview
+    # At the limit, the model must not answer. Then this costs nothing.
     written_answer: _WrittenAnswer | None = None
-    # Without the preview, the model cannot answer. At the limit, it must not.
-    # Both cost nothing.
-    if old_preview is not None and not snapshot.is_usage_limit_reached:
-        loop_result = await _ask_model(snapshot, old_preview, tools)
-        # Before the locks, because a long preview with many equal sentences needs up
-        # to a second. In a thread, so the event loop goes on.
-        written_answer = await asyncio.to_thread(
-            _write_answer, old_preview, loop_result
+    if not snapshot.is_usage_limit_reached:
+        written_answer = await _write_answer_with_model(
+            snapshot, old_preview, explanation_request, tools
         )
 
     async def save(save_session: AsyncSession) -> ChatMessageErrorCode | None:
         answer = await _lock_letter_and_answer(save_session, chat_message_id, snapshot)
-        if old_preview is None:
+        if explanation_request is None and old_preview is None:
             error_code: ChatMessageErrorCode | None = (
                 ChatMessageErrorCode.PREVIEW_CHANGED
             )
@@ -242,56 +196,30 @@ async def answer_chat_message(
     raise BackgroundWorkStoppedError(WorkStopReason.WORK_ENDED)
 
 
-async def _read_snapshot(
-    session: AsyncSession, answer: LetterChatMessage, tools: ChatAnswerTools
-) -> _ChatSnapshot:
-    encryption_keys = tools.encryption_keys
-    letter = await find_letter_for_chat(
-        session, letter_id=answer.letter_id, encryption_keys=encryption_keys
-    )
-    # The foreign key deletes the chat together with its letter.
-    letter = cast(LetterForChat, letter)
-
-    # The last one is the question. It does not count as history.
-    *earlier_messages, question = await repository.list_ready_messages_before(
-        session, answer, tools.history_message_limit + 1
-    )
-    preview = await repository.find_preview_of_letter(session, answer.letter_id)
-    transaction_id = await transactions_service.get_transaction_id_of_letter(
-        session, answer.letter_id
-    )
-    return _ChatSnapshot(
-        letter_id=answer.letter_id,
-        letter=letter,
-        transaction_id=transaction_id,
-        is_usage_limit_reached=await transactions_service.is_usage_limit_reached(
-            session, transaction_id, tools.letter_usage_limit
-        ),
-        work_start_count=answer.work_start_count,
-        question_text=_decrypt_message(question, encryption_keys),
-        earlier_messages=tuple(
-            ChatMessage(
-                role=ChatMessageRole(message.sender_role),
-                text=_decrypt_message(message, encryption_keys),
-            )
-            for message in earlier_messages
-        ),
-        knowledge_blocks=await load_knowledge_blocks(session, letter.source_chunk_ids),
-        preview=_read_ready_preview(preview, encryption_keys),
-    )
-
-
-def _decrypt_message(
-    message: LetterChatMessage, encryption_keys: EncryptionKeys
-) -> str:
-    return decrypt_text_column_value(
-        # A finished message always has a text (`text_set_exactly_when_ready`).
-        cast(bytes, message.message_text_encrypted),
-        LetterChatMessage.__tablename__,
-        "message_text_encrypted",
-        message.id,
-        encryption_keys,
-    )
+async def _write_answer_with_model(
+    snapshot: ChatSnapshot,
+    old_preview: _PreviewContent | None,
+    explanation_request: LlmRequest | None,
+    tools: ChatAnswerTools,
+) -> _WrittenAnswer | None:
+    if explanation_request is not None:
+        loop_result = await explanation_chat_answer_service.ask_model(
+            explanation_request,
+            snapshot,
+            step=tools.explanation_chat_step,
+            tools=tools,
+        )
+        # Nothing was changed, so our code has nothing to add.
+        return _WrittenAnswer(
+            message_text=loop_result.answer.answer_text, loop_result=loop_result
+        )
+    # Without the preview, the model cannot answer in the reply chat.
+    if old_preview is None:
+        return None
+    loop_result = await _ask_model(snapshot, old_preview, tools)
+    # Before the locks, because a long preview with many equal sentences needs up
+    # to a second. In a thread, so the event loop goes on.
+    return await asyncio.to_thread(_write_answer, old_preview, loop_result)
 
 
 def _read_ready_preview(
@@ -322,9 +250,9 @@ def _read_ready_preview(
 
 
 async def _ask_model(
-    snapshot: _ChatSnapshot, preview: _PreviewContent, tools: ChatAnswerTools
+    snapshot: ChatSnapshot, preview: _PreviewContent, tools: ChatAnswerTools
 ) -> ToolLoopResult[ReplyChatAnswerResult]:
-    first_request: LlmRequest = build_reply_chat_request(
+    first_request = build_reply_chat_request(
         letter_text=snapshot.letter.letter_text,
         knowledge_blocks=snapshot.knowledge_blocks,
         reply_preview=preview.preview_text,
@@ -335,88 +263,30 @@ async def _ask_model(
         tools=tools.step_tools.build_llm_tool_definitions(),
         prompt_file=tools.prompt_file,
     )
-
-    def read_answer(
-        llm_result: LlmResult, successful_runs: tuple[SuccessfulToolRun, ...]
-    ) -> ReplyChatAnswerResult:
-        known_blocks = _list_known_blocks(snapshot, successful_runs)
-        return read_chat_answer(
-            llm_result,
-            [block.chunk_id for block in known_blocks],
-            has_new_preview=any(
-                isinstance(run.output, UpdateReplyPreviewToolOutput)
-                for run in successful_runs
-            ),
-        )
-
-    async def is_cost_limit_reached() -> bool:
-        # A new session each time: it must see the cost of the round before.
-        async with tools.session_factory() as session:
-            return await transactions_service.is_usage_limit_reached(
-                session, snapshot.transaction_id, tools.letter_usage_limit
-            )
-
-    # The session of the work is already in a transaction, so the loop needs
-    # its own one. The tools only read with it.
-    async with tools.session_factory() as loop_session:
-        return await run_tool_calling_loop(
-            tools.build_llm_client(),
-            PromptStep.REPLY_CHAT_ANSWER,
-            first_request,
-            read_answer,
+    return await run_chat_loop(
+        first_request,
+        snapshot=snapshot,
+        step=ChatStep(
+            prompt_step=PromptStep.REPLY_CHAT_ANSWER,
             step_tools=tools.step_tools,
-            scope=ToolScope(
-                user_id=snapshot.letter.user_id,
-                letter_id=snapshot.letter_id,
-                authority_id=snapshot.letter.authority_id,
-                token_payer=TransactionTokenPayer(
-                    transaction_id=snapshot.transaction_id
-                ),
+            prompt_file=tools.prompt_file,
+        ),
+        tools=tools,
+        # New for each answer, and exactly what the model has got. So the tool
+        # never starts from a text that somebody else has changed.
+        reply_preview_holder=ReplyPreviewHolder(
+            letter_id=snapshot.letter_id,
+            preview_text=preview.preview_text,
+            open_questions=preview.open_questions,
+            source_texts=list_source_texts(
+                letter_text=snapshot.letter.letter_text,
+                knowledge_blocks=snapshot.knowledge_blocks,
+                earlier_messages=snapshot.earlier_messages,
+                user_message=snapshot.question_text,
+                history_message_limit=tools.history_message_limit,
             ),
-            resources=ToolResources(
-                database_session=loop_session,
-                session_factory=tools.session_factory,
-                clock=tools.clock,
-                build_embedding_model=tools.build_embedding_model,
-                search_rules=tools.search_rules,
-                search_results_limit=tools.search_results_limit,
-                encryption_keys=tools.encryption_keys,
-                # New for each answer, and exactly what the model has got. So the
-                # tool never starts from a text that somebody else has changed.
-                reply_preview_holder=ReplyPreviewHolder(
-                    letter_id=snapshot.letter_id,
-                    preview_text=preview.preview_text,
-                    open_questions=preview.open_questions,
-                    source_texts=list_source_texts(
-                        letter_text=snapshot.letter.letter_text,
-                        knowledge_blocks=snapshot.knowledge_blocks,
-                        earlier_messages=snapshot.earlier_messages,
-                        user_message=snapshot.question_text,
-                        history_message_limit=tools.history_message_limit,
-                    ),
-                ),
-            ),
-            recorder=TransactionToolLoopRecorder(
-                session_factory=tools.session_factory,
-                transaction_id=snapshot.transaction_id,
-                operation_type=ToolCallOperationType.CHAT_ANSWER,
-                prompt_version=tools.prompt_file.prompt_version,
-            ),
-            max_tool_rounds=tools.max_tool_rounds,
-            is_cost_limit_reached=is_cost_limit_reached,
-        )
-
-
-def _list_known_blocks(
-    snapshot: _ChatSnapshot, tool_runs: Sequence[SuccessfulToolRun]
-) -> tuple[KnowledgeBlock, ...]:
-    # What the model has really seen: the given sources, then the found ones.
-    search_outputs = [
-        run.output
-        for run in tool_runs
-        if isinstance(run.output, SearchOfficialSourcesToolOutput)
-    ]
-    return (*snapshot.knowledge_blocks, *build_searched_blocks(search_outputs))
+        ),
+    )
 
 
 def _write_answer(
@@ -437,12 +307,13 @@ def _write_answer(
 async def _save_answer(
     save_session: AsyncSession,
     answer: LetterChatMessage,
-    snapshot: _ChatSnapshot,
-    old_preview: _PreviewContent,
+    snapshot: ChatSnapshot,
+    old_preview: _PreviewContent | None,
     written_answer: _WrittenAnswer,
     tools: ChatAnswerTools,
 ) -> ChatMessageErrorCode | None:
     # The letter and the answer are locked. A code means that nothing is saved.
+    # The letter chat has no old preview, and none of its tools makes a new one.
     encryption_keys = tools.encryption_keys
     loop_result = written_answer.loop_result
 
@@ -453,7 +324,7 @@ async def _save_answer(
         for run in loop_result.tool_runs
         if isinstance(run.output, UpdateReplyPreviewToolOutput)
     ]
-    if new_previews:
+    if old_preview is not None and new_previews:
         # The model has worked with the old preview. When it is not the same any
         # more, the new one would delete the change of somebody else.
         preview = await repository.lock_preview_of_letter(
@@ -480,7 +351,7 @@ async def _save_answer(
     answer.answer_basis = checked_answer.answer_basis
     answer.source_references = build_source_references(
         checked_answer.used_knowledge_ids,
-        _list_known_blocks(snapshot, loop_result.tool_runs),
+        list_known_blocks(snapshot, loop_result.tool_runs),
     )
     answer.preview_was_updated = bool(new_previews)
     answer.processing_status = ChatMessageStatus.READY
@@ -489,7 +360,7 @@ async def _save_answer(
 
 
 async def _lock_letter_and_answer(
-    save_session: AsyncSession, chat_message_id: UUID, snapshot: _ChatSnapshot
+    save_session: AsyncSession, chat_message_id: UUID, snapshot: ChatSnapshot
 ) -> LetterChatMessage:
     # The letter comes first, as in every request that changes the reply. So
     # nobody waits for us while we wait for them.

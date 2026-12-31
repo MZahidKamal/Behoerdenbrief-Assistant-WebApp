@@ -137,14 +137,17 @@ async def has_ready_preview(
     return preview_id is not None
 
 
-async def list_reply_chat_messages(
-    database_session: AsyncSession, own_letter_id: ScalarSelect[UUID]
+async def list_chat_messages(
+    database_session: AsyncSession,
+    own_letter_id: ScalarSelect[UUID],
+    chat_kind: ChatKind,
 ) -> list[LetterChatMessage]:
-    """Load the reply chat of one letter of a user, the oldest message first.
+    """Load one chat of one letter of a user, the oldest message first.
 
     Args:
         database_session: The session to read with.
         own_letter_id: The letter with its owner, from `select_own_letter_id`.
+        chat_kind: The chat to load. The other one is never part of the result.
 
     Returns:
         The messages. A question and its answer have the same time, so only
@@ -154,7 +157,7 @@ async def list_reply_chat_messages(
         select(LetterChatMessage)
         .where(
             LetterChatMessage.letter_id == own_letter_id,
-            LetterChatMessage.chat_kind == ChatKind.REPLY,
+            LetterChatMessage.chat_kind == chat_kind,
         )
         .order_by(LetterChatMessage.message_sequence)
     )

@@ -81,10 +81,10 @@ ACCOUNT_ADDRESS: Final = UserAddress(
     address_line="Müllerstraße 1", postal_code="50667", city="Köln"
 )
 AUTHORITY_NAME: Final = "Jobcenter Köln"
+EXPLANATION_CHAT_QUESTION: Final = "Frage im Erklärungschat"
 
 # None of these words may be anywhere in an export of the first account.
 FORBIDDEN_SEARCH_QUERY: Final = "geheime Suchanfrage"
-FORBIDDEN_EXPLANATION_CHAT: Final = "Frage im Erklärungschat"
 FOREIGN_TEXT: Final = "Fremder Brief von Karim"
 FOREIGN_PAGE: Final = b"\xff\xd8 foreign page"
 FOREIGN_PLAN_NAME: Final = "Fremder Tarif"
@@ -611,7 +611,8 @@ async def _save_reply(
     messages = [
         (ChatSenderRole.USER, ChatKind.REPLY, "আমার আয় ৪৫০ ইউরো।"),
         (ChatSenderRole.ASSISTANT, ChatKind.REPLY, "ধন্যবাদ।"),
-        (ChatSenderRole.USER, ChatKind.EXPLANATION, FORBIDDEN_EXPLANATION_CHAT),
+        (ChatSenderRole.USER, ChatKind.EXPLANATION, EXPLANATION_CHAT_QUESTION),
+        (ChatSenderRole.ASSISTANT, ChatKind.EXPLANATION, "চিঠির ব্যাখ্যা।"),
     ]
     for number, (sender_role, chat_kind, message_text) in enumerate(messages):
         message_id = uuid4()
@@ -630,13 +631,15 @@ async def _save_reply(
         )
         await _add_rows(session, message)
     # An answer that has failed has no text.
-    failed_answer = build_chat_message(
-        letter_id,
-        ChatSenderRole.ASSISTANT,
-        ChatMessageStatus.FAILED,
-        created_at=created_at + timedelta(minutes=9),
-    )
-    await _add_rows(session, failed_answer)
+    for chat_kind in ChatKind:
+        failed_answer = build_chat_message(
+            letter_id,
+            ChatSenderRole.ASSISTANT,
+            ChatMessageStatus.FAILED,
+            chat_kind=chat_kind,
+            created_at=created_at + timedelta(minutes=9),
+        )
+        await _add_rows(session, failed_answer)
 
     for document_status, german_text in (
         (DocumentStatus.SENT, "Erste Fassung mit Grüßen"),
