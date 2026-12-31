@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.84
+**Document Version:** 2.85
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -1400,7 +1400,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: `core/identity_data_retention.py`, `users/account_deletion_service.py`, `billing/invoice_service.py`; SECURITY §16.4; DATA_MODEL §3.1, §5; ARCHITECTURE §7.4, §11.1, §12.2; TASKS T-090, T-309, T-338, T-345, T-350, T-379; MEMORY D-373, K-34
 
 #### D-382 · 2026-12-31 · T-410: the tables of the cases and their hash key
-- Status: pending. Source of the decisions: the reviewer; "chosen in the work" marks own choices.
+- Status: confirmed by the developer (2026-12-31). Source of the decisions: the reviewer; "chosen in the work" marks own choices.
 - Decision, key: `CASE_REFERENCE_HASH_KEY` is required without a default, 32 bytes, never equal to another hash key or an encryption key.
 - Decision, hash: normalised with NFC, without any white space, in upper case; every other character stays, because "12/345" and "12345" can be two cases. Stored as text with 64 hexadecimal characters like the other hashes, not as bytea.
 - Decision, owner: `letter_cases` has the `user_id` in both foreign keys, so the database refuses a link between two users (as in D-334).
@@ -3716,3 +3716,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-31 | 2.82 | D-390: the letter chat (T-416, partly pending); §2.4: new numbers D-390 – D-409; K-126 covers both chats; note in D-345 |
 | 2026-12-31 | 2.83 | D-390 confirmed by the developer; when its trial runs |
 | 2026-12-31 | 2.84 | D-382: the tables of the cases and their hash key (T-410, pending) |
+| 2026-12-31 | 2.85 | D-382 confirmed by the developer |
