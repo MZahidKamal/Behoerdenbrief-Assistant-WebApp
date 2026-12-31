@@ -19,6 +19,7 @@ from app.features.authorities.models import Authority
 from app.features.billing import repository as billing_repository
 from app.features.billing.constants import Currency, LimitScope
 from app.features.billing.models import Plan, PlanPrice
+from app.features.knowledge.models import KnowledgeSource
 from app.initial_data_seed import (
     InitialData,
     InitialPaidPlan,
@@ -313,6 +314,7 @@ async def test_failed_seed_saves_nothing_at_all(
 
     # Assert: a paid plan without its price would be the worst half.
     assert await count_rows(test_database_session, Authority) == 0
+    assert await count_rows(test_database_session, KnowledgeSource) == 0
     assert await count_rows(test_database_session, Plan) == 0
     assert await count_rows(test_database_session, PlanPrice) == 0
 
@@ -340,7 +342,10 @@ async def test_two_seeds_at_the_same_time_give_only_one_paid_plan(
     # the second seed wait, only the lock can do it.
     initial_data = load_initial_data(DEFAULT_SEED_FILE_PATH)
     for authority in initial_data.authorities:
-        await add_and_flush(test_database_session, Authority(**authority.model_dump()))
+        await add_and_flush(
+            test_database_session,
+            Authority(**authority.model_dump(exclude={"seed_key"})),
+        )
     await add_and_flush(test_database_session, build_plan("trial"))
     await test_database_session.commit()
 
@@ -381,5 +386,9 @@ async def test_two_seeds_at_the_same_time_give_only_one_paid_plan(
     # Assert
     assert await _read_plan_names(test_database_session) == ["Invented plan", "Monthly"]
     assert await count_rows(test_database_session, PlanPrice) == 1
+    # No unique rule holds the titles of the text blocks either.
+    assert await count_rows(test_database_session, KnowledgeSource) == len(
+        initial_data.web_pages
+    ) + len(initial_data.text_blocks)
     assert list(exit_codes) == [0, 0]
     assert second_has_waited is True

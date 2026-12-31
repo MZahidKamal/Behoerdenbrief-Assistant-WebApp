@@ -69,9 +69,14 @@ async def test_seed_inserts_six_launch_authorities_when_table_is_empty(
         assert description is None
         assert alternative_names == initial_authority.alternative_names
         assert is_active is True
-    assert capsys.readouterr().out == (
+    output = capsys.readouterr().out
+    assert output.startswith(
         f"Authorities inserted (6): {JOINED_LAUNCH_AUTHORITY_NAMES}\n"
         "Authorities kept as they are (0): -\n"
+        "Knowledge sources inserted ("
+    )
+    assert output.endswith(
+        "Setting recrawl_interval_days: inserted\n"
         "Plans inserted (2): Free trial, Monthly\n"
         "Plans kept as they are (0): -\n"
     )
@@ -96,9 +101,14 @@ async def test_seed_changes_nothing_when_run_a_second_time(
     # Assert: same ids, values and `updated_at`; all six are kept.
     assert exit_code == 0
     assert await _read_authority_rows(test_database_session) == rows_after_first_run
-    assert capsys.readouterr().out == (
+    output = capsys.readouterr().out
+    assert output.startswith(
         "Authorities inserted (0): -\n"
         f"Authorities kept as they are (6): {JOINED_LAUNCH_AUTHORITY_NAMES}\n"
+        "Knowledge sources inserted (0): -\n"
+    )
+    assert output.endswith(
+        "Setting recrawl_interval_days: kept as it is\n"
         "Plans inserted (0): -\n"
         "Plans kept as they are (2): Free trial, Monthly\n"
     )

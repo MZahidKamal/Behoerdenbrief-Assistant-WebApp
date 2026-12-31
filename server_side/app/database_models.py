@@ -18,6 +18,7 @@ from app.features.authorities import models as authorities_models  # noqa: F401
 from app.features.billing import models as billing_models  # noqa: F401
 from app.features.cases import models as cases_models  # noqa: F401
 from app.features.file_deletion import models as file_deletion_models  # noqa: F401
+from app.features.initial_data import models as initial_data_models  # noqa: F401
 from app.features.knowledge import models as knowledge_models  # noqa: F401
 from app.features.letters import models as letters_models  # noqa: F401
 from app.features.mcp_access import models as mcp_access_models  # noqa: F401

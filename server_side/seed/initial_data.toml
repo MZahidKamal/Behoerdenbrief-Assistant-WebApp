@@ -1,13 +1,20 @@
 # Seed data (DATA_MODEL §12). Committed; no secrets and no personal data.
 # `seed_initial_data` inserts only missing rows and never changes a row.
+#
+# A `seed_key` never changes and is never used again for something else. The
+# database remembers it, so an entry comes in only once. A changed title,
+# address or text here does not reach a database that has the entry already:
+# there an admin changes it.
 
 # The six launch authorities and their other names (RAG §3.1, MEMORY D-017).
 [[authorities]]
+seed_key = "authority:techniker-krankenkasse"
 display_name = "Techniker Krankenkasse (TK)"
 alternative_names = ["Techniker Krankenkasse", "TK", "Die Techniker"]
 is_active = true
 
 [[authorities]]
+seed_key = "authority:jobcenter"
 display_name = "Jobcenter"
 alternative_names = [
     "Jobcenter",
@@ -19,6 +26,7 @@ alternative_names = [
 is_active = true
 
 [[authorities]]
+seed_key = "authority:agentur-fuer-arbeit"
 display_name = "Agentur für Arbeit"
 alternative_names = [
     "Agentur für Arbeit",
@@ -30,6 +38,7 @@ alternative_names = [
 is_active = true
 
 [[authorities]]
+seed_key = "authority:wohngeldstelle"
 display_name = "Wohngeldstelle"
 alternative_names = [
     "Wohngeldstelle",
@@ -41,6 +50,7 @@ alternative_names = [
 is_active = true
 
 [[authorities]]
+seed_key = "authority:wohnungsamt"
 display_name = "Wohnungsamt"
 alternative_names = [
     "Wohnungsamt",
@@ -51,6 +61,7 @@ alternative_names = [
 is_active = true
 
 [[authorities]]
+seed_key = "authority:familienkasse"
 display_name = "Familienkasse"
 alternative_names = [
     "Familienkasse",
@@ -80,3 +91,514 @@ chat_message_limit_per_letter = 20
 is_active = true
 price_amount_cents = 499
 currency = "EUR"
+
+# Our own texts (RAG §3.2). Each one rests only on the sections that it names.
+# When a law page changes, read the texts again that name its section.
+
+# Texts: Techniker Krankenkasse (TK)
+[[text_blocks]]
+seed_key = "source:techniker-krankenkasse:text-auskunft-und-nachweise"
+authority = "authority:techniker-krankenkasse"
+title = "Krankenkasse: Auskunft und Nachweise"
+text_file = "texts/tk-auskunft-und-nachweise.txt"
+
+[[text_blocks]]
+seed_key = "source:techniker-krankenkasse:text-krankengeld"
+authority = "authority:techniker-krankenkasse"
+title = "Krankenkasse: Krankengeld und Krankmeldung"
+text_file = "texts/tk-krankengeld.txt"
+
+[[text_blocks]]
+seed_key = "source:techniker-krankenkasse:text-freiwillige-versicherung-und-familie"
+authority = "authority:techniker-krankenkasse"
+title = "Krankenkasse: Familienversicherung und freiwillige Versicherung"
+text_file = "texts/tk-freiwillige-versicherung-und-familie.txt"
+
+[[text_blocks]]
+seed_key = "source:techniker-krankenkasse:text-widerspruch"
+authority = "authority:techniker-krankenkasse"
+title = "Krankenkasse: Bescheid und Widerspruch"
+text_file = "texts/tk-widerspruch.txt"
+
+# Texts: Jobcenter
+[[text_blocks]]
+seed_key = "source:jobcenter:text-termine"
+authority = "authority:jobcenter"
+title = "Jobcenter: Einladung und versäumte Termine"
+text_file = "texts/jobcenter-termine.txt"
+
+[[text_blocks]]
+seed_key = "source:jobcenter:text-kuerzung-bei-pflichtverletzung"
+authority = "authority:jobcenter"
+title = "Jobcenter: Anhörung und Kürzung bei Pflichtverletzung"
+text_file = "texts/jobcenter-kuerzung-bei-pflichtverletzung.txt"
+
+[[text_blocks]]
+seed_key = "source:jobcenter:text-unterlagen-und-vorlaeufiger-bescheid"
+authority = "authority:jobcenter"
+title = "Jobcenter: Unterlagen und vorläufiger Bescheid"
+text_file = "texts/jobcenter-unterlagen-und-vorlaeufiger-bescheid.txt"
+
+[[text_blocks]]
+seed_key = "source:jobcenter:text-rueckzahlung-und-widerspruch"
+authority = "authority:jobcenter"
+title = "Jobcenter: Rückzahlung und Widerspruch"
+text_file = "texts/jobcenter-rueckzahlung-und-widerspruch.txt"
+
+# Texts: Agentur für Arbeit
+[[text_blocks]]
+seed_key = "source:agentur-fuer-arbeit:text-arbeitslos-melden"
+authority = "authority:agentur-fuer-arbeit"
+title = "Agentur für Arbeit: arbeitsuchend und arbeitslos melden"
+text_file = "texts/arbeitsagentur-arbeitslos-melden.txt"
+
+[[text_blocks]]
+seed_key = "source:agentur-fuer-arbeit:text-termine-und-sperrzeit"
+authority = "authority:agentur-fuer-arbeit"
+title = "Agentur für Arbeit: Termine und Sperrzeit"
+text_file = "texts/arbeitsagentur-termine-und-sperrzeit.txt"
+
+[[text_blocks]]
+seed_key = "source:agentur-fuer-arbeit:text-unterlagen-und-rueckzahlung"
+authority = "authority:agentur-fuer-arbeit"
+title = "Agentur für Arbeit: Unterlagen, Anhörung und Rückzahlung"
+text_file = "texts/arbeitsagentur-unterlagen-und-rueckzahlung.txt"
+
+[[text_blocks]]
+seed_key = "source:agentur-fuer-arbeit:text-widerspruch"
+authority = "authority:agentur-fuer-arbeit"
+title = "Agentur für Arbeit: Bescheid und Widerspruch"
+text_file = "texts/arbeitsagentur-widerspruch.txt"
+
+# Texts: Wohngeldstelle
+[[text_blocks]]
+seed_key = "source:wohngeldstelle:text-antrag-und-nachweise"
+authority = "authority:wohngeldstelle"
+title = "Wohngeld: Antrag und Nachweise"
+text_file = "texts/wohngeld-antrag-und-nachweise.txt"
+
+[[text_blocks]]
+seed_key = "source:wohngeldstelle:text-aenderungen-mitteilen"
+authority = "authority:wohngeldstelle"
+title = "Wohngeld: Änderungen mitteilen"
+text_file = "texts/wohngeld-aenderungen-mitteilen.txt"
+
+[[text_blocks]]
+seed_key = "source:wohngeldstelle:text-bescheid-und-widerspruch"
+authority = "authority:wohngeldstelle"
+title = "Wohngeld: Bescheid und Widerspruch"
+text_file = "texts/wohngeld-bescheid-und-widerspruch.txt"
+
+# Texts: Wohnungsamt
+[[text_blocks]]
+seed_key = "source:wohnungsamt:text-wohnberechtigungsschein"
+authority = "authority:wohnungsamt"
+title = "Wohnungsamt: Wohnberechtigungsschein beantragen"
+text_file = "texts/wohnungsamt-wohnberechtigungsschein.txt"
+
+[[text_blocks]]
+seed_key = "source:wohnungsamt:text-ablehnung-und-widerspruch"
+authority = "authority:wohnungsamt"
+title = "Wohnungsamt: Ablehnung und Widerspruch"
+text_file = "texts/wohnungsamt-ablehnung-und-widerspruch.txt"
+
+# Texts: Familienkasse
+[[text_blocks]]
+seed_key = "source:familienkasse:text-kindergeld-beantragen"
+authority = "authority:familienkasse"
+title = "Familienkasse: Kindergeld beantragen"
+text_file = "texts/familienkasse-kindergeld-beantragen.txt"
+
+[[text_blocks]]
+seed_key = "source:familienkasse:text-aenderungen-und-rueckzahlung"
+authority = "authority:familienkasse"
+title = "Familienkasse: Änderungen und Rückzahlung beim Kindergeld"
+text_file = "texts/familienkasse-aenderungen-und-rueckzahlung.txt"
+
+[[text_blocks]]
+seed_key = "source:familienkasse:text-kinderzuschlag"
+authority = "authority:familienkasse"
+title = "Familienkasse: Kinderzuschlag"
+text_file = "texts/familienkasse-kinderzuschlag.txt"
+
+[[text_blocks]]
+seed_key = "source:familienkasse:text-einspruch-und-widerspruch"
+authority = "authority:familienkasse"
+title = "Familienkasse: Einspruch und Widerspruch"
+text_file = "texts/familienkasse-einspruch-und-widerspruch.txt"
+
+# The law pages (RAG §3.2): single sections, never an index or a whole law.
+# Only hosts of `SEED_PAGE_HOSTS` are allowed. A section that several
+# authorities need is a source for each of them.
+
+# Law pages: Techniker Krankenkasse (TK)
+[[web_pages]]
+seed_key = "source:techniker-krankenkasse:sgb-5-9"
+authority = "authority:techniker-krankenkasse"
+title = "§ 9 SGB V: Freiwillige Versicherung"
+source_url = "https://www.gesetze-im-internet.de/sgb_5/__9.html"
+
+[[web_pages]]
+seed_key = "source:techniker-krankenkasse:sgb-5-10"
+authority = "authority:techniker-krankenkasse"
+title = "§ 10 SGB V: Familienversicherung"
+source_url = "https://www.gesetze-im-internet.de/sgb_5/__10.html"
+
+[[web_pages]]
+seed_key = "source:techniker-krankenkasse:sgb-5-44"
+authority = "authority:techniker-krankenkasse"
+title = "§ 44 SGB V: Krankengeld"
+source_url = "https://www.gesetze-im-internet.de/sgb_5/__44.html"
+
+[[web_pages]]
+seed_key = "source:techniker-krankenkasse:sgb-5-46"
+authority = "authority:techniker-krankenkasse"
+title = "§ 46 SGB V: Entstehen des Anspruchs auf Krankengeld"
+source_url = "https://www.gesetze-im-internet.de/sgb_5/__46.html"
+
+[[web_pages]]
+seed_key = "source:techniker-krankenkasse:sgb-5-49"
+authority = "authority:techniker-krankenkasse"
+title = "§ 49 SGB V: Ruhen des Krankengeldes"
+source_url = "https://www.gesetze-im-internet.de/sgb_5/__49.html"
+
+[[web_pages]]
+seed_key = "source:techniker-krankenkasse:sgb-5-62"
+authority = "authority:techniker-krankenkasse"
+title = "§ 62 SGB V: Belastungsgrenze"
+source_url = "https://www.gesetze-im-internet.de/sgb_5/__62.html"
+
+[[web_pages]]
+seed_key = "source:techniker-krankenkasse:sgb-5-206"
+authority = "authority:techniker-krankenkasse"
+title = "§ 206 SGB V: Auskunfts- und Mitteilungspflichten der Versicherten"
+source_url = "https://www.gesetze-im-internet.de/sgb_5/__206.html"
+
+[[web_pages]]
+seed_key = "source:techniker-krankenkasse:sgb-5-240"
+authority = "authority:techniker-krankenkasse"
+title = "§ 240 SGB V: Beitragspflichtige Einnahmen freiwilliger Mitglieder"
+source_url = "https://www.gesetze-im-internet.de/sgb_5/__240.html"
+
+[[web_pages]]
+seed_key = "source:techniker-krankenkasse:sgb-1-60"
+authority = "authority:techniker-krankenkasse"
+title = "§ 60 SGB I: Angabe von Tatsachen"
+source_url = "https://www.gesetze-im-internet.de/sgb_1/__60.html"
+
+[[web_pages]]
+seed_key = "source:techniker-krankenkasse:sgb-1-66"
+authority = "authority:techniker-krankenkasse"
+title = "§ 66 SGB I: Folgen fehlender Mitwirkung"
+source_url = "https://www.gesetze-im-internet.de/sgb_1/__66.html"
+
+[[web_pages]]
+seed_key = "source:techniker-krankenkasse:sgg-84"
+authority = "authority:techniker-krankenkasse"
+title = "§ 84 SGG: Frist und Form des Widerspruchs"
+source_url = "https://www.gesetze-im-internet.de/sgg/__84.html"
+
+# Law pages: Jobcenter
+[[web_pages]]
+seed_key = "source:jobcenter:sgb-2-7b"
+authority = "authority:jobcenter"
+title = "§ 7b SGB II: Erreichbarkeit"
+source_url = "https://www.gesetze-im-internet.de/sgb_2/__7b.html"
+
+[[web_pages]]
+seed_key = "source:jobcenter:sgb-2-22"
+authority = "authority:jobcenter"
+title = "§ 22 SGB II: Bedarfe für Unterkunft und Heizung"
+source_url = "https://www.gesetze-im-internet.de/sgb_2/__22.html"
+
+[[web_pages]]
+seed_key = "source:jobcenter:sgb-2-31"
+authority = "authority:jobcenter"
+title = "§ 31 SGB II: Pflichtverletzungen"
+source_url = "https://www.gesetze-im-internet.de/sgb_2/__31.html"
+
+[[web_pages]]
+seed_key = "source:jobcenter:sgb-2-31a"
+authority = "authority:jobcenter"
+title = "§ 31a SGB II: Rechtsfolgen bei Pflichtverletzungen"
+source_url = "https://www.gesetze-im-internet.de/sgb_2/__31a.html"
+
+[[web_pages]]
+seed_key = "source:jobcenter:sgb-2-31b"
+authority = "authority:jobcenter"
+title = "§ 31b SGB II: Beginn und Dauer der Minderung"
+source_url = "https://www.gesetze-im-internet.de/sgb_2/__31b.html"
+
+[[web_pages]]
+seed_key = "source:jobcenter:sgb-2-32"
+authority = "authority:jobcenter"
+title = "§ 32 SGB II: Meldeversäumnisse"
+source_url = "https://www.gesetze-im-internet.de/sgb_2/__32.html"
+
+[[web_pages]]
+seed_key = "source:jobcenter:sgb-2-37"
+authority = "authority:jobcenter"
+title = "§ 37 SGB II: Antragserfordernis"
+source_url = "https://www.gesetze-im-internet.de/sgb_2/__37.html"
+
+[[web_pages]]
+seed_key = "source:jobcenter:sgb-2-39"
+authority = "authority:jobcenter"
+title = "§ 39 SGB II: Sofortige Vollziehbarkeit"
+source_url = "https://www.gesetze-im-internet.de/sgb_2/__39.html"
+
+[[web_pages]]
+seed_key = "source:jobcenter:sgb-2-41a"
+authority = "authority:jobcenter"
+title = "§ 41a SGB II: Vorläufige Entscheidung"
+source_url = "https://www.gesetze-im-internet.de/sgb_2/__41a.html"
+
+[[web_pages]]
+seed_key = "source:jobcenter:sgb-1-60"
+authority = "authority:jobcenter"
+title = "§ 60 SGB I: Angabe von Tatsachen"
+source_url = "https://www.gesetze-im-internet.de/sgb_1/__60.html"
+
+[[web_pages]]
+seed_key = "source:jobcenter:sgb-1-66"
+authority = "authority:jobcenter"
+title = "§ 66 SGB I: Folgen fehlender Mitwirkung"
+source_url = "https://www.gesetze-im-internet.de/sgb_1/__66.html"
+
+[[web_pages]]
+seed_key = "source:jobcenter:sgb-10-24"
+authority = "authority:jobcenter"
+title = "§ 24 SGB X: Anhörung Beteiligter"
+source_url = "https://www.gesetze-im-internet.de/sgb_10/__24.html"
+
+[[web_pages]]
+seed_key = "source:jobcenter:sgb-10-50"
+authority = "authority:jobcenter"
+title = "§ 50 SGB X: Erstattung zu Unrecht erbrachter Leistungen"
+source_url = "https://www.gesetze-im-internet.de/sgb_10/__50.html"
+
+[[web_pages]]
+seed_key = "source:jobcenter:sgg-84"
+authority = "authority:jobcenter"
+title = "§ 84 SGG: Frist und Form des Widerspruchs"
+source_url = "https://www.gesetze-im-internet.de/sgg/__84.html"
+
+# Law pages: Agentur für Arbeit
+[[web_pages]]
+seed_key = "source:agentur-fuer-arbeit:sgb-3-38"
+authority = "authority:agentur-fuer-arbeit"
+title = "§ 38 SGB III: Rechte und Pflichten der Ausbildung- und Arbeitsuchenden"
+source_url = "https://www.gesetze-im-internet.de/sgb_3/__38.html"
+
+[[web_pages]]
+seed_key = "source:agentur-fuer-arbeit:sgb-3-137"
+authority = "authority:agentur-fuer-arbeit"
+title = "§ 137 SGB III: Anspruchsvoraussetzungen bei Arbeitslosigkeit"
+source_url = "https://www.gesetze-im-internet.de/sgb_3/__137.html"
+
+[[web_pages]]
+seed_key = "source:agentur-fuer-arbeit:sgb-3-141"
+authority = "authority:agentur-fuer-arbeit"
+title = "§ 141 SGB III: Arbeitslosmeldung"
+source_url = "https://www.gesetze-im-internet.de/sgb_3/__141.html"
+
+[[web_pages]]
+seed_key = "source:agentur-fuer-arbeit:sgb-3-159"
+authority = "authority:agentur-fuer-arbeit"
+title = "§ 159 SGB III: Ruhen bei Sperrzeit"
+source_url = "https://www.gesetze-im-internet.de/sgb_3/__159.html"
+
+[[web_pages]]
+seed_key = "source:agentur-fuer-arbeit:sgb-3-309"
+authority = "authority:agentur-fuer-arbeit"
+title = "§ 309 SGB III: Allgemeine Meldepflicht"
+source_url = "https://www.gesetze-im-internet.de/sgb_3/__309.html"
+
+[[web_pages]]
+seed_key = "source:agentur-fuer-arbeit:sgb-1-60"
+authority = "authority:agentur-fuer-arbeit"
+title = "§ 60 SGB I: Angabe von Tatsachen"
+source_url = "https://www.gesetze-im-internet.de/sgb_1/__60.html"
+
+[[web_pages]]
+seed_key = "source:agentur-fuer-arbeit:sgb-1-66"
+authority = "authority:agentur-fuer-arbeit"
+title = "§ 66 SGB I: Folgen fehlender Mitwirkung"
+source_url = "https://www.gesetze-im-internet.de/sgb_1/__66.html"
+
+[[web_pages]]
+seed_key = "source:agentur-fuer-arbeit:sgb-10-24"
+authority = "authority:agentur-fuer-arbeit"
+title = "§ 24 SGB X: Anhörung Beteiligter"
+source_url = "https://www.gesetze-im-internet.de/sgb_10/__24.html"
+
+[[web_pages]]
+seed_key = "source:agentur-fuer-arbeit:sgb-10-50"
+authority = "authority:agentur-fuer-arbeit"
+title = "§ 50 SGB X: Erstattung zu Unrecht erbrachter Leistungen"
+source_url = "https://www.gesetze-im-internet.de/sgb_10/__50.html"
+
+[[web_pages]]
+seed_key = "source:agentur-fuer-arbeit:sgg-84"
+authority = "authority:agentur-fuer-arbeit"
+title = "§ 84 SGG: Frist und Form des Widerspruchs"
+source_url = "https://www.gesetze-im-internet.de/sgg/__84.html"
+
+# Law pages: Wohngeldstelle
+[[web_pages]]
+seed_key = "source:wohngeldstelle:wogg-3"
+authority = "authority:wohngeldstelle"
+title = "§ 3 WoGG: Wohngeldberechtigung"
+source_url = "https://www.gesetze-im-internet.de/wogg/__3.html"
+
+[[web_pages]]
+seed_key = "source:wohngeldstelle:wogg-7"
+authority = "authority:wohngeldstelle"
+title = "§ 7 WoGG: Ausschluss vom Wohngeld"
+source_url = "https://www.gesetze-im-internet.de/wogg/__7.html"
+
+[[web_pages]]
+seed_key = "source:wohngeldstelle:wogg-22"
+authority = "authority:wohngeldstelle"
+title = "§ 22 WoGG: Wohngeldantrag"
+source_url = "https://www.gesetze-im-internet.de/wogg/__22.html"
+
+[[web_pages]]
+seed_key = "source:wohngeldstelle:wogg-23"
+authority = "authority:wohngeldstelle"
+title = "§ 23 WoGG: Auskunftspflicht"
+source_url = "https://www.gesetze-im-internet.de/wogg/__23.html"
+
+[[web_pages]]
+seed_key = "source:wohngeldstelle:wogg-25"
+authority = "authority:wohngeldstelle"
+title = "§ 25 WoGG: Bewilligungszeitraum"
+source_url = "https://www.gesetze-im-internet.de/wogg/__25.html"
+
+[[web_pages]]
+seed_key = "source:wohngeldstelle:wogg-27"
+authority = "authority:wohngeldstelle"
+title = "§ 27 WoGG: Änderung des Wohngeldes"
+source_url = "https://www.gesetze-im-internet.de/wogg/__27.html"
+
+[[web_pages]]
+seed_key = "source:wohngeldstelle:wogg-28"
+authority = "authority:wohngeldstelle"
+title = "§ 28 WoGG: Unwirksamkeit des Bescheides und Wegfall des Anspruchs"
+source_url = "https://www.gesetze-im-internet.de/wogg/__28.html"
+
+[[web_pages]]
+seed_key = "source:wohngeldstelle:sgb-1-66"
+authority = "authority:wohngeldstelle"
+title = "§ 66 SGB I: Folgen fehlender Mitwirkung"
+source_url = "https://www.gesetze-im-internet.de/sgb_1/__66.html"
+
+[[web_pages]]
+seed_key = "source:wohngeldstelle:sgb-10-50"
+authority = "authority:wohngeldstelle"
+title = "§ 50 SGB X: Erstattung zu Unrecht erbrachter Leistungen"
+source_url = "https://www.gesetze-im-internet.de/sgb_10/__50.html"
+
+[[web_pages]]
+seed_key = "source:wohngeldstelle:vwgo-70"
+authority = "authority:wohngeldstelle"
+title = "§ 70 VwGO: Frist und Form des Widerspruchs"
+source_url = "https://www.gesetze-im-internet.de/vwgo/__70.html"
+
+# Law pages: Wohnungsamt
+[[web_pages]]
+seed_key = "source:wohnungsamt:wofg-9"
+authority = "authority:wohnungsamt"
+title = "§ 9 WoFG: Einkommensgrenzen"
+source_url = "https://www.gesetze-im-internet.de/wofg/__9.html"
+
+[[web_pages]]
+seed_key = "source:wohnungsamt:wofg-21"
+authority = "authority:wohnungsamt"
+title = "§ 21 WoFG: Begriff des Jahreseinkommens"
+source_url = "https://www.gesetze-im-internet.de/wofg/__21.html"
+
+[[web_pages]]
+seed_key = "source:wohnungsamt:wofg-27"
+authority = "authority:wohnungsamt"
+title = "§ 27 WoFG: Wohnberechtigungsschein"
+source_url = "https://www.gesetze-im-internet.de/wofg/__27.html"
+
+[[web_pages]]
+seed_key = "source:wohnungsamt:wofg-32"
+authority = "authority:wohnungsamt"
+title = "§ 32 WoFG: Sonstige Vorschriften der Sicherung"
+source_url = "https://www.gesetze-im-internet.de/wofg/__32.html"
+
+[[web_pages]]
+seed_key = "source:wohnungsamt:vwgo-68"
+authority = "authority:wohnungsamt"
+title = "§ 68 VwGO: Prüfung vor der Klage"
+source_url = "https://www.gesetze-im-internet.de/vwgo/__68.html"
+
+[[web_pages]]
+seed_key = "source:wohnungsamt:vwgo-70"
+authority = "authority:wohnungsamt"
+title = "§ 70 VwGO: Frist und Form des Widerspruchs"
+source_url = "https://www.gesetze-im-internet.de/vwgo/__70.html"
+
+# Law pages: Familienkasse
+[[web_pages]]
+seed_key = "source:familienkasse:estg-62"
+authority = "authority:familienkasse"
+title = "§ 62 EStG: Anspruchsberechtigte beim Kindergeld"
+source_url = "https://www.gesetze-im-internet.de/estg/__62.html"
+
+[[web_pages]]
+seed_key = "source:familienkasse:estg-63"
+authority = "authority:familienkasse"
+title = "§ 63 EStG: Kinder"
+source_url = "https://www.gesetze-im-internet.de/estg/__63.html"
+
+[[web_pages]]
+seed_key = "source:familienkasse:estg-66"
+authority = "authority:familienkasse"
+title = "§ 66 EStG: Höhe des Kindergeldes, Zahlungszeitraum"
+source_url = "https://www.gesetze-im-internet.de/estg/__66.html"
+
+[[web_pages]]
+seed_key = "source:familienkasse:estg-67"
+authority = "authority:familienkasse"
+title = "§ 67 EStG: Antrag auf Kindergeld"
+source_url = "https://www.gesetze-im-internet.de/estg/__67.html"
+
+[[web_pages]]
+seed_key = "source:familienkasse:estg-68"
+authority = "authority:familienkasse"
+title = "§ 68 EStG: Besondere Mitwirkungspflichten"
+source_url = "https://www.gesetze-im-internet.de/estg/__68.html"
+
+[[web_pages]]
+seed_key = "source:familienkasse:estg-70"
+authority = "authority:familienkasse"
+title = "§ 70 EStG: Festsetzung und Zahlung des Kindergeldes"
+source_url = "https://www.gesetze-im-internet.de/estg/__70.html"
+
+[[web_pages]]
+seed_key = "source:familienkasse:ao-37"
+authority = "authority:familienkasse"
+title = "§ 37 AO: Ansprüche aus dem Steuerschuldverhältnis (Rückzahlung)"
+source_url = "https://www.gesetze-im-internet.de/ao_1977/__37.html"
+
+[[web_pages]]
+seed_key = "source:familienkasse:ao-355"
+authority = "authority:familienkasse"
+title = "§ 355 AO: Einspruchsfrist"
+source_url = "https://www.gesetze-im-internet.de/ao_1977/__355.html"
+
+[[web_pages]]
+seed_key = "source:familienkasse:bkgg-6a"
+authority = "authority:familienkasse"
+title = "§ 6a BKGG: Kinderzuschlag"
+source_url = "https://www.gesetze-im-internet.de/bkgg_1996/__6a.html"
+
+[[web_pages]]
+seed_key = "source:familienkasse:sgg-84"
+authority = "authority:familienkasse"
+title = "§ 84 SGG: Frist und Form des Widerspruchs"
+source_url = "https://www.gesetze-im-internet.de/sgg/__84.html"
