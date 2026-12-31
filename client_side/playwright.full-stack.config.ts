@@ -12,13 +12,15 @@ const webAppBaseUrl = `http://127.0.0.1:${webAppPort}`;
 
 // Values set here win over .env.local. Only the publishable key of the local
 // Supabase is missing: `next build` reads it from .env.local, or in CI from
-// the environment. Sentry and push messages are off.
+// the environment. Sentry is off. The push key is the invented public one of
+// docker-compose.full-stack-tests.yml.
 const webAppBuildEnvironment = {
   NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
   NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:8100",
   NEXT_PUBLIC_POLL_INTERVAL_MS: "1000",
   NEXT_PUBLIC_SENTRY_DSN: "",
-  NEXT_PUBLIC_VAPID_PUBLIC_KEY: "",
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY:
+    "BF5M85XkB_pl9P3bpBv43Zqn5rQfu9Zo6NS9QGrsR5JeSTpJPucKCeLBjoEKLsIjvF7joicu9NZ5vOkLjajTztU",
   NEXT_TELEMETRY_DISABLED: "1",
 };
 

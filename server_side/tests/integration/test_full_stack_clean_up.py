@@ -27,6 +27,7 @@ from scripts.full_stack_clean_up import (
     CleanUpRefusedError,
     count_accounts_of_address,
     count_all_rows,
+    count_push_devices_of_address,
     delete_auth_log_entries_of_test_users,
     delete_rows_of_test_users,
     read_trial_duration_days,
@@ -252,6 +253,29 @@ async def test_accounts_are_counted_only_for_the_one_reserved_address(
     assert second_counts == {"users": 0, "logins": 1}
     with pytest.raises(CleanUpRefusedError, match="no address of the tests"):
         await count_accounts_of_address(session, FOREIGN_ADDRESS)
+
+
+async def test_push_devices_are_counted_only_for_the_one_reserved_address(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(CLEAN_UP_STORY)
+    session = test_database_session
+    first_user = build_user(email=FIRST_RESERVED_ADDRESS)
+    await add_and_flush(session, first_user)
+    await add_and_flush(session, build_user(email=SECOND_RESERVED_ADDRESS))
+    for device_name in ("first", "second"):
+        await add_and_flush(
+            session,
+            build_push_subscription(first_user.id, build_browser_target(device_name)),
+        )
+
+    first_count = await count_push_devices_of_address(session, FIRST_RESERVED_ADDRESS)
+    second_count = await count_push_devices_of_address(session, SECOND_RESERVED_ADDRESS)
+
+    assert first_count == {"push_devices": 2}
+    assert second_count == {"push_devices": 0}
+    with pytest.raises(CleanUpRefusedError, match="no address of the tests"):
+        await count_push_devices_of_address(session, FOREIGN_ADDRESS)
 
 
 async def test_fingerprint_shows_a_changed_row(

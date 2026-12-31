@@ -56,3 +56,16 @@ export function countAccounts(emailAddress: string): {
     logins: number;
   };
 }
+
+/**
+ * Count the push devices that the database holds for one account.
+ *
+ * @param emailAddress - The reserved address of a test user.
+ * @returns The number of devices.
+ */
+export function countPushDevices(emailAddress: string): number {
+  const { push_devices: pushDeviceCount } = JSON.parse(
+    runStackScript("push-devices", emailAddress),
+  ) as { push_devices: number };
+  return pushDeviceCount;
+}

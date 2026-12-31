@@ -112,4 +112,8 @@ export const labelsBySpecFile: Record<string, SpecFileLabels> = {
     feature: "users",
     stories: ["A-01", "A-07", "A-08", "A-09", "B-01"],
   },
+  "full-stack/reminders.spec.ts": {
+    feature: "notifications",
+    stories: ["N-02", "N-03", "P-03"],
+  },
 };

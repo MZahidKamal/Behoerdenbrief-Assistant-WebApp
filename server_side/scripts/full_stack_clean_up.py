@@ -16,9 +16,10 @@ the container. The image does not contain it; the Compose file mounts it:
 `count` only reads: the number of rows of each table and a short fingerprint
 of their content. Neither prints a value of a row.
 
-Two more commands only read for the tests: `trial-days` gives the days of the
-active trial plan, or null, and `accounts <address>` counts the users and the
-logins with one reserved address.
+Three more commands only read for the tests: `trial-days` gives the days of the
+active trial plan, or null, `accounts <address>` counts the users and the logins
+with one reserved address, and `push-devices <address>` counts the push devices
+of its account.
 """
 
 import argparse
@@ -369,8 +370,7 @@ async def count_accounts_of_address(
     Raises:
         CleanUpRefusedError: The address is not a reserved one.
     """
-    if not is_reserved_address(email):
-        raise CleanUpRefusedError("Refused: this is no address of the tests.")
+    _refuse_foreign_address(email)
     row = (
         await session.execute(
             text(
@@ -381,6 +381,38 @@ async def count_accounts_of_address(
         )
     ).one()
     return {"users": row[0], "logins": row[1]}
+
+
+async def count_push_devices_of_address(
+    session: AsyncSession, email: str
+) -> dict[str, int]:
+    """Count the saved push devices of the account with an address.
+
+    Args:
+        session: The session. Nothing is changed.
+        email: A reserved address.
+
+    Returns:
+        The number of devices. No address of a device is read.
+
+    Raises:
+        CleanUpRefusedError: The address is not a reserved one.
+    """
+    _refuse_foreign_address(email)
+    device_count = await session.execute(
+        text(
+            "SELECT count(*) FROM public.push_subscriptions AS devices "
+            "JOIN public.users AS owners ON owners.id = devices.user_id "
+            "WHERE owners.email = :email"
+        ),
+        {"email": email},
+    )
+    return {"push_devices": device_count.scalar_one()}
+
+
+def _refuse_foreign_address(email: str) -> None:
+    if not is_reserved_address(email):
+        raise CleanUpRefusedError("Refused: this is no address of the tests.")
 
 
 async def _run_command(
@@ -406,6 +438,8 @@ async def _run_command(
                 return {"trial_days": await read_trial_duration_days(session)}
             if command == "accounts":
                 return dict(await count_accounts_of_address(session, address or ""))
+            if command == "push-devices":
+                return dict(await count_push_devices_of_address(session, address or ""))
             if command == "count":
                 response = await mailpit_client.get("/api/v1/messages?limit=1")
                 response.raise_for_status()
@@ -433,7 +467,8 @@ def main() -> None:
     """Read the command line, check the target and run the command."""
     parser = argparse.ArgumentParser(description="Clean up after full-stack tests.")
     parser.add_argument(
-        "command", choices=("delete", "count", "trial-days", "accounts")
+        "command",
+        choices=("delete", "count", "trial-days", "accounts", "push-devices"),
     )
     parser.add_argument("address", nargs="?")
     arguments = parser.parse_args()
