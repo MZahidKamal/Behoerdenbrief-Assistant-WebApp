@@ -32,6 +32,36 @@ class InvalidLetterStateError(AppException):
         super().__init__(f"The letter is in the state {processing_status}.")
 
 
+class LetterKeyInUseError(AppException):
+    """The `Idempotency-Key` belongs to a letter of the other kind.
+
+    One key of a user makes only one letter. An upload never answers with a
+    letter from a case, and a letter from a case never with an upload. The error
+    does not show the key.
+    """
+
+    code = CommonErrorCode.INVALID_STATE
+    status = 409
+    title = "Invalid state"
+
+    def __init__(self) -> None:
+        super().__init__("The Idempotency-Key belongs to another kind of letter.")
+
+
+class CaseAuthorityNotActiveError(AppException):
+    """The app does not support the authority of the case any more.
+
+    The case stays readable, but there are no current sources for a new letter.
+    """
+
+    code = CommonErrorCode.INVALID_STATE
+    status = 409
+    title = "Invalid state"
+
+    def __init__(self) -> None:
+        super().__init__("The authority of the case is not active.")
+
+
 class HeaderMissingError(AppException):
     """The letter has no header version that somebody could read or change.
 

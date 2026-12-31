@@ -338,13 +338,34 @@ def _decrypt_case_reference(
 async def lock_cases_of_user(database_session: AsyncSession, user_id: UUID) -> None:
     """Let all changes of the cases of one user run one after the other.
 
-    The lock order is the user, then the letters, then this lock (MEMORY D-228).
+    The lock order is the user, then the letters, then this lock, and the monthly
+    limit last (MEMORY D-228).
 
     Args:
         database_session: The session that also changes the cases.
         user_id: The owner of the cases.
     """
     await repository.lock_cases_of_user(database_session, user_id)
+
+
+async def link_letter_to_case(
+    database_session: AsyncSession, *, user_id: UUID, letter_id: UUID, case_id: UUID
+) -> None:
+    """Link a letter that the user writes from a case to this case (PRD C-04).
+
+    The link gives nothing to the case: no number, no contact, and it never keeps
+    the case alive (PRD H-04).
+
+    Args:
+        database_session: The session that holds the lock of the cases. It has
+            read the case after this lock, so the case cannot go away.
+        user_id: The owner of the letter and of the case.
+        letter_id: The new letter.
+        case_id: The case.
+    """
+    await repository.add_letter_link(
+        database_session, letter_id=letter_id, case_id=case_id, user_id=user_id
+    )
 
 
 async def delete_cases_without_uploaded_letter(

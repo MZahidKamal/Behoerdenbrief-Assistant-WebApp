@@ -150,19 +150,20 @@ class MonthlyUsage:
 async def check_total_monthly_limit(
     database_session: AsyncSession, user_id: UUID, now: datetime
 ) -> None:
-    """Refuse an upload when the total limit of the month is used up (PRD B-07).
+    """Refuse a new letter when the total limit of the month is used up (PRD B-07).
 
-    A plan with a limit per authority passes: the authority is not known yet.
+    A plan with a limit per authority passes: the authority of an upload is not
+    known yet, and `check_authority_monthly_limit` does this check later.
 
     The caller must insert the transaction row in the same database
     transaction, with `now` as `started_at`. The check locks the limit of this
-    user until that transaction ends, so two uploads at once cannot both take
-    the last free place. Keep the transaction short: do slow work, for example
-    the checks of the files, before this call.
+    user until that transaction ends, so two new letters at once cannot both
+    take the last free place. Keep the transaction short: do slow work, for
+    example the checks of the files, before this call.
 
     Args:
         database_session: The session that also saves the new transaction.
-        user_id: The user who uploads.
+        user_id: The user who uploads or writes the letter.
         now: The current time, from the app clock.
 
     Raises:
@@ -193,7 +194,7 @@ async def check_authority_monthly_limit(
 ) -> None:
     """Refuse a letter when the limit for its authority is used up (PRD B-07).
 
-    A plan with a total limit passes: the upload has checked it already. The
+    A plan with a total limit passes: `check_total_monthly_limit` did it. The
     transaction itself is not counted, and its own `started_at` decides the
     month, also when it is read in the next month.
 
@@ -395,6 +396,49 @@ async def start_uploaded_letter_transaction(
     """
     await repository.add_uploaded_letter_transaction(
         database_session, user_id, letter_id, now
+    )
+
+
+async def start_composed_letter_transaction(
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    letter_id: UUID,
+    authority_id: UUID,
+    now: datetime,
+) -> None:
+    """Check both limits and save that the user has started a letter from a case.
+
+    The authority is known at once, so nothing is left to check later. After a
+    refusal the caller must roll back: then nothing is saved and nothing counts.
+
+    The lock of the limit is the last lock of the transaction (MEMORY D-228).
+    The caller takes no other lock after this call.
+
+    Args:
+        database_session: The session that also saves the letter.
+        user_id: The user who writes the letter.
+        letter_id: The new letter.
+        authority_id: The authority of the case.
+        now: The current time, from the app clock. It decides the month.
+
+    Raises:
+        AccountReadOnlyError: The user has no usable plan.
+        TransactionLimitReachedError: No place is free, in total or for this
+            authority.
+    """
+    # The total check counts every saved row, so it comes before the new one.
+    # The check for the authority leaves out the row that it gets.
+    await check_total_monthly_limit(database_session, user_id, now)
+    transaction_id = await repository.add_composed_letter_transaction(
+        database_session,
+        user_id=user_id,
+        letter_id=letter_id,
+        authority_id=authority_id,
+        started_at=now,
+    )
+    await check_authority_monthly_limit(
+        database_session, transaction_id, authority_id, now
     )
 
 

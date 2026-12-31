@@ -2883,6 +2883,7 @@ Total: 467 tasks.
   - Read: RAG §7.6
   - Learn: The DIN 5008 business letter layout
   - Note: The template gets a `FilledGermanLetter` (`features/replies/schemas.py`): the sender block prints `sender.full_name`, `sender.street_line` and `sender.city_line`, the line with place and date `sender.city_and_date`, the closing `sender.full_name`. No text of it is escaped, so the template must escape every value for HTML. Test it with a name that has `&` and `<` (T-263, MEMORY D-338)
+  - Note: The recipient and the reference block come from a `ReplyHeader` (`features/replies/reply_header_service.py`): `recipient_address` (several lines), `reference_lines` and `letter_date_line` (can be `None`). Nothing in it is escaped for HTML either, so the template must escape it too; the user can type every sign there (T-417, MEMORY D-384)
 
 - [ ] **T-261** · PDF adapter
   - Part: backend
@@ -2914,6 +2915,7 @@ Total: 467 tasks.
   - Read: API_DESIGN §4.6; ARCHITECTURE §7.2 step 4
   - Learn: Replacing a draft safely
   - Note: Use `build_german_letter_request` and `read_german_letter_answer`. The preview and the letter text of the check are the same texts that the request has sent, also when the user changes the preview in between. A letter without a preview is refused before the call. The order is: checks, fill the placeholders (T-263), render the PDF (MEMORY D-337)
+  - Note: Call `read_reply_header` after `lock_ready_letter` and before the model: it gives both `422` errors, so a refusal costs nothing. Read it once in the background task too, and give this one object to the check (`reference_numbers`) and to the template, so both use one header version. Nothing in it is escaped for HTML. The client has no text for `header_not_confirmed` yet (`messages/en.json`, `bn.json`) (T-417, MEMORY D-384)
   - Note: Register the `BackgroundWorkKind` of the document generation (example: `GENERATION_WORK_KIND` in `test_reply_documents_table.py`). Text and PDF path change together in one `UPDATE`. A new PDF gets a new path, and the old file is deleted only after the commit. While a new generation runs or after it failed, the draft keeps its old text and PDF. Two first clicks at the same moment break the index `uq_reply_documents_draft`; the service turns this error into `409 invalid_state` (MEMORY D-336)
   - Note: Call `users.service.get_letter_sender`, then `fill_german_letter(letter, sender=…, calendar_day=get_berlin_calendar_day(clock.now()))` (`features/replies/letter_filling.py`). It raises `LetterSenderDataMissingError` (a value of the profile is missing), `LetterPlaceholderWrongError` and `LlmAnswerInvalidError` with `missing_text`. This task decides which error code the user sees for each; best check the sender data before the call of the model, so that no tokens are used for nothing (T-263, MEMORY D-338)
   - Note: The real model wrote an open question of the preview as a fact into the German letter (MEMORY D-340). Version 2 of the prompt did this in none of 35 letters, so this part of K-124 is closed (T-465, MEMORY D-341)
@@ -3062,6 +3064,7 @@ Total: 467 tasks.
   - Read: ARCHITECTURE §7.1 step 10; DATA_MODEL §5; PRD E-09
   - Learn: Redoing part of a pipeline safely when the user corrects the AI
   - Note: Read the `pdf_storage_path` of the draft before its row is deleted, and delete the file in the bucket `replies` after the commit. The delete trigger lets a draft go alone, but never a locked or sent version (MEMORY D-336)
+  - Note: Take the lock of the cases before a check of the monthly limit; the limit is always the last lock (MEMORY D-228, D-384)
   - Note: Delete the reminders with `notifications.service.delete_scheduled_reminders`, in the same transaction and after the change of the letter row. Sent and canceled rows stay. New reminder days during the new analysis can add rows for the old deadline again; the end of the analysis (T-230) brings the right state (MEMORY D-228)
   - Note: Lock the letter row first, as the chat does. A chat answer that runs meanwhile finds its row gone: it ends quietly and saves nothing except its cost (`_lock_letter_and_answer` in `replies/chat_answer_service.py`). Test it here once with the real change, because the letter is `processing` again at that moment (MEMORY D-345)
   - Note: Delete preview, chat messages and draft together in one transaction. The start of a preview has no check for an open chat answer or a running draft, because without a preview neither can exist (T-252, MEMORY D-349)
@@ -3100,22 +3103,24 @@ Total: 467 tasks.
   - Note: Add this chat to the data export (`replies/export_service.py`), apart from the reply chat. Both chats are rows of one table, so the test that lists all tables does not notice it (PRD H-06, MEMORY D-371)
   - Note: Done on 2026-12-31: prompt, request builder, both routes, the branch in the one chat task, `explanation_chat` in `GET /letters/{letter_id}` and in the data export. The trial with a real model is built (`scripts/try_explanation_chat.py`) and has not run; the chat must not go live before T-354 has passed (MEMORY D-390, K-126)
 
-- [ ] **T-417** · Reply uses the current header
+- [x] **T-417** · Reply uses the current header
   - Part: backend
   - Done when: Reference block (every reference number of the current header, "label: value", one line each) and recipient from the current header; the German letter prompt forbids reference numbers in the body; "Ihr Schreiben vom" only with a letter date; an uploaded letter without a confirmed header → `422 header_not_confirmed`; unit tests
   - Depends on: T-263, T-409
   - Read: RAG §7.6; API_DESIGN §4.6; PRD R-03
   - Learn: One source of truth for letter data
   - Note: Give the `value` of every reference number of the current header as `reference_numbers` to `read_german_letter_answer`. It refuses a letter that writes one of them. The prompt forbids them since T-262 (MEMORY D-337)
+  - Note: Done on 2026-12-31: `read_reply_header` in `features/replies/reply_header_service.py` with both `422` errors. No route calls it yet; T-264 does (MEMORY D-384)
   - Note: `find_confirmed_header` (`letters/current_header_service.py`) gives the current header, and `None` when nothing is confirmed: that is the `422 header_not_confirmed` (T-409, MEMORY D-383)
 
-- [ ] **T-418** · Composed letters: data and endpoint
+- [x] **T-418** · Composed letters: data and endpoint
   - Part: backend
   - Done when: `letter_kind` and `transaction_kind` used; `POST /letters/composed` creates the letter, the transaction (billing per K-70), header version 1 (`case`) and the `letter_cases` link (which never keeps the case alive); another user's case → 404; API tests
   - Depends on: T-412, T-216, T-207
   - Read: API_DESIGN §4.5; DATA_MODEL `letters`, `transactions`; MEMORY D-255, K-70
   - Learn: A second entry point into an existing pipeline
   - Note: Take the lock of the cases (`cases.service.lock_cases_of_user`) after the user and before the case is read, and link the letter in the same transaction. Otherwise the case can go away in between. Nothing else is needed for the cases: the rebuild and the clean-up already skip composed letters (MEMORY D-228, D-383)
+  - Note: Done on 2026-12-31 with the header `Idempotency-Key`; a composed letter counts towards both limits (K-70). The code is in `letters/composed_letter_service.py` (MEMORY D-384)
 
 - [ ] **T-419** · Reply pipeline without a source letter
   - Part: backend
@@ -3124,6 +3129,7 @@ Total: 467 tasks.
   - Read: RAG §1, §7.6; ARCHITECTURE §7.2
   - Learn: Prompts with optional inputs
   - Note: Prompts, builders and checks can do this since T-253 and T-262: give `letter_text=None` to the chat and to the German letter, and an empty preview to the chat. The first message of the user then fills the preview through `update_reply_preview`. The German letter needs a preview, so without one the draft is refused before the call (MEMORY D-337)
+  - Note: A composed letter is `ready` with header version 1 confirmed, and it counts towards the monthly limit from its first moment. `read_reply_header` never gives it a date line. Nothing completes its transaction yet: it stays `started`, so decide here when it is `completed` (T-418, MEMORY D-384)
   - Note: Today both chat tools give `not_found` for a composed letter: `get_letter_details` needs an explanation, and `update_reply_preview` needs a ready preview. This task decides how the first preview starts. Until then this sentence of the chat prompt (versions 1 and 2) is wrong: without the block `reply_preview`, the model writes the first complete preview with the tool. Correct the tool or the prompt here (MEMORY D-344)
   - Note: Version 2 of the chat prompt does not have this sentence any more; only version 1 still has it. The first preview of a composed letter belongs to this task: when the chat writes it, the prompt needs a new rule for it, and the check of `update_reply_preview` for lost values has no old preview to compare with (MEMORY D-347)
   - Note: Since D-348 the tool takes only changes. What it does with an empty preview is decided here, not there. Today: without a ready preview the chat does not start the loop, and the answer ends as `failed` with `preview_changed`. The tool itself answers `not_found` when it gets no holder. The function that applies the changes accepts an empty text, but it writes only the new sentences and no names of the sections "উদ্দেশ্য" and "বিষয়বস্তু" (MEMORY D-348)
@@ -3150,6 +3156,7 @@ Total: 467 tasks.
   - Depends on: T-421, T-418, T-419, T-274
   - Read: PRD C-04; SCREENS S-09, S-12b
   - Learn: Starting a flow from saved data
+  - Note: `POST /letters/composed` needs the header `Idempotency-Key`: one new UUID for each start, and the same one for a new try after a lost connection. The letter counts towards the monthly limit. Show `403 transaction_limit_reached` with the upgrade message, `409 invalid_state` (the authority is not active any more) and `404` (the case is gone) (T-418, MEMORY D-384)
 
 - [x] **T-466** · Usage limit for one letter
   - Part: backend
@@ -4319,3 +4326,4 @@ Total: 467 tasks.
 | 2026-12-31 | 2.57 | T-416 done (MEMORY D-390); Notes in T-420 (what the API gives) and T-354 (the letter chat in the evaluation) |
 | 2026-12-31 | 2.58 | T-410 done (MEMORY D-382); Notes in T-411 (order, letters without a date), T-412 (`NULLS LAST`), T-413 (what is still open) and T-338 (the cases are done) |
 | 2026-12-31 | 2.59 | T-409, T-411, T-412 and T-413 done (one package, MEMORY D-383); T-409 depends on T-404 and not on T-405; Notes in T-281, T-338, T-405, T-414, T-417 and T-418 |
+| 2026-12-31 | 2.60 | T-417 and T-418 done (one package, MEMORY D-384, K-70); Notes in T-260, T-264, T-281, T-419 and T-422 |

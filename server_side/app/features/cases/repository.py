@@ -99,6 +99,23 @@ async def list_linked_case_ids(
     return set(case_ids)
 
 
+async def add_letter_link(
+    database_session: AsyncSession, *, letter_id: UUID, case_id: UUID, user_id: UUID
+) -> None:
+    """Link one letter to one case.
+
+    Args:
+        database_session: The session that holds the lock of the cases.
+        letter_id: The letter. The caller has just saved it.
+        case_id: The case. The caller has read it after the lock.
+        user_id: The owner of both. The database refuses another one.
+    """
+    database_session.add(
+        LetterCase(letter_id=letter_id, case_id=case_id, user_id=user_id)
+    )
+    await database_session.flush()
+
+
 async def delete_history_of_letter(
     database_session: AsyncSession, letter_id: UUID, *, kept_case_ids: Collection[UUID]
 ) -> None:

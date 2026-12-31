@@ -41,11 +41,13 @@ from app.features.letters.constants import (
     PROCESS_LETTER_TASK_NAME,
     RETRYABLE_LETTER_ERROR_CODES,
     STEPS_AFTER_MALWARE_SCAN,
+    LetterKind,
     LetterPageContentType,
     LetterProcessingStatus,
 )
 from app.features.letters.exceptions import (
     InvalidLetterStateError,
+    LetterKeyInUseError,
     LetterNotFoundError,
     LetterStorageUnavailableError,
     PageCannotBeShownError,
@@ -136,6 +138,7 @@ async def find_letter_of_upload(
         is no letter with this key, or the server died during its upload.
 
     Raises:
+        LetterKeyInUseError: The key belongs to a letter from a case.
         UploadAlreadyRunningError: The earlier upload can still be running, for
             example in another server process.
     """
@@ -145,6 +148,9 @@ async def find_letter_of_upload(
     if letter_and_age is None:
         return None
     letter, is_older_than_longest_upload = letter_and_age
+    # A letter from a case has no files, so it would look like a dead upload.
+    if letter.letter_kind != LetterKind.UPLOADED:
+        raise LetterKeyInUseError
     if letter.files_stored_at is not None:
         return await _build_letter_details(database_session, letter)
     if is_older_than_longest_upload:
@@ -187,6 +193,7 @@ async def upload_letter(
 
     Raises:
         UploadedFileError: A file is not allowed.
+        LetterKeyInUseError: The key belongs to a letter from a case.
         UploadAlreadyRunningError: Another request with this key still runs.
         InvalidTokenError: The account is gone since the check of the token.
         AccountDeletedError: The account was deleted since then.

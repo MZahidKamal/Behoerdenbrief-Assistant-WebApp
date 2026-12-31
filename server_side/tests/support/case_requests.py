@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.database import Base, create_session_factory
 from app.core.encryption import decrypt_json_column_value, encrypt_json_column_value
+from app.features.billing.constants import LimitScope
 from app.features.cases.models import LetterCase
 from app.features.letters.constants import (
     LetterHeaderVersionSource,
@@ -33,6 +34,7 @@ from tests.support.letter_requests import (
     LETTERS_ROUTE_PATH,
     save_letter,
     save_letter_user,
+    with_upload_key,
 )
 
 CASES_ROUTE_PATH: Final = "/api/v1/cases"
@@ -274,8 +276,40 @@ class CaseTestUser:
             cases[item["case_reference"]["value"]] = case_response.json()
         return cases
 
+    async def save_case(self, *numbers: dict[str, str], **header_values: Any) -> str:
+        """Save an uploaded letter with a confirmed header, so it makes one case.
+
+        Args:
+            *numbers: The numbers of the header. The first one names the case.
+            **header_values: Other parts of the header, for `build_header`.
+
+        Returns:
+            The id of the case.
+        """
+        await self.save_confirmed_letter(build_header(*numbers, **header_values))
+        case_id: str = (await self.read_case_values())[numbers[0]["value"]]["id"]
+        return case_id
+
+    async def compose_letter(
+        self, case_id: object, request_key: UUID | None = None
+    ) -> httpx.Response:
+        """Start a letter from a case.
+
+        Args:
+            case_id: The case.
+            request_key: The key of the request. Without it, it is a new one.
+
+        Returns:
+            The answer.
+        """
+        return await self.client.post(
+            f"{LETTERS_ROUTE_PATH}/composed",
+            json={"case_id": str(case_id)},
+            headers=with_upload_key(self.login_header, request_key),
+        )
+
     async def link_letter(self, letter_id: UUID, case_id: UUID) -> None:
-        """Link a letter to a case, as the letter from a case (T-417) will do it."""
+        """Link a letter to a case without the route."""
         await save_and_commit_rows(
             self.engine,
             LetterCase(letter_id=letter_id, case_id=case_id, user_id=self.user_id),
@@ -288,6 +322,8 @@ async def save_case_test_user(
     client: httpx.AsyncClient,
     *,
     is_read_only: bool = False,
+    transaction_limit: int = 7,
+    limit_scope: str = LimitScope.TOTAL,
 ) -> CaseTestUser:
     """Save a user with a plan and an authority, and log this user in.
 
@@ -296,12 +332,19 @@ async def save_case_test_user(
         signing_key: The test signing key.
         client: The client of the test.
         is_read_only: Whether the trial of the user has ended.
+        transaction_limit: The letters per month of the plan. The letters that
+            the helpers save are of an earlier month.
+        limit_scope: Whether the limit counts in total or per authority.
 
     Returns:
         The user.
     """
     user_id, login_header = await save_letter_user(
-        engine, signing_key, is_read_only=is_read_only
+        engine,
+        signing_key,
+        is_read_only=is_read_only,
+        transaction_limit=transaction_limit,
+        limit_scope=limit_scope,
     )
     authority = build_authority()
     authority_id = uuid4()

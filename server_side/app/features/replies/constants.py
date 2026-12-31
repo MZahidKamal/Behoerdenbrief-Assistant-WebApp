@@ -73,6 +73,8 @@ class RepliesErrorCode(StrEnum):
 
     CHAT_MESSAGE_LIMIT_REACHED = "chat_message_limit_reached"
     LETTER_USAGE_LIMIT_REACHED = "letter_usage_limit_reached"
+    HEADER_NOT_CONFIRMED = "header_not_confirmed"
+    RECIPIENT_ADDRESS_MISSING = "recipient_address_missing"
 
 
 class ChatMessageErrorCode(StrEnum):

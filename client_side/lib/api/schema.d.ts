@@ -1211,6 +1211,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/letters/composed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Composed Letter
+         * @description Start a letter to the authority of a case (API_DESIGN §4.5).
+         *
+         *     Access: Plan user. The letter has no pages and is `ready` at once. Its header
+         *     has the current contact and numbers of the case and is confirmed. The letter
+         *     counts for the monthly limit like an uploaded one, in total or for the
+         *     authority (`403 transaction_limit_reached`). It never changes the case.
+         *
+         *     The header `Idempotency-Key` makes the request safe to send twice. A second
+         *     request with the same key gets the letter of the first one: nothing new is
+         *     saved, and nothing counts again. One key works for an upload or for a letter
+         *     from a case, never for both (`409 invalid_state`).
+         *
+         *     Args:
+         *         plan_user: The user who writes the letter.
+         *         composed_letter_create_request: The case.
+         *         request_key: The key of the request.
+         *         database_session: The session of the request.
+         *         clock: Gives the time that decides the month of the limit.
+         *         letter_usage_limit: How much AI work one letter may use.
+         *         encryption_keys: The keys for the case and the header.
+         *
+         *     Returns:
+         *         The new letter, or the one that the same key made before.
+         */
+        post: operations["create_composed_letter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/letters/{letter_id}": {
         parameters: {
             query?: never;
@@ -2414,6 +2456,20 @@ export interface components {
          * @enum {string}
          */
         ChatSenderRole: "user" | "assistant";
+        /**
+         * ComposedLetterCreateRequest
+         * @description The case that a new letter of the user belongs to.
+         *
+         *     Attributes:
+         *         case_id: One case of the user.
+         */
+        ComposedLetterCreateRequest: {
+            /**
+             * Case Id
+             * Format: uuid
+             */
+            case_id: string;
+        };
         /**
          * Currency
          * @description The currencies of prices and invoices.
@@ -5570,6 +5626,86 @@ export interface operations {
                         /** File Position */
                         file_position?: number;
                     };
+                };
+            };
+        };
+    };
+    create_composed_letter: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A random UUID for this new letter. A second request with the same key gets the letter of the first one. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComposedLetterCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LetterResponse"];
+                };
+            };
+            /** @description The user has no case with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The authority of the case is not active any more, or the key belongs to an upload. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

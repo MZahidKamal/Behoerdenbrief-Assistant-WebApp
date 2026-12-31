@@ -78,6 +78,7 @@ async def read_letter_upload(
         The files, or the letter that this key already has.
 
     Raises:
+        LetterKeyInUseError: The key belongs to a letter from a case.
         UploadAlreadyRunningError: The user has another upload, or the one with
             this key still runs.
         NoFreeUploadPlaceError: All places stayed taken.

@@ -1,41 +1,26 @@
 """API tests: two changes of the cases of one user at once (MEMORY D-228).
 
-Each race uses two real connections. One transaction stays open until the other
-one waits for it, so the order is the same in every run.
+Each race uses two real connections (`tests/support/case_races.py`).
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
-from dataclasses import dataclass
-from datetime import timedelta
+from collections.abc import Awaitable, Callable
 from typing import Any
-from uuid import UUID
 
 import allure
 import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import FastAPI
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import create_session_factory
 from app.features.cases.models import (
     CaseContactVersion,
     CaseReferenceNumber,
     LetterCase,
     UserAuthorityCase,
 )
-from app.features.letters import header_service
-from app.features.letters import service as letters_service
-from app.features.letters.header_schemas import LetterHeaderRequest
 from app.features.letters.models import Letter, LetterHeaderVersion
-from tests.support.authenticated_requests import (
-    NOW,
-    build_bearer_header,
-    sign_token_with_authentications,
-)
-from tests.support.blocked_work import wait_until_blocked
+from tests.support.case_races import CaseRace, delete_account, start_case_race
 from tests.support.case_requests import (
     CaseTestUser,
     build_header,
@@ -51,84 +36,6 @@ WITH_NUMBER = build_header(build_number("AZ 1"))
 WITHOUT_NUMBER = build_header()
 
 
-@dataclass(frozen=True)
-class CaseRace:
-    """The user of a race, and the same changes without their commit."""
-
-    user: CaseTestUser
-    application: FastAPI
-
-    @asynccontextmanager
-    async def _open_transaction(self) -> AsyncIterator[AsyncSession]:
-        async with create_session_factory(self.user.engine)() as session:
-            yield session
-
-    @asynccontextmanager
-    async def open_confirmation(self, letter_id: UUID) -> AsyncIterator[AsyncSession]:
-        """Confirm a header and keep the transaction open."""
-        async with self._open_transaction() as session:
-            state = self.application.state
-            await header_service.confirm_header(
-                session,
-                user_id=self.user.user_id,
-                letter_id=letter_id,
-                encryption_keys=state.encryption_keys,
-                case_reference_hash_key=state.case_reference_hash_key,
-                clock=state.clock,
-            )
-            yield session
-
-    @asynccontextmanager
-    async def open_correction(
-        self, letter_id: UUID, header: dict[str, Any]
-    ) -> AsyncIterator[AsyncSession]:
-        """Correct a header and keep the transaction open."""
-        async with self._open_transaction() as session:
-            state = self.application.state
-            await header_service.create_header_version(
-                session,
-                user_id=self.user.user_id,
-                letter_id=letter_id,
-                header_request=LetterHeaderRequest.model_validate(header),
-                encryption_keys=state.encryption_keys,
-                case_reference_hash_key=state.case_reference_hash_key,
-                clock=state.clock,
-            )
-            yield session
-
-    @asynccontextmanager
-    async def open_deletion(self, letter_id: UUID) -> AsyncIterator[AsyncSession]:
-        """Delete a letter and keep the transaction open."""
-        async with self._open_transaction() as session:
-            state = self.application.state
-            await letters_service.delete_letter(
-                session,
-                user_id=self.user.user_id,
-                letter_id=letter_id,
-                storage_adapter=state.storage_adapter,
-                task_sender=state.background_task_sender,
-                clock=state.clock,
-            )
-            yield session
-
-    async def finish_after(
-        self, session: AsyncSession, request: Awaitable[httpx.Response]
-    ) -> httpx.Response:
-        """Send a request, wait until it is blocked, then commit the first change.
-
-        Args:
-            session: The open transaction of the first change.
-            request: The second change.
-
-        Returns:
-            The answer of the second change.
-        """
-        work = asyncio.ensure_future(request)
-        await wait_until_blocked(self.user.engine, work)
-        await session.commit()
-        return await work
-
-
 @pytest.fixture
 async def case_race(
     case_test_user: CaseTestUser, access_level_application: FastAPI
@@ -142,11 +49,7 @@ async def case_race(
     Returns:
         The race.
     """
-    # The first request of a day changes the row of the user. In a race it would
-    # wait for that row, and a missing lock of a letter or a case would not show.
-    response = await case_test_user.list_cases()
-    assert response.status_code == 200
-    return CaseRace(user=case_test_user, application=access_level_application)
+    return await start_case_race(case_test_user, access_level_application)
 
 
 async def _read_the_one_case(user: CaseTestUser) -> dict[str, Any]:
@@ -284,21 +187,6 @@ async def test_letter_gets_a_new_case_when_the_deletion_is_first(
     ]
 
 
-async def _delete_account(
-    user: CaseTestUser, signing_key: ec.EllipticCurvePrivateKey
-) -> httpx.Response:
-    # The deletion needs a login of the last minutes.
-    access_token = sign_token_with_authentications(
-        user.user_id, signing_key, [("password", NOW - timedelta(minutes=1))]
-    )
-    return await user.client.request(
-        "DELETE",
-        "/api/v1/me",
-        json={"confirmation": "delete_my_account"},
-        headers=build_bearer_header(access_token),
-    )
-
-
 async def test_account_deletion_removes_a_case_that_was_built_just_before(
     case_race: CaseRace, signing_key: ec.EllipticCurvePrivateKey
 ) -> None:
@@ -308,7 +196,7 @@ async def test_account_deletion_removes_a_case_that_was_built_just_before(
 
     async with case_race.open_confirmation(letter_id) as session:
         response = await case_race.finish_after(
-            session, _delete_account(user, signing_key)
+            session, delete_account(user, signing_key)
         )
 
     assert response.status_code == 204
@@ -357,7 +245,7 @@ async def test_many_changes_at_once_never_end_in_a_deadlock(
 
     # The same again, now with the deletion of the account beside them.
     account_deletion, *other_responses = await asyncio.gather(
-        _delete_account(user, signing_key),
+        delete_account(user, signing_key),
         user.correct_header(confirmed_ids[0], build_header(*numbers)),
         user.delete_letter(confirmed_ids[1]),
         user.delete_letter(waiting_ids[0]),

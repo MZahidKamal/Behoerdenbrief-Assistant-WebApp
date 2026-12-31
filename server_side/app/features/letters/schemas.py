@@ -51,6 +51,18 @@ class LetterUpdateRequest(BaseModel):
     user_deadline: UserDeadline | None = None
 
 
+class ComposedLetterCreateRequest(BaseModel):
+    """The case that a new letter of the user belongs to.
+
+    Attributes:
+        case_id: One case of the user.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: UUID
+
+
 class LetterAuthorityResponse(BaseModel):
     """The authority of a letter.
 

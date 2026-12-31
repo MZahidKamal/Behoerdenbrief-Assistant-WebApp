@@ -27,13 +27,17 @@ class TransactionStatus(StrEnum):
     FAILED = "failed"
 
 
-# What counts towards the monthly limit (DATA_MODEL §5). Composed letters do
-# not count until the developer decides (MEMORY K-70).
+# What counts towards the monthly limit (DATA_MODEL §5). A composed letter counts
+# like an uploaded one, because its AI work costs the same (MEMORY D-384). A new
+# kind counts only when it is added here.
 COUNTED_TRANSACTION_STATUSES: Final = (
     TransactionStatus.STARTED,
     TransactionStatus.COMPLETED,
 )
-COUNTED_TRANSACTION_KINDS: Final = (TransactionKind.UPLOADED_LETTER,)
+COUNTED_TRANSACTION_KINDS: Final = (
+    TransactionKind.UPLOADED_LETTER,
+    TransactionKind.COMPOSED_LETTER,
+)
 
 
 # How long a short own transaction waits for a lock when it saves the cost of a

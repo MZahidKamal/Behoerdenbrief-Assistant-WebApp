@@ -6,7 +6,7 @@ The app includes this router with the prefix `/api/v1`.
 from typing import Annotated, Any, Final
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Response, status
 from pydantic import SecretBytes
 
 from app.core.background_task_sender import BackgroundTaskSender
@@ -34,8 +34,11 @@ from app.core.pagination import (
     get_pagination_parameters,
 )
 from app.core.uploaded_file_checks import MAX_UPLOADED_FILES
-from app.features.letters import header_service, service
-from app.features.letters.constants import LETTER_PAGES_FIELD_NAME
+from app.features.letters import composed_letter_service, header_service, service
+from app.features.letters.constants import (
+    LETTER_PAGES_FIELD_NAME,
+    UPLOAD_KEY_HEADER_NAME,
+)
 from app.features.letters.dependencies import ReadLetterUpload
 from app.features.letters.header_schemas import (
     LetterHeaderResponse,
@@ -44,7 +47,11 @@ from app.features.letters.header_schemas import (
 )
 from app.features.letters.letter_response_schemas import LetterResponse
 from app.features.letters.letter_response_service import build_letter_response
-from app.features.letters.schemas import LetterListItemResponse, LetterUpdateRequest
+from app.features.letters.schemas import (
+    ComposedLetterCreateRequest,
+    LetterListItemResponse,
+    LetterUpdateRequest,
+)
 from app.features.replies import explanation_chat_question_service
 from app.features.replies.schemas import ReplyChatMessageCreateRequest
 from app.integrations.storage.base import StorageAdapter
@@ -165,6 +172,77 @@ async def upload_letter(
         database_session,
         letter,
         user_id=plan_user.user.id,
+        now=clock.now(),
+        letter_usage_limit=letter_usage_limit,
+        encryption_keys=encryption_keys,
+    )
+
+
+@router.post(
+    "/letters/composed",
+    status_code=status.HTTP_201_CREATED,
+    operation_id="create_composed_letter",
+    responses={
+        404: describe_problem_answer("The user has no case with this id."),
+        409: describe_problem_answer(
+            "The authority of the case is not active any more, or the key belongs "
+            "to an upload."
+        ),
+    },
+)
+async def create_composed_letter(
+    plan_user: PlanUser,
+    composed_letter_create_request: ComposedLetterCreateRequest,
+    request_key: Annotated[
+        UUID,
+        Header(
+            alias=UPLOAD_KEY_HEADER_NAME,
+            description="A random UUID for this new letter. A second request with "
+            "the same key gets the letter of the first one.",
+        ),
+    ],
+    database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
+    letter_usage_limit: Annotated[LetterUsageLimit, Depends(get_letter_usage_limit)],
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
+) -> LetterResponse:
+    """Start a letter to the authority of a case (API_DESIGN §4.5).
+
+    Access: Plan user. The letter has no pages and is `ready` at once. Its header
+    has the current contact and numbers of the case and is confirmed. The letter
+    counts for the monthly limit like an uploaded one, in total or for the
+    authority (`403 transaction_limit_reached`). It never changes the case.
+
+    The header `Idempotency-Key` makes the request safe to send twice. A second
+    request with the same key gets the letter of the first one: nothing new is
+    saved, and nothing counts again. One key works for an upload or for a letter
+    from a case, never for both (`409 invalid_state`).
+
+    Args:
+        plan_user: The user who writes the letter.
+        composed_letter_create_request: The case.
+        request_key: The key of the request.
+        database_session: The session of the request.
+        clock: Gives the time that decides the month of the limit.
+        letter_usage_limit: How much AI work one letter may use.
+        encryption_keys: The keys for the case and the header.
+
+    Returns:
+        The new letter, or the one that the same key made before.
+    """
+    user_id = plan_user.user.id
+    letter = await composed_letter_service.create_composed_letter(
+        database_session,
+        user_id=user_id,
+        case_id=composed_letter_create_request.case_id,
+        request_key=request_key,
+        encryption_keys=encryption_keys,
+        clock=clock,
+    )
+    return await build_letter_response(
+        database_session,
+        letter,
+        user_id=user_id,
         now=clock.now(),
         letter_usage_limit=letter_usage_limit,
         encryption_keys=encryption_keys,
