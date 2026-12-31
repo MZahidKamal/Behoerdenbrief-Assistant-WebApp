@@ -739,6 +739,7 @@ Response `202`: Letter (the response of `GET /letters/{letter_id}`) with `proces
 | Has not all its files, and is at most 4 minutes old | `429 rate_limited`: this upload still runs, for example in another server process |
 | Has not all its files, and is older | The server died during that upload. The old letter loses the key, and this request makes a new letter |
 | Was deleted, or its files could not be stored | The key is free again; this request makes a new letter |
+| Is a letter from a case (`POST /letters/composed`) | `409 invalid_state`: one key never works for both kinds, and the composed letter keeps its key (MEMORY D-384) |
 
 Of two requests at the same moment only one saves its letter; the other one gets the first or the second answer. The key of another user has no effect. An upload that needed more than 4 minutes and lost its key to a new one gets `404 not_found`, and its letter is removed.
 
@@ -748,6 +749,7 @@ Of two requests at the same moment only one saves its letter; the other one gets
 | 400 | `request_timeout` | The body did not arrive within 2 minutes; nothing is saved |
 | 403 | `transaction_limit_reached` | Total monthly limit of the plan used up (PRD B-07); the frontend shows the upgrade message |
 | 404 | `not_found` | The letter was deleted during this upload, or a new upload took over its key |
+| 409 | `invalid_state` | The key belongs to a letter from a case |
 | 413 | `file_too_large` | A file is larger than 10 MB |
 | 413 | `request_too_large` | The whole request is larger than 30 MB |
 | 415 | `unsupported_file_type` | Content is not JPEG, PNG, HEIC or PDF |
@@ -761,12 +763,21 @@ Of two requests at the same moment only one saves its letter; the other one gets
 
 #### `POST /api/v1/letters/composed` — New letter without upload
 
-Access: Plan user. Request: `{ "case_id": "4b7d…" }`. Creates a letter with `letter_kind: composed` (no pages, no explanation, `processing_status: ready`), a transaction with `transaction_kind: composed_letter` and header version 1 (`version_source: case`) filled with the case's newest contact and current reference numbers, and a `letter_cases` link to the case; the letter date is empty. The link never keeps the case alive: when the last uploaded letter of the case is deleted, the case and this link are deleted, and the composed letter keeps its header versions (PRD H-04). Whether the transaction counts towards the monthly limit: MEMORY K-70. Response `201`: Letter.
+Access: Plan user. Only the general rate limit. Request: `{ "case_id": "4b7d…" }`, and the header `Idempotency-Key` (required, a random UUID, the same rules as for an upload). It creates in one transaction (MEMORY D-384):
+
+- a letter with `letter_kind: composed` (no pages, no explanation, `processing_status: ready`) at the authority of the case;
+- a transaction with `transaction_kind: composed_letter`. It counts towards the monthly limit like an uploaded letter, in total or per authority, also after the letter is deleted;
+- header version 1 (`version_source: case`), confirmed at once: the current contact of the case as the sender (all `null` without a contact), and the current numbers. The letter date, the deadlines and the receiver are empty. A header has at most 10 numbers, so it takes the first 10 in the order of §4.4; the number of the case is always there;
+- a link to the case. The letter never changes a case, and the link never keeps the case alive: when the last uploaded letter of the case is deleted, the case and this link are deleted, and the composed letter keeps its header versions (PRD H-04).
+
+Response `201`: Letter. A second request with the same key gets `201` with this letter as it is now, also when the limit is used up, the case is gone or the body names another case. Nothing new is saved, and nothing counts. A refused request saves nothing and counts nothing.
 
 | Status | `code` | When |
 |---|---|---|
-| 403 | `transaction_limit_reached` | Only if K-70 decides that composed letters count |
-| 404 | `not_found` | Unknown case or another user's case |
+| 403 | `transaction_limit_reached` | The monthly limit is used up, in total or for this authority (PRD B-07) |
+| 404 | `not_found` | Unknown case, another user's case, or a case that was deleted meanwhile |
+| 409 | `invalid_state` | The authority of the case is not active any more, or the key belongs to an upload |
+| 422 | `validation_failed` | `Idempotency-Key` is missing or no UUID, or the body is wrong |
 
 #### `GET /api/v1/letters` — Letter history
 
@@ -1073,6 +1084,8 @@ Access: Plan user. No body. Starts `generate_german_letter` on the single draft 
 | 409 | `invalid_state` | Preview not `ready`, a chat answer is still running, or a draft is already `queued` or `processing` |
 | 422 | `header_not_confirmed` | Uploaded letter without a confirmed header (PRD R-03) |
 | 422 | `recipient_address_missing` | No sender address in the current header |
+
+Both `422` errors come before any model call, so a refusal costs nothing. The header is read once, and the check of the German letter and the template use this one version (MEMORY D-384).
 
 Async failure codes on the draft: `invalid_llm_output`, `llm_unavailable` (RAG §8.1), `pdf_rendering_failed`. Reference numbers appear only in the reference block, from the current header; there is no reference-number placeholder (MEMORY D-250).
 
@@ -1713,3 +1726,4 @@ The output of a tool is one text block with JSON. The catalog is `{"authorities"
 | 2026-12-31 | 0.71 | §4.5: the letter chat is built: `explanation_chat` in every answer that is a letter, when it is `null`, both routes with their errors, and that the reply never stops this chat (T-416, MEMORY D-390) |
 | 2026-12-31 | 0.72 | §4.4: `source_letter_date` and `newest_letter_date` can be `null`; rows and cases without a date come last (T-410, MEMORY D-382) |
 | 2026-12-31 | 0.73 | §1.12, §4.5: the letter header is built: its checks, its errors with the limit of 100 versions, and `is_header_confirmed` (T-409). §4.4: every number of the newest letter with a kind is current, and each tie has a fixed order (T-412). §4.3: `cases.json` in the export (T-413, MEMORY D-383) |
+| 2026-12-31 | 0.74 | §4.5: a letter from a case is built: `Idempotency-Key`, both limits, the values of its header, `409` for an authority that is not active and for a key of the other kind (T-418). §4.6: both `422` errors of the header come before the model (T-417, MEMORY D-384) |

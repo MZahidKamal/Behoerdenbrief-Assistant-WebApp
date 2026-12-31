@@ -256,7 +256,7 @@ All features below are in scope.
 | C-01 | When a header is confirmed or corrected, the app updates the user's cases: each reference number of the kinds Aktenzeichen, Kundennummer, BG-Nummer and Versichertennummer identifies a case at the letter's authority; one letter can belong to several cases. The user's own name and address are never copied into a case |
 | C-02 | Every case keeps its contact details (department, officer, phone, email, address) and reference numbers as a history: each entry names its source letter and letter date; the entry from the letter with the newest letter date is current, older entries are marked as older. A correction of a header replaces only the entries of the same letter |
 | C-03 | On the home page the user picks an authority, then a case, and sees the newest contact details with the reference numbers, and the older details as history |
-| C-04 | From a case, the user can **write a new letter without an upload**: the reply flow starts with the case's newest contact details and reference numbers filled in; the user describes the purpose in the reply chat. Whether such a letter counts towards the plan's letter limit is decided later (MEMORY K-70) |
+| C-04 | From a case, the user can **write a new letter without an upload**: the reply flow starts with the case's newest contact details and reference numbers filled in; the user describes the purpose in the reply chat. Such a letter counts towards the plan's letter limit like an uploaded one, in total or for its authority, because its AI work costs the same (MEMORY D-384) |
 | C-05 | Contact details and cases are visible only to their user; they are never shared with other users, admin or the MCP server |
 
 ## 7. User Flow
@@ -460,3 +460,4 @@ All project documents live in `docs/`:
 | 2026-12-18 | 0.25 | §14: DESIGN_HANDOFF.md added to the document list (MEMORY D-241) |
 | 2026-12-20 | 0.26 | §14: DESIGN_HANDOFF.md is the handoff to the design team (MEMORY D-296) |
 | 2026-12-31 | 0.27 | H-05, A-10 and the risk list: how long the identity data of a deleted account stays (T-344, MEMORY D-381) |
+| 2026-12-31 | 0.28 | C-04: a letter from a case counts towards the letter limit (T-418, MEMORY D-384) |

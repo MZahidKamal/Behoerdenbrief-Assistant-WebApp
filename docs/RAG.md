@@ -482,8 +482,8 @@ The LLM writes only **subject and body**. The DIN 5008 template (`templates/repl
 | Part | Source |
 |---|---|
 | Sender block | Profile (name, address), filled by the backend |
-| Recipient address | `sender.address` of the letter's current header version (PRD R-03, E-12) |
-| Reference block | The `reference_numbers[]` of the current header ("label: value", one line each), "Ihr Schreiben vom" from its `letter_date` — each line only if a value exists; a composed letter has no letter date. The reference block is the only place for reference numbers: the body never contains one, and there is no reference-number placeholder (MEMORY D-250) |
+| Recipient address | `sender.address` of the letter's current confirmed header version (PRD R-03, E-12). `replies.reply_header_service` reads this row and the next one once per reply, and gives the same numbers to the check of the German letter. It escapes nothing for HTML; the template does that (T-417) |
+| Reference block | The `reference_numbers[]` of the current header ("label: value", one line each, every kind also `other`, in the order of the header), "Ihr Schreiben vom" from its `letter_date` — each line only if a value exists; a composed letter never has the date line, also when its user has written a date into the header. The reference block is the only place for reference numbers: the body never contains one, and there is no reference-number placeholder (MEMORY D-250) |
 | Place and date | Profile city + date of generation |
 | Subject | `GermanLetterResult.subject` |
 | Salutation | Fixed: "Sehr geehrte Damen und Herren," |
@@ -903,3 +903,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-29 | 0.49 | §6.2: the sources of the preview and the German letter, case by case; §7.3: deadline of the preview; §7.8: usage limit of a new try; §8.1: time of the preview (T-249, T-250, T-252, MEMORY D-349) |
 | 2026-12-30 | 0.50 | §7.10: address and content of the authority catalog, name of the MCP prompt and the checks of its two values (T-289, MEMORY D-276) |
 | 2026-12-31 | 0.51 | The letter chat is built: §7.1: its prompt and its trial; §7.3: corrected inputs (`knowledge`, but no `translation` and no `header`); §7.5, §7.8: same result and loop, only two tools; §8.3: its limits (T-416, MEMORY D-390) |
+| 2026-12-31 | 0.52 | §7.6: what a reply takes from the current confirmed header, read once, and no date line for a letter from a case (T-417, MEMORY D-384) |
