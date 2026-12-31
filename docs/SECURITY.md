@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.90
+**Document Version:** 0.91
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -167,7 +167,7 @@ Rotate immediately if a key may have leaked; otherwise review yearly.
 - Table structure, RLS deny-all policies, revoked privileges and append-only triggers: **DATA_MODEL §5 and §8** (not repeated here).
 - The backend database role is used only by API, worker and CI migrations; its password is only in `DATABASE_URL` secrets.
 - Production database access for people: only the developer, only through the Supabase dashboard with 2FA, only for incidents; letter content there is encrypted.
-- Supabase backups are encrypted by the provider (confirmed on 2026-12-31, MEMORY K-09). They exist only from the Pro plan on and hold the database, not the files of the storage; restoring a backup restores encrypted values only.
+- Supabase backups are encrypted by the provider (confirmed on 2026-12-31, MEMORY K-09). They exist only from the Pro plan on and hold the database, not the files of the storage; restoring a backup restores encrypted values only. Production stays on the Free plan, so today there is **no backup**. Before the launch we need our own encrypted backup outside Supabase; the retention rules of §16 apply to it too (T-374, MEMORY D-279).
 
 ## 7. File Storage
 
@@ -285,7 +285,7 @@ A provider (primary or fallback) may be configured only if all apply:
 
 The chosen providers and the evidence for each point are recorded in MEMORY.md §5 (read on 2026-12-31). A provider counts as confirmed only when the column "DPA signed" there says "yes".
 
-**Only invented letters until the developer confirms the answers of K-123.** Read on 2026-12-31: Google does not train with customer data. The cache of Gemini is on by default for up to 24 hours and can be turned off for the project. Google may keep a suspicious prompt of Gemini for up to 90 days, and the page names no way to opt out for a customer without a master agreement. Claude Sonnet has no such storage and no automatic cache. Still open: both points for the embedding model, and whether Claude counts under the spend cap. Until the confirmation no real letter of a user goes to a model (MEMORY D-279, D-339, K-123).
+**Only invented letters until the developer confirms the answers of K-123.** Read on 2026-12-31: Google does not train with customer data. The cache of Gemini is on by default for up to 24 hours and can be turned off for the project. For abuse monitoring Google has three groups of models. Normal Google models: only a suspicious prompt is kept, for up to 90 days, and the page names no way to opt out for a customer without a master agreement. "Google Frontier Models" and "Advanced AI" models: prompts and answers can be kept for up to 30 days, also without a suspicion. `gemini-3.8-flash` is not in the list of the Frontier models, so the normal rule fits, but no page says it with the name of the model. Claude Sonnet is outside of "Advanced AI", has no such storage and no automatic cache. Still open: the written group of `gemini-3.8-flash`, cache and storage for the embedding model, and whether Claude counts under the spend cap. Before a change of a model, check its group first. Until the confirmation no real letter of a user goes to a model (MEMORY D-279, D-339, K-123).
 
 The text models run in the multi-region `eu`, the embedding model in `europe-west4`. The app refuses every location outside its list of EU locations, also `global`, because that word lets Google process the text anywhere.
 
@@ -503,7 +503,7 @@ A **data protection impact assessment (DPIA, Art. 35)** is required before launc
 |---|---|
 | Access and portability (Art. 15, 20) | **"Download my data"** in the profile: a background job builds an encrypted ZIP (profile, letters with their header versions and translations, explanations, both chats, cases with reference numbers and contacts, versions, transactions, invoices list) and offers it through a one-time download token for each ZIP file; the files are deleted after 7 days. Never inside: identity hash, key versions, storage paths, ids of the database, tokens, error codes, prompts, search queries, costs, links of Stripe, data of an admin or of other users. The file of a page without a proven malware scan (§8) is left out, and the JSON says so. Every table that belongs to a user is in the export or has a written reason; a test checks this. Both chats are in `reply.json`, each under its own name: `explanation_chat` and `reply_chat`. Cases follow with T-411 (MEMORY D-371, D-390) |
 | Rectification (Art. 16) | Profile editing; deadline correction; header correction (a new header version, PRD E-12) |
-| Erasure (Art. 17) | Letter deletion (immediate, permanent); account deletion (soft delete with retention, §16.4), also for a read-only account and for one with an incomplete profile. Every table is on a list of deleted or kept data with a written reason; a test checks this (MEMORY D-373). Deleted data can remain in provider backups until those backups expire (Supabase: 7 days on the Pro plan, none on the Free plan, MEMORY K-09); restored backups must re-apply deletions. The account id can stay in Sentry reports for up to 30 days after the deletion. It is a random id, and a report has no name and no email; but our database still links it to the email, name and date of birth that are kept for a limited time (§16.4) |
+| Erasure (Art. 17) | Letter deletion (immediate, permanent); account deletion (soft delete with retention, §16.4), also for a read-only account and for one with an incomplete profile. Every table is on a list of deleted or kept data with a written reason; a test checks this (MEMORY D-373). Deleted data can remain in provider backups until those backups expire (Supabase: 7 days on the Pro plan, none on the Free plan, MEMORY K-09). The same is true for our own backup, which T-374 plans: it needs a fixed and short time after which it is deleted. Restored backups must re-apply deletions. The account id can stay in Sentry reports for up to 30 days after the deletion. It is a random id, and a report has no name and no email; but our database still links it to the email, name and date of birth that are kept for a limited time (§16.4) |
 | Withdrawal of consent | Delete letters or the account; turn off push or email reminders |
 | Objection and complaints | Contact address in the Datenschutzerklärung |
 
@@ -658,3 +658,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-31 | 0.88 | §16.3: the data export has both chats, each under its own name (T-416, MEMORY D-390) |
 | 2026-12-31 | 0.89 | §5.6: the exact normalisation and form of the case reference hash; §5.3: the history of the cases can only get a new key; §2: `user_authority_cases` holds a number too (T-410, MEMORY D-382) |
 | 2026-12-31 | 0.90 | §5.2, §6, §16.3: encryption and backups of the providers confirmed; §9.2: the answers about Google that are known, and what is open; §12: Key Value of Render has no password inside the private network by default (T-372, T-373, MEMORY D-279) |
+| 2026-12-31 | 0.91 | §6, §16.3: no backup on the Free plan, and the rules for our own planned backup; §9.2: the three groups of models in the abuse monitoring of Google (T-373, T-374, MEMORY D-279, K-123) |

@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.62
+**Document Version:** 2.63
 **Status:** Draft
 **Last updated:** 2026-12-31
 
@@ -2109,14 +2109,16 @@ Total: 467 tasks.
 
 - [ ] **T-192** · Seed sources of the six launch authorities and the re-crawl interval
   - Part: backend
-  - Done when: The seed adds the URL sources of RAG §3.2 for all six authorities (`pending`, crawl due now) and `recrawl_interval_days = 30` only if missing; locally the worker indexes them
+  - Done when: The seed adds the sources of RAG §3.2 for all six authorities (`pending`) and `recrawl_interval_days = 30` only if missing: the pages of gesetze-im-internet.de as URL sources (crawl due now), all others as our own text blocks, each with the link to the official page and the date of reading; no address of another site is in the seed as a URL source, and a test checks this; locally the worker indexes them
   - Depends on: T-116, T-188, T-191
   - Read: DATA_MODEL §12; RAG §3.2
   - Learn: Bootstrapping a knowledge base
   - Note: The seeded sources are `pending`, so the job for stuck work starts them, not `recrawl_due_sources` (DATA_MODEL §12, MEMORY D-331)
   - Note: Seen on 2026-12-24 (MEMORY D-078): the Wohngeld address of bmwsb.bund.de in RAG §3.2 is dead, two candidates are in T-191. verwaltung.bund.de has almost no text without JavaScript, so its content comes as a text block or from another official page. The pages of tk.de about the Familienversicherung and the Krankengeld are overviews with short answers; the full answers are on sub pages, which need sources of their own. Check the whole seed list again before the launch. Solve MEMORY K-110 here: an authority that an admin has renamed is inserted again by the next seed, and its sources would come again too
   - Note: The two PDFs of the Familienkasse (Merkblatt Kindergeld, Merkblatt Kinderzuschlag) are encrypted with an empty password and stay refused (decided on 2026-12-26). Take their content from the official web pages of the Familienkasse, or as a text block when a page does not have it, and correct the list in RAG §3.2 (MEMORY D-079, K-118)
-  - Note: Result of T-191 (RAG §3.2): the seed must not crawl arbeitsagentur.de and bmwsb.bund.de without their permission. This concerns all sources of the Jobcenter, the Agentur für Arbeit and the Familienkasse. Decide first: ask the sites, or write our own text blocks with a link. tk.de is unclear; gesetze-im-internet.de is allowed. For the Wohnberechtigungsschein the page with questions and answers of bmwsb.bund.de has text without JavaScript, with the same rule. "Done when" fits only after this decision
+  - Note: Decided by the developer on 2026-12-31 (MEMORY D-279, RAG §3.2): the sources of the Jobcenter, the Agentur für Arbeit, the Familienkasse and the Wohngeldstelle become text blocks of our own. They are written from the facts and not copied, each with the link and the date of reading. tk.de and verwaltung.bund.de are unclear, so they are treated the same way until there is an answer. gesetze-im-internet.de may be crawled. This decision goes before the older Notes above where they speak of crawling these sites
+  - Note: The developer asks arbeitsagentur.de and bmwsb.bund.de for permission by hand; the reviewer writes the texts. No crawl of these two sites without a written permission. With a permission, a text block can become a web page again
+  - Note: To solve here: a text block has no `source_url` (DATA_MODEL §3.3), so the link and the date stand in its text, and the seed needs another natural key for it, for example the authority with the title. A text block is not read again by itself: plan how somebody checks it when the official page changes
 
 - [ ] **T-193** **[Check K-28]** · Seed pages give enough text
   - Part: backend
@@ -3956,7 +3958,7 @@ Total: 467 tasks.
   - Read: ARCHITECTURE §13.5; SECURITY §5.2, §6, §12
   - Learn: Comparing hosting options
   - Note: Read on 2026-12-31 (MEMORY D-279, ARCHITECTURE §13.5): regions, prices, free limits, encryption and backups have an answer. One point keeps this task open: the documentation of Render does not say whether connections to Key Value inside the private network use TLS (MEMORY K-13). It falls away with hosting choice B. The hosting is the decision of the developer (MEMORY K-98)
-  - Note: The storage plan is decided together with the hosting (MEMORY K-129, K-98). The measurement of a large data export moved to T-375
+  - Note: Decided on 2026-12-31: the storage plan is Supabase Free (MEMORY D-170, D-279); the hosting stays open until before T-374. The measurement of a large data export moved to T-375
 
 - [ ] **T-373** **[Check K-22]** · Processor evidence
   - Part: other
@@ -3964,7 +3966,7 @@ Total: 467 tasks.
   - Depends on: T-372
   - Read: SECURITY §9.2; MEMORY §5
   - Learn: Processor agreements under the DSGVO
-  - Note: The table of MEMORY §5 is filled (2026-12-31). By hand, in this order: (1) decide the hosting (MEMORY K-98). (2) Google Cloud: check that the account has accepted the data processing addendum; turn off the cache of the project with the command `cacheConfig` of the [Google page](https://docs.cloud.google.com/gemini/platform/resources/zero-data-retention) (role `roles/aiplatform.admin`). (3) Ask the support of Google four things: a way out of the storage for abuse monitoring, cache and storage of the embedding model, whether Claude counts under the spend cap, and turning off the Claude cache for the project. (4) Set the spend cap in the budgets of Cloud Billing. (5) The host: for Hetzner, accept the agreement in the customer account (accounts.hetzner.com/account/dpa) and name the kinds of data, also health data; for netcup, in the Customer Control Panel under Master Data, Order Processing; for Render it is part of the terms. (6) Sentry: Legal & Compliance in the menu of the organisation, as Owner or Billing; also turn off the generative AI features of the organisation. (7) Supabase, Netlify, Mailjet and Stripe: the agreement is part of the terms; save a copy with its date. (8) Stripe: Settings, Payment methods, PayPal, recurring payments (T-301). (9) Confirm the answers of MEMORY K-123, then write "yes" in the column "DPA signed"
+  - Note: The table of MEMORY §5 is filled (2026-12-31). By hand, in this order: (1) decide the hosting before T-374 (MEMORY K-98). (2) Google Cloud: check that the account has accepted the data processing addendum; turn off the cache of the project with the command `cacheConfig` of the [Google page](https://docs.cloud.google.com/gemini/platform/resources/zero-data-retention) (role `roles/aiplatform.admin`). (3) Ask the support of Google five things: a way out of the storage for abuse monitoring, the group of `gemini-3.8-flash` in it (normal model or "Google Frontier Model"), cache and storage of the embedding model, whether Claude counts under the spend cap, and turning off the Claude cache for the project. (4) Set the spend cap in the budgets of Cloud Billing. (5) The host: for Hetzner, accept the agreement in the customer account (accounts.hetzner.com/account/dpa) and name the kinds of data, also health data; for netcup, in the Customer Control Panel under Master Data, Order Processing; for Render it is part of the terms. (6) Sentry: Legal & Compliance in the menu of the organisation, as Owner or Billing; also turn off the generative AI features of the organisation. (7) Supabase, Netlify, Mailjet and Stripe: the agreement is part of the terms; save a copy with its date. (8) Stripe: Settings, Payment methods, PayPal, recurring payments (T-301). (9) Confirm the answers of MEMORY K-123, then write "yes" in the column "DPA signed"
   - Note: Answer the four questions of MEMORY K-123 about Google Vertex AI here: training with customer data, the cache, the storage for abuse monitoring, the spend cap for Claude. Until then only invented letters go to the models, so no real letter of a user before this task is done (MEMORY D-339)
 
 - [ ] **T-374** **[Developer]** · Production Supabase
@@ -3975,7 +3977,12 @@ Total: 467 tasks.
   - Learn: Separating environments
   - Note: Check that new tables in `public` get no Data API rights (MEMORY D-058): the setting for new tables in Integrations > Data API is off, and `pg_default_acl` gives `anon`, `authenticated` and `service_role` no rights in `public`. Supabase turned this off for all projects on 2026-10-30, so it should already be off **(verify)**
   - Note: Choose the kind of connection: the direct connection or the Session pooler. The app needs session features (advisory locks, `SET`), and the server and the two worker processes together can need 23 connections or more. Compare this with the limit of the plan (MEMORY D-346)
-  - Note: Read on 2026-12-31: Micro (Pro) allows 60 direct connections and 200 on the pooler, but the pool has only 15 places, fewer than our 23, so raise it. The direct connection needs IPv6, or the IPv4 add-on for 4 $ per month. Render and GitHub Actions have no IPv6, so they need the Session pooler. The backups do not contain the files of the storage: decide how lost letter files come back. MEMORY D-170 keeps production on the Free plan, but it has no backups, only 1 GB for files and a pause after one week without use. Decide Free or Pro here before the launch (MEMORY D-279, K-129)
+  - Note: Decided by the developer on 2026-12-31: production stays on the Supabase Free plan (MEMORY D-170). The risks and the official limits are accepted and stand in MEMORY D-279: no backups, 500 MB database, 1 GB files, a pause after one week with too little use. "Backups" in "Done when" means our own backup, see the Notes below. The hosting must be decided before this task starts (MEMORY K-98)
+  - Note: Read on 2026-12-31: the Free plan allows 60 direct connections and 200 on the pooler, but the pool has only 15 places, fewer than our 23, so raise it. The direct connection needs IPv6. Render and GitHub Actions have no IPv6, so they need the Session pooler
+  - Note: Decided by the reviewer, only a plan, nothing is built: before the launch we need our own regular backup of the database and of the letter files. It is encrypted, lies outside Supabase, and the way back is tested once with invented letters. Supabase itself advises Free projects to export their data regularly and to keep it elsewhere. Still to decide: the place (in the EU, with an agreement in MEMORY §5), how often, how long, and who holds the key. The key of the backup and the keys of the app never lie beside it
+  - Note: The retention rules of SECURITY §16 also apply to this backup: what a user or a job deletes must disappear from the backups too, after a fixed and short time, and after a restore the deletions are applied again (SECURITY §16.3)
+  - Note: Decided by the reviewer, only a plan: a warning before the space for files (1 GB) is full, and one for the database (500 MB). Over the limit, uploads and downloads can be refused with `402` (MEMORY K-129)
+  - Note: Open: whether our worker with Beat keeps the project awake. Supabase names requests of an app and visits of the dashboard as use, gives no guarantee and does not name scheduled jobs. Look at the mail of the owner: a warning comes about one week before a pause (MEMORY D-279)
   - Note: Read the idle timeouts of the real database with `SHOW`: `idle_in_transaction_session_timeout`, `idle_session_timeout`, `statement_timeout`. The transaction of the work is idle while a model works, for up to 600 seconds. When it is cut, a chat answer is not lost, but other work starts again and pays again (MEMORY D-346)
 
 - [ ] **T-375** **[Developer]** · Production Render services
@@ -4340,3 +4347,4 @@ Total: 467 tasks.
 | 2026-12-31 | 2.60 | T-417 and T-418 done (one package, MEMORY D-384, K-70); Notes in T-260, T-264, T-281, T-419 and T-422 |
 | 2026-12-31 | 2.61 | T-421 done (MEMORY D-357); Notes in T-242 (link to the source letter), T-244, T-414 and T-422 (refresh the cases); the version in the header had stayed at 2.58 |
 | 2026-12-31 | 2.62 | T-191 done (MEMORY D-279); T-372 and T-373 stay open, with Notes about what is missing and the list for the developer; the measurement of a large export moved from T-372 to T-375; Notes in T-192, T-374, T-375, T-376 and T-377 |
+| 2026-12-31 | 2.63 | Decisions of the developer (MEMORY D-279): T-192 has a new "Done when" (web pages only from gesetze-im-internet.de, all others as our own text blocks); T-374 stays on Supabase Free, with Notes about our own backup, the retention, a warning and the pause; T-372 and T-373: the hosting is decided before T-374 |
