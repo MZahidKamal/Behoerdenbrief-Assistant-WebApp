@@ -6,6 +6,7 @@ session can end.
 """
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import cast
@@ -39,6 +40,7 @@ class FakePaymentAdapter:
         running_subscriptions: The subscriptions of each customer. A test fills it.
         portal_requests: The customer, the way back and the click of each link.
         problems: The next errors of a call, by its name. Each is raised once.
+        during_call: Runs in the middle of every call and gets its name.
         now: The time of new sessions. A test can change it.
     """
 
@@ -53,6 +55,7 @@ class FakePaymentAdapter:
         self.running_subscriptions: dict[str, list[RunningSubscription]] = {}
         self.portal_requests: list[tuple[str, str, UUID]] = []
         self.problems: dict[str, list[PaymentProviderError]] = {}
+        self.during_call: Callable[[str], Awaitable[None]] | None = None
         self.now = datetime.now(UTC)
         self._values_and_answers_by_key: dict[str, tuple[object, object]] = {}
 
@@ -188,6 +191,8 @@ class FakePaymentAdapter:
         self.calls.append(name)
         # Another request can run now, as during a real network call.
         await asyncio.sleep(0)
+        if self.during_call is not None:
+            await self.during_call(name)
         problems = self.problems.get(name)
         if problems:
             raise problems.pop(0)

@@ -277,6 +277,13 @@ def test_beat_schedule_has_exactly_the_planned_entries(tmp_path: Path) -> None:
             {},
             {"expires": 3000},
         ),
+        "create-missing-stripe-prices-every-hour": (
+            "app.features.billing.tasks.create_missing_stripe_prices",
+            crontab(minute=0),
+            (),
+            {},
+            {"expires": 3000},
+        ),
         "delete-unused-source-files-every-day-at-04-30": (
             "app.features.knowledge.tasks.delete_unused_source_files",
             crontab(hour=4, minute=30),
