@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.93
+**Document Version:** 0.94
 **Status:** Draft
 **Last updated:** 2027-01-01
 
@@ -167,7 +167,7 @@ Rotate immediately if a key may have leaked; otherwise review yearly.
 - Table structure, RLS deny-all policies, revoked privileges and append-only triggers: **DATA_MODEL §5 and §8** (not repeated here).
 - The backend database role is used only by API, worker and CI migrations; its password is only in `DATABASE_URL` secrets.
 - Production database access for people: only the developer, only through the Supabase dashboard with 2FA, only for incidents; letter content there is encrypted.
-- Supabase backups are encrypted by the provider (confirmed on 2026-12-31, MEMORY K-09). They exist only from the Pro plan on and hold the database, not the files of the storage; restoring a backup restores encrypted values only. Production stays on the Free plan, so today there is **no backup**. Before the launch we need our own encrypted backup outside Supabase; the retention rules of §16 apply to it too (T-374, MEMORY D-279).
+- Supabase backups are encrypted by the provider (confirmed on 2026-12-31, MEMORY K-09). They exist only from the Pro plan on and hold the database, not the files of the storage; restoring a backup restores encrypted values only. Production gets its own self-hosted Supabase for now (MEMORY D-280), and nobody makes a backup of it for us. Before the first real user we need our own encrypted backup outside the host, with its key kept apart; the retention rules of §16 apply to it too (T-374, MEMORY D-279).
 
 ## 7. File Storage
 
@@ -459,7 +459,8 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 | Push messages | Encrypted for the one browser, so the push service cannot read the text; every message has the same length (MEMORY D-377) |
 | Push on a shared device | A subscription is never given to the next user by itself. A logout and a deleted account remove it in the browser and on the server at once, and no page waits for it. When both get lost, the next start of the app removes it, normally the login page directly after the logout. When another user logs in, the browser removes it. Only a click of the new user makes a new one; when the browser gives the same address again, the server moves the row (MEMORY D-377). A session that ends without a logout keeps it for the same user (MEMORY D-379) |
 | Push data in the browser | The browser storage has only a mark: who turned push on, the id of the subscription, times and a SHA-256 value. The address and the keys are never stored, logged or shown, and the device list leaves the cache at the end of the session (MEMORY D-379) |
-| Trial, inactivity and account emails | No letter content |
+| Trial, inactivity and account emails | No letter content, no name and no amount. The email before the end of a trial has only a generic text and a link without a token or an id (MEMORY D-281) |
+| Sending emails | One request to Mailjet has exactly one recipient, as plain text. Tracking of openings and clicks is turned off in every request. The host is fixed, no redirect is followed and no proxy of the environment is used. No log line, error or error report has an address, a subject, a text, a key or an answer of Mailjet. Mailjet gets the id of the trial as the name of the email, so that it does not send it twice (MEMORY D-281) |
 | "Email me" | The German reply PDF is sent only to the user's own verified email address, on the user's explicit action; email transport uses TLS through Mailjet. Email is less protected than the app; the user is told this before sending |
 | Links | Links in emails and notifications open the app, which requires login; they never contain tokens or ids that grant access on their own. A notification click opens only a path of the app itself: the service worker turns any other origin into `/` (MEMORY D-149) |
 
@@ -662,3 +663,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-31 | 0.91 | §6, §16.3: no backup on the Free plan, and the rules for our own planned backup; §9.2: the three groups of models in the abuse monitoring of Google (T-373, T-374, MEMORY D-279, K-123) |
 | 2026-12-31 | 0.92 | §12: the exact list of hosts for the web pages of the seed file (T-192, MEMORY D-391) |
 | 2027-01-01 | 0.93 | §15: the expected failures of a task that give no error report (MEMORY K-135) |
+| 2027-01-01 | 0.94 | §14a: rules for sending emails; §6: the backup of the self-hosted production (T-270, T-314, MEMORY D-280, D-281) |

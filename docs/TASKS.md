@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.68
+**Document Version:** 2.69
 **Status:** Draft
 **Last updated:** 2027-01-01
 
@@ -36,9 +36,9 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
 | M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-431, T-433 – T-457, T-460 (50) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
-| M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402, T-432, T-463, T-464, T-467 (53) | Register, verify, log in, profile; manual reference numbers removed |
+| M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402, T-432, T-463, T-464, T-467, T-468 (54) | Register, verify, log in, profile; manual reference numbers removed |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
-| M07 Background Worker | T-120 – T-127, T-389 (9) | Celery worker with event-loop thread, Beat, retries |
+| M07 Background Worker | T-120 – T-127, T-389, T-469 (10) | Celery worker with event-loop thread, Beat, retries |
 | M08 Files | T-128 – T-140 (13) | Storage, upload checks, malware scan, one-time downloads |
 | M09 LLM Integration | T-141 – T-166, T-465 (27) | Model adapters, fallback, prompts, token accounting, tool calling (registry, loop, tool-call log) |
 | M10 Knowledge Ingestion and Retrieval | T-167 – T-201 (35) | Admin adds sources; chunks, embeddings, hybrid search, search tool, seed sources of all launch authorities |
@@ -55,7 +55,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394, T-459 (6) | Landing page, legal pages, legal checks, launch checklist, private repository |
 
-Total: 467 tasks.
+Total: 469 tasks.
 
 ## 3. Tasks
 
@@ -1347,6 +1347,14 @@ Total: 467 tasks.
   - Note: High risk (RULES §10.5); must be done before the launch
   - Note: Done on 2026-12-30 (MEMORY D-356): each request ends after 10 seconds. A stored session that cannot be refreshed now stays, a page shows an error with "Try again" in place of the login page, and no API request that needs a login goes out without a token. `/profile` also opens in a browser without `Intl.Segmenter`. Proven in `tests/e2e/auth-time-limit.spec.ts` with real servers
 
+- [ ] **T-468** · Only invited people can register
+  - Part: backend
+  - Done when: Nobody can create an account without an invitation of the developer or an admin, also not directly through Supabase Auth; the answer never says whether an email is invited or has an account; the login and the password reset of existing users do not change; tests, also for two registrations with one invitation
+  - Depends on: T-084
+  - Read: SECURITY §4, §5.4, §11; ARCHITECTURE §7.8; MEMORY D-280, D-375
+  - Learn: Closed registration
+  - Note: Production is only for about 5 to 10 invited people for now (MEMORY D-280). This task must be done before production can be reached from outside. How an invitation looks (a list of addresses, a code or a link) is a question for the developer. The registration page needs a change too; it becomes a task of its own when the kind of invitation is decided. High risk (RULES §10.5)
+
 
 ### M06 Admin Basics and Authorities
 
@@ -1514,6 +1522,14 @@ Total: 467 tasks.
   - Read: RULES §4.2, §4.4; ARCHITECTURE §5, §11
   - Learn: Recovering background work that was never started or never finished
   - Note: Done on 2026-12-23. The job `restart_stuck_background_work` (`app/worker/maintenance_tasks.py`) runs every 5 minutes and replaces the sample task `ping`. No setting, no new column and no restart counter: `updated_at`, the lock and the start count are enough. A later feature takes part when its `tasks.py` is in `TASK_MODULES` and its kind names `updated_at`, with one task per status column (RULES §4.4). Checked with a killed worker in Docker. Decisions in MEMORY D-274.
+
+- [ ] **T-469** · Planned jobs on a host that is off at times
+  - Part: backend
+  - Done when: Every daily and weekly job in `BEAT_SCHEDULE` is checked for a host that is off at the planned time, also for several days; deletions, retention, reminders and re-crawls are caught up soon after the start, never twice and never at a bad time; a table in ARCHITECTURE says for each job what happens; tests with a manual clock
+  - Depends on: T-314
+  - Read: ARCHITECTURE §4.3, §7.6, §13; RULES §4.4, §4.5; MEMORY D-272, D-280, D-281, K-89
+  - Learn: Jobs that do not depend on one moment
+  - Note: Production runs on a host that can be switched off at times (MEMORY D-280). The way of T-314 is the example: run every hour, do only what is due, and check the hour inside the job, because Beat can send a missed run at once after a start. Jobs that are built later (T-321, T-342, T-343, T-345) follow it from the start. Must be done before the first real user
 
 
 ### M08 Files
@@ -2979,13 +2995,15 @@ Total: 467 tasks.
   - Depends on: —
   - Read: ARCHITECTURE §13.5; SECURITY §14a
   - Learn: Email deliverability basics
+  - Note: Partly done on 2027-01-01: the Mailjet account exists. Open: the sending domain with SPF, DKIM and DMARC, and the keys in `.env`. Then the developer runs `send_test_email`, first in the sandbox and then with `--really-send`. Also try what Mailjet answers for a second email with the same `CustomCampaign`, one after the other and two at the same moment (MEMORY D-281)
 
-- [ ] **T-270** · Email adapter
+- [x] **T-270** · Email adapter
   - Part: backend
-  - Done when: `integrations/email.py` sends plain emails and emails with a PDF attachment through Mailjet; fake; tests
-  - Depends on: T-269
+  - Done when: `integrations/email/` sends plain emails and emails with a PDF attachment through Mailjet; fake; tests
+  - Depends on: —
   - Read: ARCHITECTURE §8
   - Learn: Transactional email APIs
+  - Note: Done on 2027-01-01, built and tested without keys and without a call to Mailjet, so it does not wait for T-269. The real test is in the Note of T-269 (MEMORY D-281)
 
 - [ ] **T-271** · "Email me" delivery
   - Part: backend
@@ -2994,6 +3012,7 @@ Total: 467 tasks.
   - Read: API_DESIGN §4.6; SECURITY §14a
   - Learn: Reliable delivery with retries
   - Note: Register a second `BackgroundWorkKind` for the email status (example: `EMAIL_WORK_KIND` in `test_reply_documents_table.py`): it stays `queued` while the work runs (`running_status`), because there is no `processing`, and it ends with `sent` (`done_status`). The status column can be `NULL`, so mypy needs a `cast`. The service function sets `emailed_at` before the work ends, because the status `sent` needs it (MEMORY D-336)
+  - Note: How to use the adapter: `create_email_sender(settings, clock)` gives the sender, or `None` when email is off. The result is a value: after a temporary problem wait for `retry_after` when it is there; after a refused email do not repeat; after a refused account write one `ERROR`. Our limit for the PDF is 14,000,000 characters after Base64. Use a campaign name of its own for each click on send, or a wanted second email is dropped. Never hold a lock or a transaction during the call (MEMORY D-281)
 
 - [ ] **T-272** · Send a version again
   - Part: backend
@@ -3433,13 +3452,14 @@ Total: 467 tasks.
 
 ### M16 Notifications
 
-- [ ] **T-314** · Account emails
+- [x] **T-314** · Email before the end of the trial
   - Part: backend
-  - Done when: Templates with generic text for trial ending, inactivity warnings and other account emails; `send_trial_ending_emails` runs daily in Beat, sends the email a few days before the end of the trial, once per user, and sets `trial_ending_email_sent_at`; task tests
+  - Done when: One generic text in Bengali and English; `send_trial_ending_emails` runs every hour from 08:00 to 20:00 Berlin time in Beat, sends the email in the last 3 days of the trial, once per user, and sets `trial_ending_email_sent_at` only after the provider has accepted it; task tests
   - Depends on: T-270, T-208
   - Read: SECURITY §14a; ARCHITECTURE §7.6
   - Learn: Email templates without personal content
   - Note: The whole job was moved here from T-208. Set `trial_ending_email_sent_at` only for an email that was really sent, and never plan the job between 02:00 and 03:00 Berlin time (MEMORY D-224)
+  - Note: Done on 2027-01-01 with the new column `trial_ending_email_next_attempt_at` (MEMORY D-281). "Done when" was changed by the developer: the texts of the inactivity warnings and of other emails come with the tasks that send them (T-342 and others), so no unused text is in the code
 
 - [ ] **T-315** **[Developer]** · Supabase Auth emails through Mailjet
   - Part: other
@@ -3447,6 +3467,7 @@ Total: 467 tasks.
   - Depends on: T-269, T-374
   - Read: ARCHITECTURE §3, §13.5
   - Learn: SMTP relays
+  - Note: For now the production project is our own self-hosted Supabase (MEMORY D-280). The codes for registration share the 200 emails per day of Mailjet Free with the emails of the app; the trial emails use at most 130 (MEMORY D-281)
 
 - [x] **T-316** · Table `reminders`
   - Part: backend
@@ -3498,6 +3519,7 @@ Total: 467 tasks.
   - Note: How to use the adapter: `create_web_push_sender(settings, clock)` gives the sender, or `None` when the server has no VAPID keys; then skip push and send only the email. Call `send_message` for each row of `push_subscriptions` of the user, with a generic text, a time to live and an urgency. Delete the row only after `SUBSCRIPTION_GONE`. After `TEMPORARY_PROBLEM` try again later, and wait for `retry_after` when it is there. After `REFUSED` keep the row and do not repeat. After `ACCEPTED` set `last_successful_push_at`; this also counts as a use for the limit of 10 browsers. Never hold a lock or a transaction during the call, and never log the address. With a new VAPID key pair the services answer `REFUSED` for every old row, not "gone" (MEMORY D-377)
   - Note: The browser asks for its subscription in the list after one day. So never delete a row for another reason than `SUBSCRIPTION_GONE`, the limit of 10 browsers or a wish of the user: a missing row turns push off on this device (MEMORY D-379)
   - Note: The sender never raises an error for a broken address or key of one subscription; it gives `REFUSED`. The job must still handle each reminder on its own, so an unexpected error in one reminder never stops the others. A test proves this with a sender that raises. This task also adds a step to the job `docker` of the CI that imports the real sender in the built image: today nothing imports `http_ece` at the start, so a missing package would not be seen (MEMORY D-377)
+  - Note: Use the hourly way of T-314, not one fixed time of the day, because the host can be off at times: run every hour, check the hour in the job, claim each reminder directly before the call, and save the result only with the own claim (`billing/trial_ending_email_service.py`, MEMORY D-280, D-281). The text of the reminder email is written in this task
 
 - [x] **T-322** · Frontend: reminder settings
   - Part: frontend
@@ -3702,6 +3724,7 @@ Total: 467 tasks.
   - Depends on: T-314, T-078
   - Read: ARCHITECTURE §7.10; PRD H-07
   - Learn: Time-based jobs
+  - Note: The texts of the two warnings are written in this task, in Bengali and English; T-314 built only the email before the end of the trial. Use its hourly way, because the host can be off at times. An account is deleted only when its warnings were really sent in time (MEMORY D-280, D-281)
 
 - [ ] **T-343** · Task `delete_inactive_accounts`
   - Part: backend
@@ -3987,6 +4010,7 @@ Total: 467 tasks.
   - Depends on: T-372
   - Read: ARCHITECTURE §11, §13; SECURITY §13
   - Learn: Separating environments
+  - Note: **Will be written again before it starts** (developer, 2027-01-01, MEMORY D-280): production gets its own self-hosted Supabase from the official Docker setup, with new secrets and its own volumes, never the development stack of the CLI. Access from outside only through a tunnel. Still valid from the Notes below: our own encrypted backup of the database and the letter files outside the host with a tested way back, the key apart from the backup, the retention rules for the backup, the number of connections, the rights of the Data API and the idle timeouts. Not valid for now: the Free plan, its limits and its pause
   - Note: Check that new tables in `public` get no Data API rights (MEMORY D-058): the setting for new tables in Integrations > Data API is off, and `pg_default_acl` gives `anon`, `authenticated` and `service_role` no rights in `public`. Supabase turned this off for all projects on 2026-10-30, so it should already be off **(verify)**
   - Note: Choose the kind of connection: the direct connection or the Session pooler. The app needs session features (advisory locks, `SET`), and the server and the two worker processes together can need 23 connections or more. Compare this with the limit of the plan (MEMORY D-346)
   - Note: Decided by the developer on 2026-12-31: production stays on the Supabase Free plan (MEMORY D-170). The risks and the official limits are accepted and stand in MEMORY D-279: no backups, 500 MB database, 1 GB files, a pause after one week with too little use. "Backups" in "Done when" means our own backup, see the Notes below. The hosting must be decided before this task starts (MEMORY K-98)
@@ -4003,6 +4027,7 @@ Total: 467 tasks.
   - Depends on: T-374
   - Read: ARCHITECTURE §13
   - Learn: Platform-as-a-service hosting
+  - Note: **Will be written again before it starts** (developer, 2027-01-01, MEMORY D-280): API, worker, Redis and the scanner run with Docker on a host of the developer, apart from the development. Still valid from the Notes below: new production keys with a backup of their own, the network check of MEMORY D-214, the waiting time of about 90 seconds at a stop, fixed pool sizes, the measurement of a large export and the second Sentry project. The server is set up so that it starts by itself after the host was off
   - Note: Create a new production encryption key for `ENCRYPTION_KEYS` (with `ENCRYPTION_KEY_CURRENT_VERSION`) and set it only in Render. It must never be the same as a local or test key (MEMORY D-121). Keep a backup outside Render, for example in a password manager (SECURITY §13).
   - Note: Create a new production `IDENTITY_HASH_KEY` and set it only in Render. It must never be the same as a local or test key, or as an encryption key. Back it up in a password manager before the first registration: it is permanent, and a lost key lets purged people get a second trial (MEMORY D-124).
   - Note: This task changes with the hosting (ARCHITECTURE §13.5, MEMORY K-98). A: a scanner container with a disk. B: a server with Compose in place of Render, with updates, firewall and the network check of MEMORY D-214 on Linux; `stop_grace_period` in Compose takes the place of `maxShutdownDelaySeconds`. C: both, with a protected connection to the scanner. With Key Value, turn on its internal authentication, which is off by default (MEMORY K-13)
@@ -4018,6 +4043,7 @@ Total: 467 tasks.
   - Depends on: T-375
   - Read: ARCHITECTURE §13
   - Learn: Static and hybrid frontend hosting
+  - Note: **Will be written again before it starts** (developer, 2027-01-01, MEMORY D-280). Open: whether the frontend also runs on the host of the developer behind the tunnel
   - Note: Do not use "Stopped builds": it stops the build hooks too. An ignore command that always ends with 0 stops the build of a push but not the build of a hook; try both here (MEMORY K-12). The free plan has 300 credits per month, a production deploy costs 15, and at the limit the site stops. So take Personal (9 $) for the launch (MEMORY K-11)
 
 - [ ] **T-377** · Deploy workflow
@@ -4026,6 +4052,7 @@ Total: 467 tasks.
   - Depends on: T-376, T-366, T-367
   - Read: ARCHITECTURE §13
   - Learn: Continuous deployment with gates
+  - Note: **Will be written again before it starts** (developer, 2027-01-01, MEMORY D-280): there are no deploy hooks of Render and Netlify for now. Still valid: a backup first, then stop the workers, migrate with a `lock_timeout`, seed, and then start the new code
   - Note: `migrations/env.py` reads the URL through the settings (T-037). The migrate job sets `DATABASE_URL` to the `PRODUCTION_DATABASE_URL` secret and also sets the other required settings (`APP_ENV`, `FRONTEND_BASE_URL`, `CORS_ALLOWED_ORIGINS`), or the settings check stops Alembic
   - Note: Decided by the reviewer, needed before the launch: stop the workers, then migrate, then start the new code. After a migration with a new required column, an old worker cannot write its token rows any more. `migrations/env.py` sets no `lock_timeout` today; this task adds one, so a migration that waits for a lock ends with an error and does not block the app (MEMORY D-344)
   - Note: `deploy.yml` exists since T-358 with only the `e2e` job (MEMORY D-166). This task adds the migrate and deploy jobs. They must not run for a pull request, which also starts this workflow
@@ -4037,6 +4064,7 @@ Total: 467 tasks.
   - Depends on: T-377
   - Read: PRD §11
   - Learn: Verifying a release
+  - Note: **Will be written again before it starts** (developer, 2027-01-01, MEMORY D-280): a first start for about 5 to 10 invited people in place of a public launch, with Stripe in test mode. Before it can be reached from outside: T-468 (only invited people) and T-469 (planned jobs). Before letters of other people are used: a privacy page and an imprint exist (T-379), and MEMORY K-123 is answered
   - Note: Send one test error from the real server and look at it in Sentry: it must hold only the fields of SECURITY §15, no IP address and no place, and the short commit id as release (T-368, MEMORY D-380)
   - Note: To build before the launch: one `ERROR` line for each crawl round in which an unusually large share of the sources fails. Without it nobody gets a report when all web pages are gone at once (MEMORY K-138)
   - Note: To decide before the launch: a closed spend cap of Google gives HTTP 403, and the app ends the work for good. Is an alert needed that names this error, and is such work tried again later by itself (MEMORY K-139)
@@ -4050,6 +4078,7 @@ Total: 467 tasks.
   - Depends on: T-373, T-047
   - Read: PRD L-01, §10; SECURITY §16; SCREENS S-02
   - Learn: Required legal pages for a German web service
+  - Note: A privacy page and an imprint are also needed for the few invited people, before letters of other people are used, and MEMORY K-123 must be answered by then. So this part comes before the first real user and not only before a public launch (developer, 2027-01-01, MEMORY D-280)
   - Note: The Impressum gives the first contact address of the app. Then add one sentence with this address near the text of `409 possible_existing_account` on the registration page, in Bengali and English, for a person who never had an account (T-397, MEMORY D-375). The sentence is always there and never says that another account exists. Also write down how the developer checks such a case
   - Note: The privacy text names Sentry, the EU region, the account id in the error reports and the 30 days, also after the deletion of the account (SECURITY §16.3, MEMORY D-380)
   - Note: The privacy text names the two periods for email, name and date of birth after the deletion of an account: 90 days without an invoice, otherwise until 31 December of the 8th year after the year of the newest invoice (SECURITY §16.4). Ask the question of K-34 before this text goes live (MEMORY D-381)
@@ -4370,3 +4399,4 @@ Total: 467 tasks.
 | 2027-01-01 | 2.66 | T-193 stays open: its free part is done, 63 pages and 84 sources, and one more check for the local run; Notes in T-219 (`letter_unreadable`), T-378 (MEMORY K-138) and T-382 (K-135 done; has § 62 EStG been changed?) |
 | 2027-01-01 | 2.67 | Note in T-193: the questions and the scripts for the local run are ready (MEMORY D-392) |
 | 2027-01-01 | 2.68 | T-193 done (MEMORY D-392, K-28); Notes in T-354 (similarity limit, word search, a Bengali wording), T-330 and T-378 (closed spend cap, MEMORY K-139) and T-382 (rent debts) |
+| 2027-01-01 | 2.69 | T-270 and T-314 done (MEMORY D-281), with a new "Done when" of T-314 and T-270 without T-269; new tasks T-468 (only invited people can register) and T-469 (planned jobs on a host that is off at times), 469 tasks; Notes in T-269, T-271, T-315, T-321, T-342 and, for the new plan of production, in T-374 to T-379 (MEMORY D-280) |
