@@ -370,6 +370,30 @@ async def list_first_time_active_user_ids(database_session: AsyncSession) -> lis
     return list(user_ids)
 
 
+async def lock_email_of_active_account(
+    database_session: AsyncSession, user_id: UUID
+) -> str | None:
+    """Lock the row of an active account and read its email address.
+
+    It never waits: an account that somebody changes or deletes right now gives
+    `None`. It is the first lock of a transaction (MEMORY D-228).
+
+    Args:
+        database_session: The session of the caller. The lock lasts until its
+            transaction ends.
+        user_id: The account.
+
+    Returns:
+        The address, or `None` when the account is not active or is in use.
+    """
+    email: str | None = await database_session.scalar(
+        select(User.email)
+        .where(User.id == user_id, User.account_status == AccountStatus.ACTIVE)
+        .with_for_update(read=True, skip_locked=True)
+    )
+    return email
+
+
 async def lock_account(
     database_session: AsyncSession, user_id: UUID, *, is_shared: bool
 ) -> LockedAccount | None:

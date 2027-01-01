@@ -229,6 +229,12 @@ class Subscription(Base):
             "trial_ending_email_sent_at IS NULL OR is_trial",
             name="trial_ending_email_sent_at_only_for_trial",
         ),
+        # A shorter end than the rule above: a name in Postgres has at most 63
+        # characters.
+        CheckConstraint(
+            "trial_ending_email_next_attempt_at IS NULL OR is_trial",
+            name="trial_ending_email_next_attempt_at_only_trial",
+        ),
         # Not the other way round: a user can cancel to the end of the period,
         # and until then the subscription is active.
         CheckConstraint(
@@ -292,6 +298,12 @@ class Subscription(Base):
     canceled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Prevents a second email about the end of the trial.
     trial_ending_email_sent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    # Before this time no run tries the email. A run that works on the trial now
+    # sets it, and a refused email moves it to the end of the trial. Empty means
+    # that the email can be tried.
+    trial_ending_email_next_attempt_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
     created_at: Mapped[datetime] = mapped_column(

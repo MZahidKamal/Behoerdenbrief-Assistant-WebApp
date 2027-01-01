@@ -50,6 +50,9 @@ RESTART_STUCK_WORK_TASK_NAME = (
 # Beat never sends this one. The command `start_reencryption` does.
 REENCRYPT_TASK_NAME = "app.worker.maintenance_tasks.reencrypt_with_current_key"
 EXPIRE_TRIALS_TASK_NAME = "app.features.billing.tasks.expire_trials"
+SEND_TRIAL_ENDING_EMAILS_TASK_NAME = (
+    "app.features.billing.tasks.send_trial_ending_emails"
+)
 RECRAWL_DUE_SOURCES_TASK_NAME = "app.features.knowledge.tasks.recrawl_due_sources"
 DELETE_UNUSED_SOURCE_FILES_TASK_NAME = (
     "app.features.knowledge.tasks.delete_unused_source_files"
@@ -74,6 +77,13 @@ BEAT_SCHEDULE: dict[str, dict[str, object]] = {
         "task": EXPIRE_TRIALS_TASK_NAME,
         "schedule": crontab(hour=4, minute=0),
         "options": {"expires": 60 * 60},
+    },
+    # Every hour of the day, not once: the host can be off at one fixed time. The
+    # job checks the hour itself too (`is_sending_time`).
+    "send-trial-ending-emails-every-hour-from-08-00-to-20-00": {
+        "task": SEND_TRIAL_ENDING_EMAILS_TASK_NAME,
+        "schedule": crontab(hour="8-20", minute=0),
+        "options": {"expires": 50 * 60},
     },
     "delete-unused-source-files-every-day-at-04-30": {
         "task": DELETE_UNUSED_SOURCE_FILES_TASK_NAME,

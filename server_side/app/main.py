@@ -58,6 +58,7 @@ from app.features.notifications.router import router as notifications_router
 from app.features.replies.router import router as replies_router
 from app.features.users.router import router as users_router
 from app.integrations.authentication.supabase import SupabaseAuthenticationAdapter
+from app.integrations.email.mailjet import warn_when_email_is_off
 from app.integrations.google_cloud import close_google_cloud_clients
 from app.integrations.leaked_passwords.have_i_been_pwned import (
     HaveIBeenPwnedLeakedPasswordChecker,
@@ -146,6 +147,7 @@ def create_app() -> FastAPI:
         # such as the export of the API types also build the app.
         start_error_reports(settings, part="api", clock=application.state.clock)
         warn_when_error_reports_are_off(settings)
+        warn_when_email_is_off(settings)
 
         # Each step runs even when the one before fails. The MCP server ends
         # first, because its calls use the connections. The error reports end

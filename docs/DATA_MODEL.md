@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.63
+**Document Version:** 0.64
 **Status:** Draft
 **Last updated:** 2027-01-01
 
@@ -825,7 +825,8 @@ Trial and paid periods of a user. The trial and each paid subscription are separ
 | `current_period_start` | timestamptz | no | |
 | `current_period_end` | timestamptz | no | Trial end or paid period end; after the start |
 | `canceled_at` | timestamptz | yes | Set for every `canceled` row; a row that is not canceled yet can also have it; `NULL` for the trial |
-| `trial_ending_email_sent_at` | timestamptz | yes | Trial only; prevents a second trial-ending email |
+| `trial_ending_email_sent_at` | timestamptz | yes | Trial only; set after the provider has accepted the email; prevents a second trial-ending email |
+| `trial_ending_email_next_attempt_at` | timestamptz | yes | Trial only; before this time no run tries the email. A run that works on the trial sets it to 50 minutes later, a refused email to the end of the trial. `NULL`: can be tried (MEMORY D-281) |
 | `created_at`, `updated_at` | timestamptz | no | |
 
 #### `invoices`
@@ -1458,3 +1459,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-31 | 0.61 | New table `seed_records` (§1, §3.14, §8 – §10); §5, §12: the seed finds authorities and sources by their seed key, the sources and the interval are in the seed, the checks and the known limits (T-192, MEMORY D-391, K-110) |
 | 2026-12-31 | 0.62 | §12: 61 web pages and 82 sources, with § 31b SGB II (T-192, MEMORY D-391) |
 | 2027-01-01 | 0.63 | §12: 63 web pages and 84 sources, with § 48 SGB V and § 161 SGB III; a change of the file is enough only until the first seed (T-193, MEMORY D-391) |
+| 2027-01-01 | 0.64 | §3.8: `subscriptions.trial_ending_email_next_attempt_at` (T-314, MEMORY D-281) |

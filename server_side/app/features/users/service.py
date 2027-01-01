@@ -916,6 +916,26 @@ async def get_letter_sender(
     )
 
 
+async def lock_email_of_active_account(
+    database_session: AsyncSession, user_id: UUID
+) -> str | None:
+    """Get the address for an email of the app, and keep the account as it is.
+
+    An active account always has a confirmed address: nobody gets this status
+    without the code from the email (DATA_MODEL §3.1).
+
+    Args:
+        database_session: The session of the current job. Until its transaction
+            ends, nobody can delete the account.
+        user_id: The account.
+
+    Returns:
+        The address, or `None` when the account is not active or when somebody
+        changes it right now.
+    """
+    return await repository.lock_email_of_active_account(database_session, user_id)
+
+
 class OwnIdentityChangeRepository(Protocol):
     """The reads and the write that `PATCH /me` needs (RULES §4.1).
 

@@ -270,6 +270,13 @@ def test_beat_schedule_has_exactly_the_planned_entries(tmp_path: Path) -> None:
             {},
             {"expires": 3600},
         ),
+        "send-trial-ending-emails-every-hour-from-08-00-to-20-00": (
+            "app.features.billing.tasks.send_trial_ending_emails",
+            crontab(hour="8-20", minute=0),
+            (),
+            {},
+            {"expires": 3000},
+        ),
         "delete-unused-source-files-every-day-at-04-30": (
             "app.features.knowledge.tasks.delete_unused_source_files",
             crontab(hour=4, minute=30),

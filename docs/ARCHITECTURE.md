@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.72
+**Document Version:** 1.73
 **Status:** Draft
-**Last updated:** 2026-12-31
+**Last updated:** 2027-01-01
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
@@ -233,7 +233,12 @@ server_side/
 │   │   │   ├── base.py               # StorageAdapter protocol (upload, download, delete), the buckets with their limits, path check, errors
 │   │   │   ├── fake.py               # In-memory fake for tests
 │   │   │   └── supabase.py           # Supabase Storage adapter (T-130)
-│   │   ├── email.py                  # Mailjet: plain emails and emails with PDF attachment
+│   │   ├── email/                    # Emails as plain text, also with one PDF (T-270)
+│   │   │   ├── base.py               # Interface, the email with its rules and limits, the results
+│   │   │   ├── addresses.py          # Check that a text is exactly one address
+│   │   │   ├── mailjet.py            # Mailjet, Send API v3.1
+│   │   │   └── fake.py               # Fake for tests: records what would have been sent
+│   │   ├── retry_after.py            # Reads `Retry-After`, for email and Web Push
 │   │   ├── web_push/                 # Web Push: address check, encryption, VAPID, real and fake sender
 │   │   ├── payment.py                # Stripe: checkout, portal, prices, invoices, webhook verification
 │   │   ├── crawler/                  # Fetch pages and linked PDFs (T-175, T-176)
@@ -352,7 +357,7 @@ The `file_deletion/` feature imports no other feature, so each of them can hand 
 | `letters` | Uploaded and composed letters, pages, extracted text, recognised authority and its change by the user (explanation created again), unsupported-authority result, letter header versions (extracted, confirmed, corrected; PRD E-11, E-12), Bengali translation with marked reference numbers (E-13), explanation, letter chat (E-14), deadline (AI value and user correction), permanent deletion; tool `get_letter_details` (own letter only) | `process_letter` (starts with the malware scan) |
 | `replies` | Bengali reply preview, reply chat messages (with per-letter limit), the single current draft (German letter + PDF), locked versions (v1, v2, …), sent status, email delivery; tool `update_reply_preview` (own letter only) | `create_reply_preview`, `answer_chat_message` (both chats of a letter), `generate_german_letter`, `send_reply_letter_email` |
 | `transactions` | Transaction records, token usage (including chat and every tool-calling round), tool-call log without content (`llm_tool_calls`, 1 year), monthly limit checks (calendar month): the total limit at upload, the per-authority limit after the authority is recognised | `purge_old_tool_calls` (Beat, 1 year) |
-| `billing` | Plans (admin-managed, incl. chat message limit), trial start after profile completion, trial end (read-only), subscriptions, Stripe prices (new price for new subscribers on price change), invoices, payment method type, Stripe webhook handling | `sync_subscription_status`, `create_missing_stripe_prices` (Beat and on demand), `send_trial_ending_emails` (Beat, T-314), `expire_trials` (Beat) |
+| `billing` | Plans (admin-managed, incl. chat message limit), trial start after profile completion, trial end (read-only), subscriptions, Stripe prices (new price for new subscribers on price change), invoices, payment method type, Stripe webhook handling | `sync_subscription_status`, `create_missing_stripe_prices` (Beat and on demand), `send_trial_ending_emails` (Beat, every hour from 08:00 to 20:00), `expire_trials` (Beat) |
 | `notifications` | Deadline reminders, push subscriptions per device, email and push delivery | `send_due_reminders` (Beat) |
 | `admin` | Read-only views: transaction list (ID, authority, tokens, date), user overview (customer number, email, name, transaction and download counts, subscription status), billing overview (invoices, payment status, payment method type), aggregated statistics including knowledge-ingestion AI cost; admin audit log (every admin action, AD-13). Never any letter content or chat (PRD AD-06 to AD-10) | `purge_old_audit_logs` (Beat, 2 years) |
 | `mcp_access` | MCP access tokens per partner: create (shown once, stored only as a hash, optional expiry date), revoke, last use; token check for `mcp_server` | — |
@@ -752,7 +757,10 @@ Trial:
   Profile completed (see 7.8) → billing.service starts trial (only once per account),
     in the same database transaction; users.service passes previous_user_id and the time
   Command start_missing_trials → trials for complete accounts that got none
-  Celery Beat (daily) → send_trial_ending_emails (a few days before the end; T-314)
+  Celery Beat (every hour, 08:00 to 20:00 Berlin) → send_trial_ending_emails
+    (running trial that ends in the next 3 days, no email yet, no paid subscription,
+    active account) → for each user: claim in a short transaction → send without a
+    transaction → save the result (MEMORY D-281)
   Celery Beat (daily, 04:00 Berlin) → expire_trials → trialing → expired
   Read-only: billing.service checks the end of the trial at each request, so an account
     is read-only on time, also when expire_trials is late
@@ -1074,6 +1082,8 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 
 **Fake integrations:** every adapter in `integrations/` has a fake version that calls no real service (e.g., `llm/providers/fake.py` gives the answers that the test has set, in order, also tool calls; without a script it gives one invented answer per step, `fake_step_answers.py`, MEMORY D-166; the fake email adapter only records what would have been sent). Which version runs is chosen by configuration (e.g., `LLM_PROVIDER=fake`). Used in automated tests, CI and E2E (see §9 for exceptions).
 
+**Email** (`integrations/email/`, MEMORY D-281): one request sends one email to one person. Without the three settings of §11.1, `create_email_sender` gives `None` and email is off. The result is a value: accepted; temporary problem, with `Retry-After` of at most one day and a mark when the limit of our account is reached (`429`); this email refused; our account refused. A time limit counts as a temporary problem, so a second email is possible. Mailjet can drop a second email with the same `CustomCampaign` (`DeduplicateCampaign`), but this was not tried yet. The adapter makes one try and has a time limit of 30 seconds.
+
 What data is sent to each external service and how long they keep it: SECURITY.md.
 
 ## 9. Testing Strategy
@@ -1145,7 +1155,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
   - `delete_unused_source_files`: a file that a row names is never deleted, also when files and rows change in the middle of the job (random test); the safety brake; only the bucket `sources`.
   - `send_due_reminders`: only letters on the user's reminder days; corrected deadline used; email and push sent according to settings; invalid push subscriptions removed; no duplicates.
   - `expire_trials`: only ended trials become `expired`, a second run changes nothing, the log holds only the number (T-208).
-  - `send_trial_ending_emails`: correct users selected; each user gets one email (T-314).
+  - `send_trial_ending_emails`: correct users selected, at each border of the time; each user gets one email, also with two runs at once; a late run never overwrites a newer one; each result of the sender; no lock is held during the call (T-314).
   - `sync_subscription_status`: local subscription matches Stripe state.
   - `delete_pending_files`: all stored files removed, once more after 1 hour; the rows stay on storage errors. After the deletion of an account that has everything, no text, file or path is left, and a second account is compared row by row. Every table is on the list of deleted or kept tables.
   - `disable_logins_of_deleted_accounts`: outage, missing user, one failure beside others, a reactivation at the same time.
@@ -1304,9 +1314,9 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `VAPID_PUBLIC_KEY` | Web Push public key. All three `VAPID_…` settings are set or none; without them push is off. A half set, a broken key or a pair that does not fit stops the start |
 | `VAPID_PRIVATE_KEY` | Web Push private key; both keys come from `create_vapid_keys` (§12.2) |
 | `VAPID_SUBJECT` | Contact for the push services: `mailto:…` or `https://…` |
-| `MAILJET_API_KEY` | Mailjet API key |
+| `MAILJET_API_KEY` | Mailjet API key, a secret. All three settings for email are set or none; without them email is off, and production then writes one warning at the start. A half set or a broken value stops the start |
 | `MAILJET_API_SECRET` | Mailjet API secret |
-| `EMAIL_SENDER_ADDRESS` | Sender address for emails |
+| `EMAIL_SENDER_ADDRESS` | The one address that sends our emails, without a name. Mailjet must have confirmed it |
 | `SENTRY_DSN` | Sentry project for the API and the worker, a project of its own. Optional: empty or only spaces means off, and production then writes one warning at the start. Only `https://<key>@o<number>.ingest.de.sentry.io/<number>` (EU region); anything else stops the start (MEMORY D-380) |
 | `RENDER_GIT_COMMIT` | Set by Render itself, never by us. Its first 7 characters name the release in an error report; a value that is no commit id counts as missing |
 
@@ -1372,6 +1382,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Admin role | `python -m app.command_line promote_user_to_admin --email <email>` |
 | False identity match | `python -m app.command_line allow_shared_identity --email <email>` (§7.8, SECURITY §5.4). First check the case by hand. A second call renews the permission. Exit code 1 when the email is not valid or has an account; then nothing was changed. No output shows the email |
 | Keys for Web Push | `python -m app.command_line create_vapid_keys` prints a new pair once and saves nothing. The output holds a secret: run it only in your own terminal, never in CI or into a log. A new pair ends all subscriptions of the old one (§7.5) |
+| Test email | `python -m app.command_line send_test_email` checks the Mailjet settings with one fixed text. It asks for the recipient in the terminal. Nothing is sent without `--really-send` (sandbox of Mailjet; it does not check everything, for example not the sender address) |
 | Local MCP server | `python -m app.command_line run_mcp_server_local` (§7.12). An MCP client starts it; by hand it only waits for messages. Exit code 1 in production and when a setting is wrong. A search with the real embedding model costs money |
 | OpenAPI export | `python -m app.command_line export_openapi_schema` (writes `client_side/lib/api/openapi.json` for type generation, RULES §5) |
 
@@ -1453,6 +1464,8 @@ Database, Auth, Storage and Mailpit come from the local Supabase, started with `
 
 ## 13. Deployment and CI/CD
 
+**For now (developer, 2027-01-01, MEMORY D-280):** there is no public launch. Production is for about 5 to 10 invited people and runs with Docker on a host of the developer, which can be switched off at times. It is a separate copy beside the development, with its own self-hosted Supabase from the official Docker setup, new secrets and its own volumes. The development stack of the Supabase CLI is never reachable from outside. Access goes only through a tunnel, with an own domain. Stripe stays in test mode. The tables below describe the later step with rented platforms; T-374 to T-378 are written again before they start.
+
 ### 13.1 Targets
 
 | Part | Platform | Region | Source | Start command |
@@ -1474,7 +1487,7 @@ Database, Auth, Storage and Mailpit come from the local Supabase, started with `
 | `development` | Local Supabase, database `postgres` | Real or fake LLM; Stripe test mode; real Mailjet optional |
 | `test` (automated backend tests) | Local Supabase, database `behoerdenbrief_assistant_webapp_testdb`; in CI the Supabase database container (`supabase db start`) | All fakes |
 | `e2e` (CI and local E2E) | Local Supabase (Auth, Storage, Mailpit, database `postgres`); in CI started with `supabase start` | Supabase local, LLM fake, emails in Mailpit, Google / Sentry / push off; Stripe test mode from T-363 |
-| `production` | Supabase cloud project `Behoerdenbrief_Assistant_WebApp_ProductionDB` | All real; Stripe live mode |
+| `production` | For now an own self-hosted Supabase (MEMORY D-280); later perhaps the cloud project `Behoerdenbrief_Assistant_WebApp_ProductionDB` | All real; Stripe test mode for now |
 
 ### 13.3 CI/CD pipeline (GitHub Actions)
 
@@ -1577,12 +1590,12 @@ pull request that changes this workflow, the test stack, the full-stack tests or
 ### 13.4 Health and operations
 
 - `GET /health` returns 200 when the API is running (used by Render and Docker healthchecks). It exposes no data.
-- Database backups: none on the Supabase Free plan. Our own encrypted backup of the database and of the letter files is planned in T-374, before the launch (§13.5).
+- Database backups: nobody makes them for us, neither on a host of our own (MEMORY D-280) nor on the Supabase Free plan. Our own encrypted backup of the database and of the letter files, outside the host, is planned in T-374, before the first real user (§13.5).
 - Errors from frontend, API and worker go to Sentry, without personal data except the account id (SECURITY §15). The API starts its reports when the server starts (not in `create_app`), the worker in each child process. Commands and the local MCP server send none. Beat, the main process of the worker, and a child that is killed send none either (MEMORY D-380).
 
 ### 13.5 Notes and open checks
 
-- **Budget (PRD §12: low budget, free tiers preferred):** use free tiers wherever possible. A paid plan is needed for the API, the worker and Key Value (Render says that its free sizes are not for production). For Supabase production stays on the Free plan (MEMORY D-170): no backups, 500 MB for the database, 1 GB for files and a pause after one week with too little use. The developer accepted these risks; T-374 plans our own backup and a warning (MEMORY D-279). The prices are at the end of this section (T-372).
+- **Budget (PRD §12: low budget, free tiers preferred):** use free tiers wherever possible. For now production runs on a host of the developer (MEMORY D-280); the next sentences are about the later step with rented platforms. A paid plan is needed for the API, the worker and Key Value (Render says that its free sizes are not for production). For Supabase production stays on the Free plan (MEMORY D-170): no backups, 500 MB for the database, 1 GB for files and a pause after one week with too little use. The developer accepted these risks; T-374 plans our own backup and a warning (MEMORY D-279). The prices are at the end of this section (T-372).
 - **Python version (checked):** Celery 5.7.0 lists Python 3.10–3.14, not 3.15, so the project uses Python 3.14 (MEMORY K-03). Check again when a Celery release lists 3.15.
 - **ClamAV:** built as two services, `clamav` and `clamav-updater` (§12.3, MEMORY D-214). Open is the hosting: both need the same volume, and on Render a disk belongs to one service only. The three choices are compared at the end of this section; the developer decides before T-374 (MEMORY K-98).
 - **WeasyPrint in Docker:** confirm the exact system packages required by the current WeasyPrint version on the chosen slim base image.
@@ -1590,7 +1603,7 @@ pull request that changes this workflow, the test stack, the full-stack tests or
 - **Supabase MFA for admins:** confirm how the MFA assurance level (aal2) is read from the JWT in current Supabase docs.
 - **Push on iPhone/iPad:** web push on iOS works only for PWAs added to the home screen; confirm current iOS/Safari requirements.
 - **Save dialog:** confirm current browser support of the File System Access API (`showSaveFilePicker`).
-- **Mailjet:** data in Frankfurt and Belgium, attachments at most 15 MB, 200 emails per day on the free plan (MEMORY K-11, K-17). Open: the sending domain (SPF, DKIM, DMARC, T-269). Supabase Auth emails use Mailjet through Supabase's custom SMTP settings.
+- **Mailjet:** data in Frankfurt and Belgium, at most 15 MB for the whole request after Base64, 200 emails per day on the free plan (MEMORY K-11, K-17). Open: the sending domain (SPF, DKIM, DMARC, T-269). Supabase Auth emails use Mailjet through Supabase's custom SMTP settings.
 - **Signup verification code (K-05):** done; the "Confirm signup" template sends the 6-digit `{{ .Token }}`, and the backend checks it with `POST /auth/v1/verify` (T-072, MEMORY D-173). Open: the production email rate limit (K-47) and protection against code guessing (K-48).
 - **E2E verification codes:** done; they come from the local Mailpit (MEMORY K-06).
 - **Retention after account deletion:** email, name and date of birth are kept for the period of SECURITY §16.4 (MEMORY D-381); the legal basis must be stated in the Datenschutzerklärung. Open before the launch: one question for a lawyer or tax adviser (MEMORY K-34).
@@ -1603,7 +1616,7 @@ pull request that changes this workflow, the test stack, the full-stack tests or
 - **MCP SDK:** done (MEMORY K-24, D-277). Before each update of `mcp`, read its changes and check three things: the default parts that `server.middleware.clear()` removes, the Streamable HTTP manager, and that no new method keeps a request open.
 - **MCP clients and access tokens:** done (MEMORY K-25): most clients can send a fixed bearer token, but not every one. The README names the supported clients (T-300).
 
-**Hosting: three choices (T-372, read on 2026-12-31; the decision is open and falls before T-374, MEMORY D-279, K-98).** The memory is measured (MEMORY D-214, K-98, K-113): API about 600 MiB, worker about 2.2 GB, `clamav` 1,344 MiB, `clamav-updater` 823 MiB, one container with both 1,624 MiB. Sources: [Render prices](https://render.com/pricing), [Render disks](https://render.com/docs/disks), [Render projects](https://render.com/docs/projects), [Hetzner CPX](https://www.hetzner.com/cloud/regular-performance/), [Hetzner CX](https://www.hetzner.com/cloud/cost-optimized/), [netcup](https://www.netcup.com/de/server/vps), [ClamAV memory](https://docs.clamav.net/manual/Installing/Docker.html).
+**Hosting: three choices (T-372, read on 2026-12-31). For now production runs on a host of the developer (MEMORY D-280); choice B is the next step when people use the app regularly (MEMORY D-279, K-98).** The memory is measured (MEMORY D-214, K-98, K-113): API about 600 MiB, worker about 2.2 GB, `clamav` 1,344 MiB, `clamav-updater` 823 MiB, one container with both 1,624 MiB. Sources: [Render prices](https://render.com/pricing), [Render disks](https://render.com/docs/disks), [Render projects](https://render.com/docs/projects), [Hetzner CPX](https://www.hetzner.com/cloud/regular-performance/), [Hetzner CX](https://www.hetzner.com/cloud/cost-optimized/), [netcup](https://www.netcup.com/de/server/vps), [ClamAV memory](https://docs.clamav.net/manual/Installing/Docker.html).
 
 | | A: everything on Render | B: one EU host with Compose | C: Render, scanner on another EU host |
 |---|---|---|---|
@@ -1824,3 +1837,4 @@ Costs per use: Google models (MEMORY D-339); Stripe 1.5 % + 0.25 € for a stand
 | 2026-12-31 | 1.70 | §13.5: three hosting choices with prices, the sum for a launch, and the answers about regions, deploy hooks, Mailjet and Stripe (T-372, MEMORY D-279) |
 | 2026-12-31 | 1.71 | §13.5: the sums again with Supabase Free, the workspace plan of Render and a server that can be ordered, with the calculation; the lines CX and CPX of Hetzner; backup rows and §13.4: no built-in backups on the Free plan (T-372, T-374, MEMORY D-279) |
 | 2026-12-31 | 1.72 | §5 tree: `initial_knowledge_sources.py`, the feature `initial_data/` and `seed/texts/`; the deployment does not change (T-192, MEMORY D-391) |
+| 2027-01-01 | 1.73 | §4.1, §8, §11.1, §12.2: email adapter and the command `send_test_email`; §4.3, §7.6, §9.2: `send_trial_ending_emails` runs every hour (T-270, T-314, MEMORY D-281); §13: production for a few invited people on a host of the developer (MEMORY D-280) |

@@ -150,6 +150,7 @@ def build_subscription_column_values(
         "current_period_end": INVENTED_PERIOD_END,
         "canceled_at": INVENTED_EVENT_TIME if is_canceled else None,
         "trial_ending_email_sent_at": None,
+        "trial_ending_email_next_attempt_at": None,
     }
     return invented_column_values | column_values
 

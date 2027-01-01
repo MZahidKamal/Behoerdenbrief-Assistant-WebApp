@@ -34,6 +34,7 @@ from app.core.encryption import (
     REACTIVATION_CODE_HASH_KEY_LENGTH_IN_BYTES,
     SMALLEST_KEY_VERSION,
 )
+from app.integrations.email.addresses import is_single_email_address
 from app.integrations.llm.prompt_files import (
     PromptFileInvalidError,
     PromptStep,
@@ -403,6 +404,12 @@ class Settings(BaseSettings):
         vapid_private_key: The private key of the pair. Kept as a secret.
         vapid_subject: The contact for the push services: `mailto:` with an
             email address, or an `https://` address.
+        mailjet_api_key: The public half of the Mailjet login. Optional, but
+            only together with the next two: all three are set or none. Without
+            them no email is sent. Kept as a secret.
+        mailjet_api_secret: The secret half of the Mailjet login.
+        email_sender_address: The address that sends our emails, without a
+            name. Mailjet must have confirmed it. Kept as a secret.
         sentry_dsn: The address of the Sentry project for the error reports of
             the API and the worker (SECURITY §15). Optional: when it is missing
             or has only spaces, no report is ever sent. Only a project in the
@@ -579,6 +586,11 @@ class Settings(BaseSettings):
     vapid_public_key: str | None = None
     vapid_private_key: SecretStr | None = None
     vapid_subject: SecretStr | None = Field(default=None, validate_default=True)
+    # All three or none. The address comes last, so its check can see the other
+    # two. All are `SecretStr`, so no log line shows a key or the address.
+    mailjet_api_key: SecretStr | None = None
+    mailjet_api_secret: SecretStr | None = None
+    email_sender_address: SecretStr | None = Field(default=None, validate_default=True)
     # `SecretStr` shows `**********` when printed, so no log line shows the DSN.
     sentry_dsn: SecretStr | None = None
     render_git_commit: str | None = None
@@ -1577,6 +1589,66 @@ class Settings(BaseSettings):
                 "together or not at all"
             )
         return subject
+
+    @field_validator("mailjet_api_key", "mailjet_api_secret")
+    @classmethod
+    def check_mailjet_login(cls, login_value: SecretStr | None) -> SecretStr | None:
+        """Check that the key and the secret can be a login.
+
+        Args:
+            login_value: The key or the secret, or `None` when it is not set.
+
+        Returns:
+            The same value.
+
+        Raises:
+            ValueError: The value has a space, a colon or a sign that does not
+                fit into the login. The message never shows the value.
+        """
+        if (
+            login_value is not None
+            and re.fullmatch(r"[!-9;-~]+", login_value.get_secret_value()) is None
+        ):
+            raise ValueError("must have only printable ASCII signs, no space, no colon")
+        return login_value
+
+    @field_validator("email_sender_address")
+    @classmethod
+    def check_email_sender_address(
+        cls, sender_address: SecretStr | None, information: ValidationInfo
+    ) -> SecretStr | None:
+        """Check the sender address, and that all three settings are set or none.
+
+        With a half set, nobody would see that no email is ever sent.
+
+        Args:
+            sender_address: The address, or `None` when it is not set.
+            information: The fields that Pydantic has already checked. The key
+                and the secret come before this field, so they are there when
+                valid.
+
+        Returns:
+            The same address.
+
+        Raises:
+            ValueError: The address has a wrong form, or one or two of the three
+                settings are missing. The message shows no value.
+        """
+        if sender_address is not None and not is_single_email_address(
+            sender_address.get_secret_value()
+        ):
+            raise ValueError("must be one email address without a name")
+        other_names = ("mailjet_api_key", "mailjet_api_secret")
+        # A wrong login value is not there, and it has an error of its own.
+        if any(name not in information.data for name in other_names):
+            return sender_address
+        values = (sender_address, *(information.data[name] for name in other_names))
+        if 0 < values.count(None) < len(values):
+            raise ValueError(
+                "MAILJET_API_KEY, MAILJET_API_SECRET and EMAIL_SENDER_ADDRESS must "
+                "be set together or not at all"
+            )
+        return sender_address
 
     @field_validator("sentry_dsn")
     @classmethod
