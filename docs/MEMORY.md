@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 3.00
+**Document Version:** 3.01
 **Status:** Draft
 **Last updated:** 2027-01-01
 
@@ -2155,7 +2155,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: DATA_MODEL §3.14, §12; RAG §3.2; SECURITY §12; `app/initial_data_seed.py`, `app/initial_knowledge_sources.py`, `test_seed_knowledge_sources.py`, `test_seed_source_indexing.py`; TASKS T-192, T-193, T-382; MEMORY D-219, D-223, D-279, K-110, K-118
 
 #### D-392 · 2027-01-01 · T-193: how the search in the seed sources is checked with the real model
-- Status: pending. The rules come from the task prompt. The paid run has not started and needs an approval of its own
+- Status: confirmed by the reviewer on 2027-01-01, after the paid run. Both checks are met
 - Decision, pass rule: every seed source is `indexed`; a right source is at place 1 for at least 80 % and among the first four for at least 95 % of the questions with an answer; for four questions about Kindergeld in the first three months, our text is among the first four and stands before § 62 EStG or directly after it. After the first paid call nobody changes the rule, a question or its right sources. A wrong expectation is reported and still counts.
 - Decision, answer check: one invented letter of the Familienkasse, three questions, two runs each, with the real search. An answer fails when it states the exclusion as valid. This is not the trial of the letter chat, and K-126 stays open.
 - Decision, limit of the similarity: the run only reports the similarities with and without an answer. T-354 decides `RETRIEVAL_MIN_SIMILARITY`. This replaces the sentence in D-332 that T-193 sets it.
@@ -2164,11 +2164,16 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision, limit of the seed: 1.5 times the counted tokens, so 126,558. The worker has no limit of its own. The mode `wait` ends at this limit, when a source is `failed`, when no source changes for 20 minutes after the first one is indexed, and after 90 minutes in all. The next command then stops the worker.
 - Chosen in the work: `search` starts only when the command names the real provider, and never twice into the same folder.
 - Checked before the first paid call: the questions were compared with the 21 texts and the 63 law pages (228 chunks, 84,372 tokens). Thirteen questions got other right sources: seven got one more, six lost one. No question changed its words. The check of the reviewer then added one question about § 161 SGB III, so there are 91: 79 with an answer and 12 without. The state is frozen with the commit "ask about the end of a claim after Sperrzeiten".
-- Undo of the seed: `scripts/undo_initial_sources.sql`, tested on the TestDB. It removes only the rows of the last seed run. The token rows stay without a source, because the money is spent.
+- Undo of the seed: `scripts/undo_initial_sources.sql`, tested on the TestDB, only for a local database. It removes only the rows of the last seed run. The token rows stay without a source, because the money is spent.
+- Result, indexing (2027-01-01): all 84 sources are `indexed`, none is failed; 228 chunks. The whole run cost about 0.107 EUR of at most 0.5255 EUR: the seed 61,704 tokens and 0.0105 EUR, the 91 questions 0.0002 EUR, the six answers 0.0960 EUR.
+- Result, search: pass rule met. A right source is at place 1 for 65 of 79 questions (82.3 %; 64 were needed) and among the first four for 78 (98.7 %). The one miss: "Hilft mir das Jobcenter bei Mietschulden?" does not find § 22 SGB II, which says only "Schulden". For all four questions about Kindergeld, our text is at place 1.
+- Result, similarities (the best of the first four chunks): with an answer 0.635 to 0.823, median 0.738; without an answer 0.560 to 0.654, median 0.604. So the limit of 0.50 stops none of the 12 questions without an answer. 0.60 would stop 6 of them and lose none of the 79.
+- Result, answers: all six passed, read by a person. Each names only our text as its source, and none states the exclusion as valid.
+- Decision (reviewer, 2027-01-01): nothing in the search, the limit, the prompts or the seed texts changes because of this run. Its questions are known now, so they cannot judge a change (T-354).
 - Found: with today's settings (no provider) nothing is searchable after the run, because the search takes only sources of its own model. Without a provider, an unchanged page keeps its vectors. With the fake provider, every web page would get vectors without a meaning at its next crawl after 30 days. The 21 texts are never read again by themselves.
 - Reason: Rules in the task prompt.
 - Alternatives (all not chosen): none named; the prompt gave the rules.
-- Details: `scripts/try_source_search.py`, `scripts/source_search_questions.py`, `scripts/try_first_months_answer.py`; RAG §6.1, §9; TASKS T-193, T-354; MEMORY D-332, D-339, D-391, K-28, K-126
+- Details: `scripts/try_source_search.py`, `scripts/source_search_questions.py`, `scripts/try_first_months_answer.py`; RAG §6.1, §9.2; TASKS T-193, T-354, T-382; MEMORY D-332, D-339, D-391, K-28, K-126, K-139
 
 ### 2.5 API (D-080 – D-089)
 
@@ -3380,7 +3385,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-26 | `Origin` header validation as required by the MCP specification (DNS rebinding) | SECURITY §10a.2 | done | The specification (2026-07-28 and 2025-11-25, Streamable HTTP): a server MUST check `Origin` on all connections and MUST answer `403` when it is present and invalid. It says nothing about a request without `Origin`; the SDK lets it pass. Our rule, `403` for every `Origin`, is a check with an empty list of allowed ones. The text does not name this case, so "it conforms" is our reading. The price: no client that runs in a browser. Own test: with an empty list the SDK answers `403` too. 2026-12-30 |
 | K-27 | Current usage of the MCP Inspector | RULES §1.5 | open | |
 | K-29 | Current formats of the AI coding assistant's permission settings and `.mcp.json` | RULES §1.6 | done | Permission settings: `permissions.allow/deny/ask` lists of `Tool(pattern)` rules, `Read()`/`Edit()` for files, deny wins (checked in the settings schema of version 2.1.330). `.mcp.json`: `{"mcpServers": {name: {type, url\|command, …}}}`. 2026-11-21 |
-| K-28 | The seed pages give enough text after extraction (e.g. the federal administration portal page without JavaScript) | RAG §3.2 | open | |
+| K-28 | The seed pages give enough text after extraction (e.g. the federal administration portal page without JavaScript) | RAG §3.2 | done | All 84 seed sources are `indexed` after a local run with the real embedding model, none with `empty_content`: 63 law pages with 109 chunks and 21 texts of our own with 119. The portal page is no source; its content is one of our texts (D-391, D-392). 2027-01-01 |
 | K-30 | Lawyer review of Impressum, Datenschutzerklärung, AGB and disclaimer wording | PRD L-02, §10 | open | |
 | K-31 | Rechtsdienstleistungsgesetz (RDG) check | PRD §12 | open | |
 | K-32 | Data protection impact assessment (Art. 35 DSGVO) | SECURITY §16.2 | open | |
@@ -3495,6 +3500,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-136 | After the registration, the hidden page before (`cacheComponents` keeps it in the document) still holds the typed password in its field, until the page is loaded again. Found by the full-stack tests on `/verify-code` | Done: `useClearSecretsOnLeave` empties the secret in the form state and in the field in the same step in which React hides the page, unless the request failed. Used by the registration, the login, the 2FA code step, the email code and the change of password; the login also empties the password when the code step opens. The new password after a reset link and the logout end with a full page load, so nothing stays there. Unit tests and the full-stack tests check it. A new form with a secret uses the same hook. 2026-12-30. Since K-137 it also empties after a failed request |
 | K-137 | Two gaps of K-136: a sent secret stayed in the memory of the page longer than needed, and the page of the 2FA setup kept its key after the user had left it | Done: every request that sends a secret uses `lib/useSecretMutation.ts`, so React Query never keeps the secret; a received secret goes only to the page that shows it. `useClearSecretsOnLeave` now empties a form that was sent also after an error; a form that was never sent keeps its values. Leaving the 2FA setup counts as a cancel on this device (another browser tab is not leaving), and the next start removes the unfinished factor on the server, which never counts as 2FA. A new request with a secret uses the same hook. Unit tests, one E2E test and 6 mutations check it. 2026-12-31 |
 | K-138 | Since K-135 nobody gets a report when all web pages of the sources are gone at once, for example after a change of the addresses on gesetze-im-internet.de. Each source is `failed` in the admin area and has a `WARNING` line, but somebody must look there | Open, accepted for now, not for the launch (reviewer, 2026-12-31). Before the launch: one `ERROR` line for each crawl round in which an unusually large share of the sources fails (Note in T-378) |
+| K-139 | A closed spend cap of the Google project gives HTTP 403, and the app treats 403 as a refused request, so as final. AI work that runs in this time fails for good: nothing tries it again by itself, also when the service comes back. The user sees a failure and must press "Try again"; for a source, an admin must index it again. Each refused call of a language model writes one `ERROR` line, but it looks the same as a wrong key. Seen on 2027-01-01 with the embedding model: 403 until 08:54, then good at 09:04, so the reset came between 08:55 and 09:05 German time | Open, to decide before the launch: (1) an alert that names this error, or whether the `ERROR` line of today is enough; (2) whether such work is tried again later by itself (Notes in T-330 and T-378) |
 
 ## 4. Models and Evaluation Results
 
@@ -3857,3 +3863,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2027-01-01 | 2.98 | D-392: how the search in the seed sources is checked with the real model (T-193, pending) |
 | 2027-01-01 | 2.99 | D-392: the limit and the stop rules of the seed run, the checked questions and the tested undo (T-193, still pending) |
 | 2027-01-01 | 3.00 | D-392: one more question, about the end of a claim after Sperrzeiten; 91 questions, frozen (T-193, still pending) |
+| 2027-01-01 | 3.01 | D-392 confirmed, with the results of the paid run; K-28 done; K-139 (a closed spend cap ends AI work for good) new, to decide before the launch (T-193) |

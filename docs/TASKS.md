@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.66
+**Document Version:** 2.68
 **Status:** Draft
 **Last updated:** 2027-01-01
 
@@ -2121,7 +2121,7 @@ Total: 467 tasks.
   - Note: To solve here: a text block has no `source_url` (DATA_MODEL §3.3), so the link and the date stand in its text, and the seed needs another natural key for it, for example the authority with the title. A text block is not read again by itself: plan how somebody checks it when the official page changes
   - Note: Done on 2026-12-31 (MEMORY D-391): 61 pages with one section each (63 since the free part of T-193), 21 texts of our own, the table `seed_records` with a fixed key for each entry, and the interval. MEMORY K-110 and K-118 are closed. The texts are written only from the pages of the law; the other sites were not opened. The last part of "Done when", the local indexing, is a part of T-193: here the indexing ran only in tests, with a fake for the embeddings
 
-- [ ] **T-193** **[Check K-28]** · Seed pages give enough text
+- [x] **T-193** **[Check K-28]** · Seed pages give enough text
   - Part: backend
   - Done when: Every seed source is `indexed` after a local crawl; sources that end `empty_content` are replaced by PDF or text sources (with approval); result in MEMORY.md
   - Depends on: T-192
@@ -2130,9 +2130,10 @@ Total: 467 tasks.
   - Note: Run the migration and the seed on the local database first; T-192 used only the TestDB. Then all 84 sources wait at once, and the job for stuck work sends at most 100 of them. Real embeddings cost money, so this waits for the reset of the spend cap and needs an approval of its own (MEMORY D-391)
   - Note: Every page was read once with our crawler on 2026-12-31, without the database: no redirect, no linked PDF, 1 to 6 chunks. Three pages have fewer than 500 characters, § 137 SGB III, § 66 EStG and § 355 AO. They are complete; the small share of kept text comes from the menus (MEMORY D-391)
   - Note: Check here with real vectors that typical questions find the right text at the first place. The tests of T-192 prove only the first three chunks of the full-text part (MEMORY D-391)
-  - Note: The free part is done on 2027-01-01: two more pages (§ 48 SGB V, § 161 SGB III) and three texts with more facts (how long Krankengeld is paid, when the claim to Arbeitslosengeld ends, Kindergeld for EU citizens). Still open, so this task stays open: the local run with the real model, after the reset of the spend cap and with an approval of its own (MEMORY D-391)
+  - Note: The free part is done on 2027-01-01: two more pages (§ 48 SGB V, § 161 SGB III) and three texts with more facts (how long Krankengeld is paid, when the claim to Arbeitslosengeld ends, Kindergeld for EU citizens). The local run with the real model followed on the same day (MEMORY D-391, D-392)
   - Note: Check here too: a question about Kindergeld in the first three months in Germany must find our text before or together with the section § 62 EStG, and the answer must not state the exclusion as valid (MEMORY D-391)
-  - Note: The questions, the pass rule and the scripts for the local run are ready since 2027-01-01, and the free estimate has run. Still open: the local seed and both paid checks, with an approval of their own (MEMORY D-392)
+  - Note: Done on 2027-01-01 (MEMORY D-392): all 84 sources are `indexed` in the local database, and both paid checks are met. MEMORY K-28 is closed
+  - Note: The local sources can be searched only with `LLM_PROVIDER=vertex_gemini`, because the search takes only vectors of its own model. The normal worker must never run with the fake provider on this database: it would replace the vectors of the web pages at the next crawl by ones without a meaning (MEMORY D-392)
 
 - [x] **T-194** · Search query validation
   - Part: backend
@@ -3590,7 +3591,7 @@ Total: 467 tasks.
   - Note: With the measured values, the usage limit must be so high that a normal letter with all questions of the plan, each with one tool call, stays below it. Today the plan allows 20 questions, and the estimate gives only about 19 (MEMORY D-346)
   - Note: First measurement of a chat question, with short invented letters and not the final one (54 answers): median 9,066 units and 0.015 EUR, largest 16,297 units and 0.027 EUR. A normal letter leaves about 1,287,500 of the 1,500,000 units, enough for about 142 median or 79 largest questions of this size, so all 20 questions fit here. Long letters, a long history and long search results are not measured (MEMORY D-347)
   - Note: Later trial, also with short invented letters (60 answers): median 12,116 units, largest 36,301 units and 0.06 EUR for one question with 6 calls. Use these values and not the first ones: 1,287,500 units are enough for about 106 median or 35 largest questions, so all 20 questions still fit here (MEMORY D-348)
-  - Note: The spend cap of the Google project is 8 EUR per month today. The developer raises it before the launch, or all AI steps stop when it is reached. Open: whether the use of the fallback model on Vertex AI counts for this cap (MEMORY K-123)
+  - Note: The spend cap of the Google project is 8 EUR per month today. The developer raises it before the launch, or all AI steps stop when it is reached. Work that runs while the cap is closed fails for good, so decide MEMORY K-139 together with the new amount. Open: whether the use of the fallback model on Vertex AI counts for this cap (MEMORY K-123)
   - Note: A trial plan never gets a price. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
 - [x] **T-331** · `GET /admin/audit-logs`
@@ -3816,6 +3817,9 @@ Total: 467 tasks.
   - Note: A value that only the assistant has named counts as named from the next question on, so that the reader can say "yes, write that"; the evaluation needs a case for it, with the corrected deadline in the first answer and an unrelated wish in the second question (MEMORY D-348)
   - Note: The letter chat needs its own part of this evaluation: no real model has seen `explanation_chat_v1.md`. Its trial `scripts/try_explanation_chat.py` (15 cases) is built and has not run; the developer decides when. Measure also what the reply chat does not have: the corrected deadline against another date in the letter, a wish about the reply (one sentence, no tool), and no advice about chances or an objection (T-416, MEMORY D-390, K-126)
   - Note: Before the launch, repeat the trial of the reply chat (`scripts/try_reply_chat.py`, 20 cases) with the counting rules that stand in the script; its pass rule is only for "active". Do not change a rule after an answer has been read. "11.2026" and "November 2026" are the same value there. The program checks that every sentence that may not change is still there. By reading, look also for a rule without a source (case 13), "confidential" in case 16, and "local rules can differ" without a source in case 10 (MEMORY D-347, D-348)
+  - Note: `RETRIEVAL_MIN_SIMILARITY` of 0.50 stops none of the 12 questions without an answer in the check of T-193. Start with 0.60 and decide with new queries from invented letters (MEMORY D-392)
+  - Note: Test less weight for the word search, with new questions. The measured reason: the most similar of the six listed chunks is from a right source for 76 of 79 questions, but only 65 have one at place 1 (MEMORY D-392)
+  - Note: The Bengali wording for "gewöhnlicher Aufenthalt" must not be "স্থায়ী" (permanent), because that is stricter than the law. Two of the six answers of T-193 used it (MEMORY D-392)
 
 - [ ] **T-355** · Evaluation report
   - Part: backend
@@ -4035,6 +4039,7 @@ Total: 467 tasks.
   - Learn: Verifying a release
   - Note: Send one test error from the real server and look at it in Sentry: it must hold only the fields of SECURITY §15, no IP address and no place, and the short commit id as release (T-368, MEMORY D-380)
   - Note: To build before the launch: one `ERROR` line for each crawl round in which an unusually large share of the sources fails. Without it nobody gets a report when all web pages are gone at once (MEMORY K-138)
+  - Note: To decide before the launch: a closed spend cap of Google gives HTTP 403, and the app ends the work for good. Is an alert needed that names this error, and is such work tried again later by itself (MEMORY K-139)
 
 
 ### M22 Legal and Launch
@@ -4084,6 +4089,7 @@ Total: 467 tasks.
   - Note: MEMORY K-135 is done: the log lines of expected failures are `WARNING` lines, so they give no error report. Open before the launch is MEMORY K-138: a report when many sources fail at once (T-378)
   - Note: Before the launch, the reviewer reads all 21 text blocks of `server_side/seed/texts/` again: every section that a text names is compared with its page of that day, and every link to an official page is opened by hand. A changed text comes into a database that has it already only through the admin panel (RAG §3.2, MEMORY D-391)
   - Note: Before the launch, check whether § 62 Abs. 1a EStG has been changed. The change is planned with the Jahressteuergesetz 2026 (Bundestag paper 21/6786, answer 12). Then correct the text `familienkasse-kindergeld-beantragen`, which says that the law still names the exclusion (MEMORY D-391)
+  - Note: A question with the word "Mietschulden" does not find the help with rent debts (§ 22 SGB II), because the law says only "Schulden". Add one sentence to a text of the Jobcenter. The changed text comes into a database that has it already only through the admin panel (MEMORY D-392)
 
 - [ ] **T-394** **[Developer]** · Switch the repository to private
   - Part: other
@@ -4363,3 +4369,4 @@ Total: 467 tasks.
 | 2026-12-31 | 2.65 | Notes in T-192 and T-193: 61 pages and 82 sources, with § 31b SGB II (MEMORY D-391) |
 | 2027-01-01 | 2.66 | T-193 stays open: its free part is done, 63 pages and 84 sources, and one more check for the local run; Notes in T-219 (`letter_unreadable`), T-378 (MEMORY K-138) and T-382 (K-135 done; has § 62 EStG been changed?) |
 | 2027-01-01 | 2.67 | Note in T-193: the questions and the scripts for the local run are ready (MEMORY D-392) |
+| 2027-01-01 | 2.68 | T-193 done (MEMORY D-392, K-28); Notes in T-354 (similarity limit, word search, a Bengali wording), T-330 and T-378 (closed spend cap, MEMORY K-139) and T-382 (rent debts) |
