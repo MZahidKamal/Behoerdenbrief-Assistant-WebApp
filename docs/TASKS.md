@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.70
+**Document Version:** 2.71
 **Status:** Draft
-**Last updated:** 2027-01-01
+**Last updated:** 2027-01-02
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -3359,7 +3359,7 @@ Total: 469 tasks.
   - Read: ARCHITECTURE §7.6, §13.5; SECURITY §14
   - Learn: Stripe products, prices and the Customer Portal
   - Note: Partly done on 2027-01-01 in the sandbox: cards, Apple Pay, PayPal and SEPA direct debit are on, Link is off. The portal shows invoices and payment methods, cancels only at the end of the period and asks no survey; name and billing address can be changed, email and phone cannot; no change of plan or quantity, no pause
-  - Note: Open until the keys are in `.env` and a real test subscription has proven PayPal (K-16). The approval of PayPal for the live mode is requested before a launch (usually up to five business days)
+  - Note: The key is in the local `.env` since 2027-01-02, and the payment page of the sandbox offers card, PayPal and SEPA direct debit for a monthly subscription. Open until a real test subscription with PayPal is paid (K-16). The approval of PayPal for the live mode is requested before a launch (usually up to five business days)
 
 - [x] **T-302** · Payment adapter
   - Part: backend
@@ -3692,7 +3692,7 @@ Total: 469 tasks.
   - Learn: Deleting data across features
   - Note: An upload can still run while the account is deleted. It saves its rows first and its files after them, and it checks the account only at its start. So this task must find a letter that appears after the deletion began, for example with a second look at the end (MEMORY D-225)
   - Note: As in T-234, read the `pdf_storage_path` of all reply documents of the account, drafts and versions, before the rows are gone, and delete these files in the bucket `replies`. A locked version cannot be deleted alone, only together with its letter. T-343 reuses this (MEMORY D-336)
-  - Note: At Stripe, end every open checkout session of the user and every subscription that is not ended, also one that has no row here, because the webhook can be late. A request for a payment page that runs during the deletion can still open one, so look a second time at the end. Decide what happens to the customer at Stripe: it holds the email address (MEMORY D-282)
+  - Note: At Stripe, end every open checkout session of the user and every subscription that is not ended, also one that has no row here, because the webhook can be late. A request for a payment page that runs during the deletion can still open one, so look a second time at the end. Decide what happens to the customer at Stripe: it holds the email address. A user can have a second, unused customer there; our user id in the metadata finds both (MEMORY D-282)
   - Note: The reminders go with their letters by the cascade, also sent and canceled ones; no own step is needed. Change the row of the user first and the letters after it (lock order, MEMORY D-228)
   - Note: Call `end_all_exports_of_user` (`users/data_export_service.py`) in the same transaction, after the letters are deleted: it ends every export, also a running one, and deletes the files after the commit. The rows of the files must stay until the daily job has run, so do not delete the row of the user or its exports here (MEMORY D-371)
   - Note: The cancelled Stripe subscription can bring a last invoice after the deletion, or change an old one. Then the last day of the identity data must move (T-309, MEMORY D-381)
@@ -4410,3 +4410,4 @@ Total: 469 tasks.
 | 2027-01-01 | 2.68 | T-193 done (MEMORY D-392, K-28); Notes in T-354 (similarity limit, word search, a Bengali wording), T-330 and T-378 (closed spend cap, MEMORY K-139) and T-382 (rent debts) |
 | 2027-01-01 | 2.69 | T-270 and T-314 done (MEMORY D-281), with a new "Done when" of T-314 and T-270 without T-269; new tasks T-468 (only invited people can register) and T-469 (planned jobs on a host that is off at times), 469 tasks; Notes in T-269, T-271, T-315, T-321, T-342 and, for the new plan of production, in T-374 to T-379 (MEMORY D-280) |
 | 2027-01-01 | 2.70 | T-269 and T-302 to T-305 done (MEMORY D-281, D-282, K-17); the signature check of the webhook moved from the "Done when" of T-302 to T-307; Notes in T-301 (stays open), T-307, T-308 (a second subscription, SEPA, the sentence of the email) and T-338 (Stripe) |
+| 2027-01-02 | 2.71 | Notes in T-301 (the payment methods on the page of the sandbox) and T-338 (a second customer at Stripe) (MEMORY D-282, K-16) |

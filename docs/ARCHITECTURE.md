@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.74
+**Document Version:** 1.75
 **Status:** Draft
-**Last updated:** 2027-01-01
+**Last updated:** 2027-01-02
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
@@ -779,6 +779,7 @@ Subscribe:
   → every open session is ended, except one for the same price with enough time left
   → no running subscription at Stripe
   → this open session again, or backend creates Stripe Checkout session
+  → after a creation the open sessions are listed again; only the oldest one stays
   → user pays on Stripe (methods: settings of the dashboard) → redirected back to
     /subscription without any result
   → Stripe webhook (checkout completed, invoice paid, subscription updated/deleted,
@@ -1083,7 +1084,7 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 | Have I Been Pwned (Pwned Passwords range API) | Leaked-password check at registration and password change; only the first 5 characters of the SHA-1 hash are sent (SECURITY §4.1, MEMORY D-170) |
 | Supabase Storage | Letter pages, reply PDFs, source PDFs, data exports; four private buckets (SECURITY §7, MEMORY D-212) |
 | Redis (Render Key Value) | Celery broker, rate limiting. Task results are ignored: nothing reads them, and no error text gets into Redis (MEMORY D-273) |
-| Stripe | Checkout, Customer Portal, prices, subscriptions, invoices, webhooks. API version fixed in our code; at most 10 seconds for each try; a call is repeated (at most 2 times) only with an idempotency key (MEMORY D-282) |
+| Stripe | Checkout, Customer Portal, prices, subscriptions, invoices, webhooks. API version fixed in our code; at most 10 seconds for each try; a call is repeated (at most 2 times) only with an idempotency key. The key has our ids and the current minute, because Stripe repeats also an answer `500` for about a day (MEMORY D-282) |
 | Mailjet | Reminder emails, reply PDFs ("Email me"), trial-end emails, Supabase Auth emails (SMTP) |
 | Web Push services (browser vendors) | Delivering push notifications to installed PWAs |
 | Official websites | Crawled knowledge sources; only public pages, after the robots.txt check, without cookies or login data (SECURITY §12, MEMORY D-221) |
@@ -1398,7 +1399,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Keys for Web Push | `python -m app.command_line create_vapid_keys` prints a new pair once and saves nothing. The output holds a secret: run it only in your own terminal, never in CI or into a log. A new pair ends all subscriptions of the old one (§7.5) |
 | Test email | `python -m app.command_line send_test_email` checks the Mailjet settings with one fixed text. It asks for the recipient in the terminal. Nothing is sent without `--really-send` (sandbox of Mailjet; it does not check everything, for example not the sender address) |
 | Prices in Stripe | `python -m app.command_line create_missing_stripe_prices` does the hourly job now and prints only counts. `--retry-failed` first gives every failed price a new chance; repair the reason before |
-| Check of the payments | `python -m scripts.check_stripe_sandbox` runs the real steps once in the sandbox of Stripe for one invented local user (`@example.test`): prices twice, one payment page, which payment methods it offers, its end, and the portal. It pays nothing, prints only our own words, counts, and yes or no, and accepts only a test key in development |
+| Check of the payments | Only inside the container of the server, because the address of the database works only there. The image has no scripts, so copy them first: `docker compose exec -T server mkdir -p /tmp/payment`, then `docker compose cp server_side/scripts server:/tmp/payment/`, then `docker compose exec -T -e PYTHONPATH=/tmp/payment:/app server python -m scripts.check_stripe_sandbox`. It runs the real steps once in the sandbox of Stripe for one invented local user (`@example.test`): prices twice, one payment page, which payment methods it offers, its end, and the portal. It pays nothing, prints only our own words, counts, and yes or no, and accepts only a test key in development |
 | Local MCP server | `python -m app.command_line run_mcp_server_local` (§7.12). An MCP client starts it; by hand it only waits for messages. Exit code 1 in production and when a setting is wrong. A search with the real embedding model costs money |
 | OpenAPI export | `python -m app.command_line export_openapi_schema` (writes `client_side/lib/api/openapi.json` for type generation, RULES §5) |
 
@@ -1855,3 +1856,4 @@ Costs per use: Google models (MEMORY D-339); Stripe 1.5 % + 0.25 € for a stand
 | 2026-12-31 | 1.72 | §5 tree: `initial_knowledge_sources.py`, the feature `initial_data/` and `seed/texts/`; the deployment does not change (T-192, MEMORY D-391) |
 | 2027-01-01 | 1.73 | §4.1, §8, §11.1, §12.2: email adapter and the command `send_test_email`; §4.3, §7.6, §9.2: `send_trial_ending_emails` runs every hour (T-270, T-314, MEMORY D-281); §13: production for a few invited people on a host of the developer (MEMORY D-280) |
 | 2027-01-01 | 1.74 | §4.1, §4.3, §7.6, §8, §11.1, §12.2: payment adapter, the hourly job for prices and its command, how a payment page is opened, the check of the sandbox; §13: test mode everywhere for now (T-302 to T-305, MEMORY D-280, D-282) |
+| 2027-01-02 | 1.75 | §7.6, §8: the minute in the keys for Stripe and the second look after a new session; §12.2: the check of the payments runs inside the container (MEMORY D-282) |
