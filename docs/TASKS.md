@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.69
+**Document Version:** 2.70
 **Status:** Draft
 **Last updated:** 2027-01-01
 
@@ -2989,13 +2989,14 @@ Total: 469 tasks.
   - Learn: Records that keep history
   - Note: `create_download_token` does not check the ownership; this endpoint checks it first (MEMORY D-215)
 
-- [ ] **T-269** **[Developer]** **[Check K-17]** · Mailjet account
+- [x] **T-269** **[Developer]** **[Check K-17]** · Mailjet account
   - Part: other
   - Done when: Mailjet account, sending domain with SPF, DKIM and DMARC, API keys in `.env`; EU location and attachment limit confirmed in MEMORY.md
   - Depends on: —
   - Read: ARCHITECTURE §13.5; SECURITY §14a
   - Learn: Email deliverability basics
-  - Note: Partly done on 2027-01-01: the Mailjet account exists. Open: the sending domain with SPF, DKIM and DMARC, and the keys in `.env`. Then the developer runs `send_test_email`, first in the sandbox and then with `--really-send`. Also try what Mailjet answers for a second email with the same `CustomCampaign`, one after the other and two at the same moment (MEMORY D-281)
+  - Note: Done by the developer on 2027-01-01. The sending domain is confirmed with SPF, DKIM and DMARC (`p=none` for now). The sandbox check and one real email were accepted, the email arrived in the inbox, all three checks passed, and Mailjet added no logo. The settings are switched off again in the local `.env`, so no local test user gets a real email. A second email with the same `CustomCampaign` was not tried, because we do not rely on it (MEMORY D-281)
+  - Note: Before a public launch: a stricter DMARC rule
 
 - [x] **T-270** · Email adapter
   - Part: backend
@@ -3357,22 +3358,25 @@ Total: 469 tasks.
   - Depends on: —
   - Read: ARCHITECTURE §7.6, §13.5; SECURITY §14
   - Learn: Stripe products, prices and the Customer Portal
+  - Note: Partly done on 2027-01-01 in the sandbox: cards, Apple Pay, PayPal and SEPA direct debit are on, Link is off. The portal shows invoices and payment methods, cancels only at the end of the period and asks no survey; name and billing address can be changed, email and phone cannot; no change of plan or quantity, no pause
+  - Note: Open until the keys are in `.env` and a real test subscription has proven PayPal (K-16). The approval of PayPal for the live mode is requested before a launch (usually up to five business days)
 
-- [ ] **T-302** · Payment adapter
+- [x] **T-302** · Payment adapter
   - Part: backend
-  - Done when: `integrations/payment.py` (products, prices, checkout session, portal session, webhook verification) with fake; tests
+  - Done when: `integrations/payment/` (products, prices, customers, checkout session, subscriptions, portal session) with fake; tests. The check of the webhook signature comes with T-307
   - Depends on: T-301
   - Read: ARCHITECTURE §8; SECURITY §14
   - Learn: Wrapping a payment SDK
+  - Note: Only a key of the test mode is accepted (MEMORY D-280, D-282). Before a public launch: change `STRIPE_SECRET_KEY_PATTERN` in `core/config.py`
 
-- [ ] **T-303** · Task `create_missing_stripe_prices`
+- [x] **T-303** · Task `create_missing_stripe_prices`
   - Part: backend
   - Done when: Creates Stripe products and prices for `pending` prices (Beat and on demand); `synced` or `failed`; task tests
   - Depends on: T-302, T-204, T-126
   - Read: DATA_MODEL §5, §12; MEMORY D-031
   - Learn: Keeping local records in sync with Stripe
 
-- [ ] **T-304** · `POST /billing/checkout-sessions`
+- [x] **T-304** · `POST /billing/checkout-sessions`
   - Part: backend
   - Done when: Checkout session for the current price; `subscription_already_active`, `plan_not_available`; API tests
   - Depends on: T-303, T-209
@@ -3380,7 +3384,7 @@ Total: 469 tasks.
   - Learn: Hosted payment pages
   - Note: Prevent two paid subscriptions that run at the same time, also when a user opens the checkout twice: no unique rule of the database stops them (MEMORY D-223)
 
-- [ ] **T-305** · `POST /billing/portal-sessions`
+- [x] **T-305** · `POST /billing/portal-sessions`
   - Part: backend
   - Done when: Portal session; `no_billing_account`; API tests
   - Depends on: T-304
@@ -3400,6 +3404,7 @@ Total: 469 tasks.
   - Depends on: T-302, T-203
   - Read: SECURITY §14; API_DESIGN §4.8
   - Learn: Webhook security and idempotency
+  - Note: The setting `STRIPE_WEBHOOK_SECRET` and the check of the signature in `integrations/payment/` come with this task (T-302 left both out)
 
 - [ ] **T-308** · Webhook: subscription events
   - Part: backend
@@ -3409,6 +3414,9 @@ Total: 469 tasks.
   - Learn: Webhooks as the source of truth
   - Note: Open point, to decide in this task: `past_due` makes the account read-only at once, although Stripe still tries the payment again. Decide whether the user gets a few more days (MEMORY D-224)
   - Note: A payment creates a new row that starts as `active`; the trial row only becomes `expired` (DATA_MODEL §11). Handle a second running paid subscription and log a warning; the database does not refuse it. A payment method type that we do not know is saved as `other`. A canceled subscription needs `canceled_at`. A trigger refuses every UPDATE that names `user_id` or `is_trial`, also with the same value, so an upsert must not list these columns in its SET part. `is_trial` must fit the type of the plan: a paid row only with a `paid` plan. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
+  - Note: Two running paid subscriptions of one user are still possible in rare cases (the gap in MEMORY D-282). Save both, write one `ERROR`, and decide with the developer which one is ended and whether the money goes back
+  - Note: A SEPA subscription can be `active` at Stripe while its first payment is still on the way. Decide whether access starts only with `invoice.paid`. The metadata of each subscription has our `user_id` and `plan_price_id`; check both against our rows
+  - Note: The email before the end of a trial says "If you do nothing, you will not be charged". Check this sentence again when payments exist, also for a user with an open invoice (MEMORY D-281)
 
 - [ ] **T-309** · Webhook: invoice events
   - Part: backend
@@ -3684,6 +3692,7 @@ Total: 469 tasks.
   - Learn: Deleting data across features
   - Note: An upload can still run while the account is deleted. It saves its rows first and its files after them, and it checks the account only at its start. So this task must find a letter that appears after the deletion began, for example with a second look at the end (MEMORY D-225)
   - Note: As in T-234, read the `pdf_storage_path` of all reply documents of the account, drafts and versions, before the rows are gone, and delete these files in the bucket `replies`. A locked version cannot be deleted alone, only together with its letter. T-343 reuses this (MEMORY D-336)
+  - Note: At Stripe, end every open checkout session of the user and every subscription that is not ended, also one that has no row here, because the webhook can be late. A request for a payment page that runs during the deletion can still open one, so look a second time at the end. Decide what happens to the customer at Stripe: it holds the email address (MEMORY D-282)
   - Note: The reminders go with their letters by the cascade, also sent and canceled ones; no own step is needed. Change the row of the user first and the letters after it (lock order, MEMORY D-228)
   - Note: Call `end_all_exports_of_user` (`users/data_export_service.py`) in the same transaction, after the letters are deleted: it ends every export, also a running one, and deletes the files after the commit. The rows of the files must stay until the daily job has run, so do not delete the row of the user or its exports here (MEMORY D-371)
   - Note: The cancelled Stripe subscription can bring a last invoice after the deletion, or change an old one. Then the last day of the identity data must move (T-309, MEMORY D-381)
@@ -4400,3 +4409,4 @@ Total: 469 tasks.
 | 2027-01-01 | 2.67 | Note in T-193: the questions and the scripts for the local run are ready (MEMORY D-392) |
 | 2027-01-01 | 2.68 | T-193 done (MEMORY D-392, K-28); Notes in T-354 (similarity limit, word search, a Bengali wording), T-330 and T-378 (closed spend cap, MEMORY K-139) and T-382 (rent debts) |
 | 2027-01-01 | 2.69 | T-270 and T-314 done (MEMORY D-281), with a new "Done when" of T-314 and T-270 without T-269; new tasks T-468 (only invited people can register) and T-469 (planned jobs on a host that is off at times), 469 tasks; Notes in T-269, T-271, T-315, T-321, T-342 and, for the new plan of production, in T-374 to T-379 (MEMORY D-280) |
+| 2027-01-01 | 2.70 | T-269 and T-302 to T-305 done (MEMORY D-281, D-282, K-17); the signature check of the webhook moved from the "Done when" of T-302 to T-307; Notes in T-301 (stays open), T-307, T-308 (a second subscription, SEPA, the sentence of the email) and T-338 (Stripe) |

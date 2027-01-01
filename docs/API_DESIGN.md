@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.72
+**Document Version:** 0.75
 **Status:** Draft
-**Last updated:** 2026-12-31
+**Last updated:** 2027-01-01
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -1235,24 +1235,26 @@ Access: User. Response `200`:
 
 #### `POST /api/v1/billing/checkout-sessions` — Start Stripe Checkout
 
-Access: Active user. Request: `{ "plan_id": "p1…" }`.
+Access: Active user, also with a read-only account. Request: `{ "plan_id": "p1…" }`. Every other field gives `422`.
 
-The backend creates a Stripe Checkout session with the plan's current price; success and cancel URLs point to `<FRONTEND_BASE_URL>/subscription`. The subscription becomes active only through the webhook (ARCHITECTURE §7.6).
+The backend creates a Stripe Checkout session with the plan's current price; success and cancel URLs point to `<FRONTEND_BASE_URL>/subscription`, without any result. The subscription becomes active only through the webhook (ARCHITECTURE §7.6). An open session of this user for the same price is given again when it has at least 30 minutes left; otherwise it is ended first (MEMORY D-282).
 
 Response `201`: `{ "checkout_url": "https://checkout.stripe.com/c/pay/…" }`
 
 | Status | `code` | When |
 |---|---|---|
-| 409 | `subscription_already_active` | A paid subscription is `active` or `past_due` |
-| 409 | `plan_not_available` | Plan inactive, not paid, or price not `synced` |
+| 409 | `subscription_already_active` | A paid subscription is `active` or `past_due`, or only Stripe knows a running one yet |
+| 409 | `plan_not_available` | Plan unknown, inactive, not paid, or price not `synced` |
+| 503 | `service_unavailable` | Payments are off, or Stripe cannot answer now |
 
 #### `POST /api/v1/billing/portal-sessions` — Open Stripe Customer Portal
 
-Access: Active user. No body. Response `201`: `{ "portal_url": "https://billing.stripe.com/p/session/…" }`
+Access: Active user, also with a read-only account. No body. The link lives only for a short time, so each click asks for a new one. The way back is `<FRONTEND_BASE_URL>/subscription`. Response `201`: `{ "portal_url": "https://billing.stripe.com/p/session/…" }`
 
 | Status | `code` | When |
 |---|---|---|
-| 409 | `no_billing_account` | The user never subscribed (no Stripe customer) |
+| 409 | `no_billing_account` | The user never opened a payment page (no Stripe customer) |
+| 503 | `service_unavailable` | Payments are off, or Stripe cannot answer now |
 
 #### `GET /api/v1/billing/invoices` — Own invoices
 
@@ -1727,3 +1729,4 @@ The output of a tool is one text block with JSON. The catalog is `{"authorities"
 | 2026-12-31 | 0.72 | §4.4: `source_letter_date` and `newest_letter_date` can be `null`; rows and cases without a date come last (T-410, MEMORY D-382) |
 | 2026-12-31 | 0.73 | §1.12, §4.5: the letter header is built: its checks, its errors with the limit of 100 versions, and `is_header_confirmed` (T-409). §4.4: every number of the newest letter with a kind is current, and each tie has a fixed order (T-412). §4.3: `cases.json` in the export (T-413, MEMORY D-383) |
 | 2026-12-31 | 0.74 | §4.5: a letter from a case is built: `Idempotency-Key`, both limits, the values of its header, `409` for an authority that is not active and for a key of the other kind (T-418). §4.6: both `422` errors of the header come before the model (T-417, MEMORY D-384) |
+| 2027-01-01 | 0.75 | §4.8: both payment routes are built: also open for a read-only account, an open payment page is given again, `503` when payments are off; the version in the header fits the change log again (T-304, T-305, MEMORY D-282) |

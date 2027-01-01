@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.73
+**Document Version:** 1.74
 **Status:** Draft
 **Last updated:** 2027-01-01
 
@@ -240,7 +240,7 @@ server_side/
 │   │   │   └── fake.py               # Fake for tests: records what would have been sent
 │   │   ├── retry_after.py            # Reads `Retry-After`, for email and Web Push
 │   │   ├── web_push/                 # Web Push: address check, encryption, VAPID, real and fake sender
-│   │   ├── payment.py                # Stripe: checkout, portal, prices, invoices, webhook verification
+│   │   ├── payment/                  # Stripe: products, prices, customers, checkout, portal; the only place that imports `stripe`
 │   │   ├── crawler/                  # Fetch pages and linked PDFs (T-175, T-176)
 │   │   │   ├── base.py               # Interface, results, error codes and reasons
 │   │   │   ├── fake.py               # Fake for tests
@@ -357,7 +357,7 @@ The `file_deletion/` feature imports no other feature, so each of them can hand 
 | `letters` | Uploaded and composed letters, pages, extracted text, recognised authority and its change by the user (explanation created again), unsupported-authority result, letter header versions (extracted, confirmed, corrected; PRD E-11, E-12), Bengali translation with marked reference numbers (E-13), explanation, letter chat (E-14), deadline (AI value and user correction), permanent deletion; tool `get_letter_details` (own letter only) | `process_letter` (starts with the malware scan) |
 | `replies` | Bengali reply preview, reply chat messages (with per-letter limit), the single current draft (German letter + PDF), locked versions (v1, v2, …), sent status, email delivery; tool `update_reply_preview` (own letter only) | `create_reply_preview`, `answer_chat_message` (both chats of a letter), `generate_german_letter`, `send_reply_letter_email` |
 | `transactions` | Transaction records, token usage (including chat and every tool-calling round), tool-call log without content (`llm_tool_calls`, 1 year), monthly limit checks (calendar month): the total limit at upload, the per-authority limit after the authority is recognised | `purge_old_tool_calls` (Beat, 1 year) |
-| `billing` | Plans (admin-managed, incl. chat message limit), trial start after profile completion, trial end (read-only), subscriptions, Stripe prices (new price for new subscribers on price change), invoices, payment method type, Stripe webhook handling | `sync_subscription_status`, `create_missing_stripe_prices` (Beat and on demand), `send_trial_ending_emails` (Beat, every hour from 08:00 to 20:00), `expire_trials` (Beat) |
+| `billing` | Plans (admin-managed, incl. chat message limit), trial start after profile completion, trial end (read-only), subscriptions, Stripe prices (new price for new subscribers on price change), invoices, payment method type, Stripe webhook handling | `sync_subscription_status`, `create_missing_stripe_prices` (Beat, every hour, and on demand), `send_trial_ending_emails` (Beat, every hour from 08:00 to 20:00), `expire_trials` (Beat) |
 | `notifications` | Deadline reminders, push subscriptions per device, email and push delivery | `send_due_reminders` (Beat) |
 | `admin` | Read-only views: transaction list (ID, authority, tokens, date), user overview (customer number, email, name, transaction and download counts, subscription status), billing overview (invoices, payment status, payment method type), aggregated statistics including knowledge-ingestion AI cost; admin audit log (every admin action, AD-13). Never any letter content or chat (PRD AD-06 to AD-10) | `purge_old_audit_logs` (Beat, 2 years) |
 | `mcp_access` | MCP access tokens per partner: create (shown once, stored only as a hash, optional expiry date), revoke, last use; token check for `mcp_server` | — |
@@ -766,12 +766,26 @@ Trial:
     is read-only on time, also when expire_trials is late
   Read-only means: no new letters; history, PDFs and reminders stay available
 
+Prices in Stripe (MEMORY D-282):
+  Celery Beat (every hour) or the command create_missing_stripe_prices
+  → for each current pending price of a paid plan: product → price → synced with both ids
+  → temporary problem: stays pending; refused, or another amount at Stripe: failed and one
+    ERROR; wrong key: the run stops and changes no row
+  → a failed price is tried again only with --retry-failed
+
 Subscribe:
-  User chooses plan → backend creates Stripe Checkout session
-  → user pays on Stripe (card / PayPal / SEPA) → redirected back
+  User chooses plan → our rows say: no active or past_due paid subscription
+  → customer at Stripe, created once, number saved in users
+  → every open session is ended, except one for the same price with enough time left
+  → no running subscription at Stripe
+  → this open session again, or backend creates Stripe Checkout session
+  → user pays on Stripe (methods: settings of the dashboard) → redirected back to
+    /subscription without any result
   → Stripe webhook (checkout completed, invoice paid, subscription updated/deleted,
     payment failed) → signature verified → billing.service updates subscription,
     invoices and payment method type → read-only mode ends
+  No database transaction is open during a call to Stripe. All calls of one click have
+  30 seconds together, then the answer is 503
 
 Manage:
   User opens "manage subscription" → backend creates Stripe Customer Portal session
@@ -1069,7 +1083,7 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 | Have I Been Pwned (Pwned Passwords range API) | Leaked-password check at registration and password change; only the first 5 characters of the SHA-1 hash are sent (SECURITY §4.1, MEMORY D-170) |
 | Supabase Storage | Letter pages, reply PDFs, source PDFs, data exports; four private buckets (SECURITY §7, MEMORY D-212) |
 | Redis (Render Key Value) | Celery broker, rate limiting. Task results are ignored: nothing reads them, and no error text gets into Redis (MEMORY D-273) |
-| Stripe | Checkout, Customer Portal, prices, subscriptions, invoices, webhooks |
+| Stripe | Checkout, Customer Portal, prices, subscriptions, invoices, webhooks. API version fixed in our code; at most 10 seconds for each try; a call is repeated (at most 2 times) only with an idempotency key (MEMORY D-282) |
 | Mailjet | Reminder emails, reply PDFs ("Email me"), trial-end emails, Supabase Auth emails (SMTP) |
 | Web Push services (browser vendors) | Delivering push notifications to installed PWAs |
 | Official websites | Crawled knowledge sources; only public pages, after the robots.txt check, without cookies or login data (SECURITY §12, MEMORY D-221) |
@@ -1309,8 +1323,8 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `RATE_LIMIT_MCP_PER_MINUTE_TOKEN`, `RATE_LIMIT_MCP_PER_DAY_TOKEN` | MCP requests per access token. Optional, default 30 per minute and 1,000 per day (from 00:00 UTC); larger than 0, SECURITY §10a.2, §11; failed token checks use the value of `RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP`, but have a counter of their own |
 | `CRAWLER_USER_AGENT` | User agent sent when crawling (`Behoerdenbrief-Assistant/1.0`; optional). It starts with the product name, which is compared with the groups in robots.txt |
 | `CRAWLER_TIMEOUT_SECONDS` | Time for one request of the crawler with name lookup and redirects, without the pauses (20; optional, above 0). The limit for a whole crawl is a constant, 10 minutes (MEMORY D-221) |
-| `STRIPE_SECRET_KEY` | Stripe API key |
-| `STRIPE_WEBHOOK_SECRET` | Webhook signature verification |
+| `STRIPE_SECRET_KEY` | Secret key of Stripe. Optional: without it payments are off, both payment routes answer `503`, and production writes one warning at the start. Only a key of the test mode is accepted (`sk_test_` or `rk_test_`), in every environment; every other value stops the start. This changes before a public launch (MEMORY D-280, D-282) |
+| `STRIPE_WEBHOOK_SECRET` | Webhook signature verification (comes with T-307) |
 | `VAPID_PUBLIC_KEY` | Web Push public key. All three `VAPID_…` settings are set or none; without them push is off. A half set, a broken key or a pair that does not fit stops the start |
 | `VAPID_PRIVATE_KEY` | Web Push private key; both keys come from `create_vapid_keys` (§12.2) |
 | `VAPID_SUBJECT` | Contact for the push services: `mailto:…` or `https://…` |
@@ -1383,6 +1397,8 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | False identity match | `python -m app.command_line allow_shared_identity --email <email>` (§7.8, SECURITY §5.4). First check the case by hand. A second call renews the permission. Exit code 1 when the email is not valid or has an account; then nothing was changed. No output shows the email |
 | Keys for Web Push | `python -m app.command_line create_vapid_keys` prints a new pair once and saves nothing. The output holds a secret: run it only in your own terminal, never in CI or into a log. A new pair ends all subscriptions of the old one (§7.5) |
 | Test email | `python -m app.command_line send_test_email` checks the Mailjet settings with one fixed text. It asks for the recipient in the terminal. Nothing is sent without `--really-send` (sandbox of Mailjet; it does not check everything, for example not the sender address) |
+| Prices in Stripe | `python -m app.command_line create_missing_stripe_prices` does the hourly job now and prints only counts. `--retry-failed` first gives every failed price a new chance; repair the reason before |
+| Check of the payments | `python -m scripts.check_stripe_sandbox` runs the real steps once in the sandbox of Stripe for one invented local user (`@example.test`): prices twice, one payment page, which payment methods it offers, its end, and the portal. It pays nothing, prints only our own words, counts, and yes or no, and accepts only a test key in development |
 | Local MCP server | `python -m app.command_line run_mcp_server_local` (§7.12). An MCP client starts it; by hand it only waits for messages. Exit code 1 in production and when a setting is wrong. A search with the real embedding model costs money |
 | OpenAPI export | `python -m app.command_line export_openapi_schema` (writes `client_side/lib/api/openapi.json` for type generation, RULES §5) |
 
@@ -1475,7 +1491,7 @@ Database, Auth, Storage and Mailpit come from the local Supabase, started with `
 | Worker + Beat | Render background worker (same Docker image) | Same Render region as the API | `server_side/Dockerfile` | The worker command of §12.2; **exactly one instance** (Beat must not run twice). A planned run whose time passes during a deploy is skipped (MEMORY D-272, K-89) |
 | Redis | Render Key Value | Same Render region as the API | Managed | — |
 | Database, Auth, Storage | Supabase (production project, Free plan, no built-in backups) | Any EU region; the existing project is in `eu-west-1` (MEMORY D-054) | Managed | — |
-| Payments | Stripe (live mode in production, test mode elsewhere) | — | Managed | — |
+| Payments | Stripe (test mode everywhere for now, MEMORY D-280; live mode in production only with a public launch) | — | Managed | — |
 | Error monitoring | Sentry | EU data region if available | Managed | — |
 
 **Automatic deploys on Render and Netlify are switched off.** Deploys are started only by GitHub Actions (§13.3).
@@ -1838,3 +1854,4 @@ Costs per use: Google models (MEMORY D-339); Stripe 1.5 % + 0.25 € for a stand
 | 2026-12-31 | 1.71 | §13.5: the sums again with Supabase Free, the workspace plan of Render and a server that can be ordered, with the calculation; the lines CX and CPX of Hetzner; backup rows and §13.4: no built-in backups on the Free plan (T-372, T-374, MEMORY D-279) |
 | 2026-12-31 | 1.72 | §5 tree: `initial_knowledge_sources.py`, the feature `initial_data/` and `seed/texts/`; the deployment does not change (T-192, MEMORY D-391) |
 | 2027-01-01 | 1.73 | §4.1, §8, §11.1, §12.2: email adapter and the command `send_test_email`; §4.3, §7.6, §9.2: `send_trial_ending_emails` runs every hour (T-270, T-314, MEMORY D-281); §13: production for a few invited people on a host of the developer (MEMORY D-280) |
+| 2027-01-01 | 1.74 | §4.1, §4.3, §7.6, §8, §11.1, §12.2: payment adapter, the hourly job for prices and its command, how a payment page is opened, the check of the sandbox; §13: test mode everywhere for now (T-302 to T-305, MEMORY D-280, D-282) |

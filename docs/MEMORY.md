@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 3.02
+**Document Version:** 3.03
 **Status:** Draft
 **Last updated:** 2027-01-01
 
@@ -547,12 +547,30 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Account refused: the trial is given back with its value from before, the run stops, one ERROR.
 - Limit, chosen in the work: 10 emails per run, so at most 130 per day. Mailjet Free has 200, and the codes for registration need the rest.
 - **Known limit, accepted:** when the worker stops after Mailjet has accepted the email and before we save it, the user gets a second one after the claim has ended. The same reason as in D-228: a missed email is worse than a second one.
+- **Second known limit, accepted for a few users:** an email with an unknown error code counts as "our account refused". The trial is given back, comes first again in the next run and can hold up the others until its end. The `ERROR` in the log shows it. Look at it again with real answers of Mailjet, or before a public launch.
+- The real test (T-269, 2027-01-01) worked: the sandbox check and one real email were accepted, and the email arrived. The open question about a second `CustomCampaign` needs no test, because we do not rely on it.
 - Checked: the data export names its columns one by one and leaves out both email columns, because they are only technical. The deletion of an account keeps the row, and a deleted account gets no email. `expire_trials` and the start of a trial do not touch the column. T-308 and T-309 do not need it either: a payment only sets the trial to `expired`, and then no email is due.
 - Text: generic, no name, no amount, no token, a link to `/subscription`. Bengali first, English below, because the database has no language of the user.
 - Approved text (developer, 2027-01-01): `_TRIAL_ENDING_EMAIL_TEXT` in `billing/trial_ending_email_service.py`, with "শুধু দেখার জন্য" and the line "আপনি কিছু না করলে কোনো টাকা কাটা হবে না।" / "If you do nothing, you will not be charged."
 - Reason: a host that is off at times would miss a job with one fixed time, and nobody may get the same email every hour.
 - Alternatives (all not chosen): Q1: a marker in Redis; or to store nothing and try a refused email every hour.
 - Details: ARCHITECTURE §4.1, §4.3, §7.6, §8, §11.1, §12.2; DATA_MODEL §3.8; SECURITY §14a; TASKS T-269 to T-271, T-314, T-321, T-342, T-469; MEMORY D-224, D-228, D-377, K-11, K-17
+
+#### D-282 · 2027-01-01 · T-302 to T-305: payments, the direction from us to Stripe
+- Status: pending, waits for the review. Source of the decisions: the developer. "Chosen in the work" marks the rest. No call went to Stripe yet; the check in the sandbox follows.
+- Package `stripe` 17.2.0 (MIT), only inside `integrations/payment/`. The API version `2026-12-16.endive` is fixed in our code, telemetry is off, each try ends after 10 seconds. Chosen in the work: our own HTTP client on httpx, which sends only to `api.stripe.com`.
+- Only a test key is accepted, in every environment (D-280). `STRIPE_SECRET_KEY_PATTERN` in `core/config.py` changes before a public launch.
+- Created only once: every creating call has an idempotency key from our own ids, and only such a call is repeated (at most 2 times). Stripe keeps a key for about 24 hours. After that we find a product by our own id (`plan_<id>`), a price by its `lookup_key` and a customer by our user id in its metadata.
+- Prices: a temporary problem leaves `pending`; a refused request and a price with other values than ours set `failed` with one `ERROR`; a wrong key stops the run and changes no row. Chosen in the work: a `failed` price gets a new chance only through the command `create_missing_stripe_prices --retry-failed`, never through the hourly job.
+- One payment: our rows and the subscriptions at Stripe are checked. An open page for the same price with at least 30 minutes left is used again; every other open page is ended first. The key of a session names the session before it, so each session has at most one that follows, and two clicks at once get the same page.
+- **Gap that is left:** Stripe has no rule "one subscription for each customer" in its API. A second one is still possible when a payment is already running while its page is ended, when Stripe shows two customers for one user after a long delay of its search, or when somebody creates a subscription by hand. T-308 handles it.
+- **Known limit, accepted:** Stripe also repeats an answer `500` for the same key. Then this one action answers `503` for about a day. Nothing is paid twice.
+- The checkout names no payment methods (Stripe refuses such a list since 2026-09-30), so the dashboard decides. It has no trial, and prices are not changed into another currency. The way back is always `/subscription`, without any result.
+- Stripe gets the email address and our user id, never a name, a date of birth or a postal address. Its page asks for the payment data and the name, and for the country or address when the method needs it.
+- Both routes are open for a read-only user and use the general request limit (60 per minute for each user).
+- Reason: a user must never pay twice, and a host that is off at times must not lose a price.
+- Alternatives (all not chosen): Q1: the hourly job also tries a `failed` price again; or only a change in the database does; Q2: a lock of our database during the calls to Stripe; or always a new page for every click.
+- Details: ARCHITECTURE §4.3, §7.6, §8, §11.1, §12.2; SECURITY §14; API_DESIGN §4.8; DATA_MODEL §3.8, §11; TASKS T-301 to T-308, T-338; MEMORY D-031, D-223, D-280, K-16
 
 ### 2.3 Data and Security (D-040 – D-059, D-170 – D-229, D-370 – D-389)
 
@@ -3418,8 +3436,8 @@ Status: `open` until checked; then `done` with result and date.
 | K-13 | Redis TLS on Render Key Value | SECURITY §12 | open | Outside the private network: always TLS and a password, and off by default. Inside: the [page](https://render.com/docs/key-value) does not say it, and there is no password until "internal authentication" is turned on. Open only for the hosting choices A and C (K-98): ask the support of Render, or try `rediss://` in T-375. 2026-12-31 |
 | K-14 | ClamAV signature update method in the worker image | SECURITY §8 | done | freshclam in its own service `clamav-updater`, 24 checks per day, with a shared volume; clamd finds new signatures itself (D-214). 2026-12-23 |
 | K-15 | System packages for WeasyPrint on the slim base image | ARCHITECTURE §13.5 | open | |
-| K-16 | Stripe: PayPal and SEPA direct debit for subscriptions in Germany | ARCHITECTURE §13.5 | open | The documentation says yes to both: [PayPal](https://docs.stripe.com/billing/subscriptions/paypal) for subscriptions of businesses in Europe, after "recurring payments" is on (Settings, Payment methods, PayPal; up to five business days), and [SEPA](https://docs.stripe.com/payments/sepa-debit) in euro. Fees: ARCHITECTURE §13.5; a failed SEPA payment costs 3.50 €, a disputed one 15 €. Whether our account gets them shows only the dashboard (T-301). 2026-12-31 |
-| K-17 | Mailjet: EU data location, attachment size limit, SPF / DKIM / DMARC for the sending domain | ARCHITECTURE §13.5 | open | [Data](https://www.mailjet.com/legal/security-privacy/) in Frankfurt and Saint-Ghislain (Belgium); the list of sub-processors also names the USA for Mailjet. [Attachments](https://dev.mailjet.com/docs/email-api/send-api-v31/send-attached-files) at most 15 MB. The API description of Mailjet counts this for the whole request, so after Base64 (read on 2027-01-01, D-281). Open: SPF, DKIM and DMARC (T-269). 2026-12-31 |
+| K-16 | Stripe: PayPal and SEPA direct debit for subscriptions in Germany | ARCHITECTURE §13.5 | open | The documentation says yes to both: [PayPal](https://docs.stripe.com/billing/subscriptions/paypal) for subscriptions of businesses in Europe, after "recurring payments" is on (Settings, Payment methods, PayPal; up to five business days), and [SEPA](https://docs.stripe.com/payments/sepa-debit) in euro. Fees: ARCHITECTURE §13.5; a failed SEPA payment costs 3.50 €, a disputed one 15 €. Dashboard of the sandbox (2027-01-01): cards, Apple Pay, PayPal and SEPA direct debit are on, Link is off. For PayPal it says that recurring payments need an approval; the documentation says that they are on in test environments. Open: a real test subscription must prove it (T-301). The approval for the live mode is requested before a launch (usually up to five business days). 2027-01-01 |
+| K-17 | Mailjet: EU data location, attachment size limit, SPF / DKIM / DMARC for the sending domain | ARCHITECTURE §13.5 | done | [Data](https://www.mailjet.com/legal/security-privacy/) in Frankfurt and Saint-Ghislain (Belgium); the list of sub-processors also names the USA for Mailjet. [Attachments](https://dev.mailjet.com/docs/email-api/send-api-v31/send-attached-files) at most 15 MB. The API description of Mailjet counts this for the whole request, so after Base64 (read on 2027-01-01, D-281). SPF, DKIM and DMARC are confirmed (`p=none` for now), and one real email passed all three checks (T-269). A stricter DMARC rule comes before a public launch. 2027-01-01 |
 | K-18 | Web push on iPhone / iPad (installed PWA only) | ARCHITECTURE §13.5 | open | |
 | K-19 | Browser support of `showSaveFilePicker` | ARCHITECTURE §6 | open | |
 | K-20 | Browser PDF viewers work with a single-use token and no range requests | SECURITY §7 | open | |
@@ -3911,3 +3929,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2027-01-01 | 3.00 | D-392: one more question, about the end of a claim after Sperrzeiten; 91 questions, frozen (T-193, still pending) |
 | 2027-01-01 | 3.01 | D-392 confirmed, with the results of the paid run; K-28 done; K-139 (a closed spend cap ends AI work for good) new, to decide before the launch (T-193) |
 | 2027-01-01 | 3.02 | D-280 (production for a few invited people on a host of the developer) and D-281 (email adapter and the email before the end of a trial); D-279 and K-98 changed by D-280; K-17: the 15 MB count for the whole request; K-123 also counts for invited people (T-270, T-314) |
+| 2027-01-01 | 3.03 | D-282 (payments, the direction from us to Stripe; pending); D-281: a second known limit and the result of the real email test; K-17 done; K-16: what the sandbox shows (T-269, T-301 to T-305) |
