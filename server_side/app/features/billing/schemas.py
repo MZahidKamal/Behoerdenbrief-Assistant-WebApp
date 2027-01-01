@@ -1,12 +1,13 @@
-"""Response models of the `billing` feature (API_DESIGN §4.8).
+"""Request and response models of the `billing` feature (API_DESIGN §4.8).
 
-They name every field that a user may see. An id of Stripe is never one of them.
+They name every field that a user may see. An id of Stripe is never one of them;
+only the two links to the pages of Stripe hold one.
 """
 
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from app.features.billing.constants import (
     Currency,
@@ -128,6 +129,41 @@ class SubscriptionOverviewResponse(BaseModel):
     subscription: SubscriptionResponse | None
     usage: UsageResponse | None
     chat_message_limit_per_letter: int | None
+
+
+class CheckoutSessionRequest(BaseModel):
+    """The plan that the user wants to pay for.
+
+    Nothing else is accepted: the server decides about the price, the amount,
+    the customer and the way back.
+
+    Attributes:
+        plan_id: One of the offered plans.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: UUID
+
+
+class CheckoutSessionResponse(BaseModel):
+    """The link to the payment page of Stripe.
+
+    Attributes:
+        checkout_url: Only for this user. The browser opens it at once.
+    """
+
+    checkout_url: str
+
+
+class PortalSessionResponse(BaseModel):
+    """The link to the page of Stripe where a user manages the subscription.
+
+    Attributes:
+        portal_url: Only for this user and only for a short time.
+    """
+
+    portal_url: str
 
 
 class InvoiceResponse(BaseModel):

@@ -25,11 +25,12 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from pydantic import SecretStr
-    from sqlalchemy.ext.asyncio import AsyncSession
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
     from app.core.identity_data_retention import IdentityDataRetention
     from app.initial_data_seed import InitialData
     from app.integrations.email.base import EmailSender
+    from app.integrations.payment.base import PaymentAdapter
 
 # The one email of `send_test_email`. It holds nothing about a person.
 TEST_EMAIL_SUBJECT = "Test email"
@@ -763,6 +764,110 @@ def send_test_email(parsed_arguments: argparse.Namespace) -> int:
     )
 
 
+def _add_create_missing_stripe_prices_arguments(
+    parser: argparse.ArgumentParser,
+) -> None:
+    parser.add_argument(
+        "--retry-failed",
+        action="store_true",
+        help=(
+            "First give every failed price a new chance. Repair the reason before: "
+            "it is in the log of the worker."
+        ),
+    )
+
+
+async def create_missing_stripe_prices_in_database(
+    session_factory: async_sessionmaker[AsyncSession],
+    payment_adapter: PaymentAdapter,
+    *,
+    retry_failed: bool,
+) -> int:
+    """Create the missing prices in Stripe and print only counts.
+
+    Args:
+        session_factory: Gives the short sessions of the run.
+        payment_adapter: The real adapter, or a fake in tests.
+        retry_failed: Whether the failed prices get a new chance first.
+
+    Returns:
+        0 when no price is left; 1 when one was refused or has to wait.
+    """
+    from app.features.billing.stripe_price_service import (
+        create_missing_prices,
+        retry_failed_prices,
+    )
+
+    if retry_failed:
+        retried_count = await retry_failed_prices(session_factory)
+        print(f"Failed prices that get a new chance: {retried_count}.")
+    run = await create_missing_prices(session_factory, payment_adapter)
+    print(
+        f"Prices that Stripe knows now: {run.synced_count}. "
+        f"Refused: {run.failed_count}. "
+        f"Waiting for the next run: {run.temporary_problem_count}."
+    )
+    if run.stop_reason is not None:
+        print(f"The run stopped early: {run.stop_reason.value}.", file=sys.stderr)
+    has_problem = run.failed_count or run.temporary_problem_count or run.stop_reason
+    return 1 if has_problem else 0
+
+
+async def _create_missing_stripe_prices_with_new_engine(
+    database_url: SecretStr, payment_adapter: PaymentAdapter, *, retry_failed: bool
+) -> int:
+    from app.core.database import create_database_engine, create_session_factory
+
+    database_engine = create_database_engine(database_url)
+    try:
+        return await create_missing_stripe_prices_in_database(
+            create_session_factory(database_engine),
+            payment_adapter,
+            retry_failed=retry_failed,
+        )
+    finally:
+        # Close the pooled connections before `asyncio.run` ends its loop.
+        await database_engine.dispose()
+
+
+def run_create_missing_stripe_prices(parsed_arguments: argparse.Namespace) -> int:
+    """Create the missing prices now, without waiting for the hourly job.
+
+    Args:
+        parsed_arguments: The read options. `retry_failed` gives the failed
+            prices a new chance.
+
+    Returns:
+        0 when no price is left; 1 when one is left, when payments are off, or
+        when a setting is missing or wrong.
+    """
+    from app.core.config import get_settings
+    from app.core.logging import configure_logging
+    from app.integrations.payment.stripe_payment import create_payment_adapter
+
+    try:
+        settings = get_settings()
+    except InvalidSettingsError as error:
+        print(f"Cannot read the settings: {error}", file=sys.stderr)
+        return 1
+
+    payment_adapter = create_payment_adapter(settings)
+    if payment_adapter is None:
+        print("Payments are off: STRIPE_SECRET_KEY is not set.", file=sys.stderr)
+        return 1
+
+    # The reason of a refused price is a log line. The setup also keeps the lines
+    # of the Stripe package out.
+    configure_logging(settings, log_stream=sys.stderr)
+    return asyncio.run(
+        _create_missing_stripe_prices_with_new_engine(
+            settings.database_url,
+            payment_adapter,
+            retry_failed=parsed_arguments.retry_failed,
+        )
+    )
+
+
 def run_mcp_server_local(parsed_arguments: argparse.Namespace) -> int:
     """Serve one local MCP client over standard input and output.
 
@@ -881,6 +986,15 @@ DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
         ),
         add_arguments=_add_send_test_email_arguments,
         run=send_test_email,
+    ),
+    DeveloperCommand(
+        name="create_missing_stripe_prices",
+        description=(
+            "Create the missing products and prices of the paid plans in Stripe "
+            "now. The worker also does it every hour."
+        ),
+        add_arguments=_add_create_missing_stripe_prices_arguments,
+        run=run_create_missing_stripe_prices,
     ),
     DeveloperCommand(
         name="run_mcp_server_local",

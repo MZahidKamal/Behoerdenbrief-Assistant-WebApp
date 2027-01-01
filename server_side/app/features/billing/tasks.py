@@ -11,13 +11,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.core.date_and_time import Clock, SystemClock
 from app.features.billing import service
+from app.features.billing.stripe_price_service import (
+    StripePriceRun,
+    create_missing_prices,
+)
 from app.features.billing.trial_ending_email_service import (
     TrialEndingEmailRun,
     send_due_trial_ending_emails,
 )
 from app.integrations.email.base import EmailSender
 from app.integrations.email.mailjet import create_email_sender
+from app.integrations.payment.base import PaymentAdapter
+from app.integrations.payment.stripe_payment import create_payment_adapter
 from app.worker.celery_app import (
+    CREATE_MISSING_STRIPE_PRICES_TASK_NAME,
     EXPIRE_TRIALS_TASK_NAME,
     SEND_TRIAL_ENDING_EMAILS_TASK_NAME,
     celery_app,
@@ -36,6 +43,11 @@ EXPIRE_TRIALS_TIME_LIMIT_SECONDS = 2 * 60
 SEND_TRIAL_ENDING_EMAILS_TIMEOUT_SECONDS = 8 * 60.0
 SEND_TRIAL_ENDING_EMAILS_TIME_LIMIT_SECONDS = 10 * 60
 
+# Enough for three prices in a row whose calls all wait until their limit. Each
+# price is saved on its own, so the next run only does what is left.
+CREATE_MISSING_STRIPE_PRICES_TIMEOUT_SECONDS = 5 * 60.0
+CREATE_MISSING_STRIPE_PRICES_TIME_LIMIT_SECONDS = 6 * 60
+
 logger = logging.getLogger(__name__)
 
 
@@ -50,6 +62,19 @@ def build_email_sender(settings: Settings, clock: Clock) -> EmailSender | None:
         The sender, or `None` when email is off.
     """
     return create_email_sender(settings, clock)
+
+
+def build_payment_adapter(settings: Settings) -> PaymentAdapter | None:
+    """Build the real payment adapter. It makes no call.
+
+    Args:
+        settings: The app settings.
+
+    Returns:
+        The adapter, or `None` when payments are off. Tests replace this
+        function.
+    """
+    return create_payment_adapter(settings)
 
 
 def build_clock() -> Clock:
@@ -117,6 +142,43 @@ def send_trial_ending_emails() -> None:
         extra={
             "sent_count": run.sent_count,
             "refused_count": run.refused_count,
+            "temporary_problem_count": run.temporary_problem_count,
+            "stop_reason": run.stop_reason,
+        },
+    )
+
+
+@celery_app.task(
+    name=CREATE_MISSING_STRIPE_PRICES_TASK_NAME,
+    shared=False,
+    time_limit=CREATE_MISSING_STRIPE_PRICES_TIME_LIMIT_SECONDS,
+)
+def create_missing_stripe_prices() -> None:
+    """Create every missing product and price of the paid plans in Stripe.
+
+    Two runs at the same time and a missed run do no harm: Stripe gets our own
+    ids, and the next run does the rest.
+    """
+    payment_adapter = build_payment_adapter(get_settings())
+    if payment_adapter is None:
+        # INFO: production gets one warning at the start of the worker.
+        logger.info("No Stripe price was created: payments are off")
+        return
+
+    async def create_prices(_database_session: AsyncSession) -> StripePriceRun:
+        # The session of `run_async` stays unused, so it holds no connection.
+        return await create_missing_prices(
+            get_worker_session_factory(), payment_adapter
+        )
+
+    run = run_async(
+        create_prices, timeout_seconds=CREATE_MISSING_STRIPE_PRICES_TIMEOUT_SECONDS
+    )
+    logger.info(
+        "Missing Stripe prices were handled",
+        extra={
+            "synced_count": run.synced_count,
+            "failed_count": run.failed_count,
             "temporary_problem_count": run.temporary_problem_count,
             "stop_reason": run.stop_reason,
         },

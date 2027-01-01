@@ -94,6 +94,11 @@ SENTRY_DSN_PATTERN = re.compile(
 # A commit id of Git, short or complete.
 GIT_COMMIT_PATTERN = re.compile(r"[0-9a-f]{7,40}")
 
+# Only a secret or a restricted key of the test mode of Stripe, in every
+# environment, also in production: no real money moves (MEMORY D-280). Change this
+# line before a public launch.
+STRIPE_SECRET_KEY_PATTERN = re.compile(r"(?:sk|rk)_test_[A-Za-z0-9]{10,}")
+
 
 class InvalidSettingsError(Exception):
     """A setting is missing or has a wrong value.
@@ -410,6 +415,9 @@ class Settings(BaseSettings):
         mailjet_api_secret: The secret half of the Mailjet login.
         email_sender_address: The address that sends our emails, without a
             name. Mailjet must have confirmed it. Kept as a secret.
+        stripe_secret_key: The key for the payments (SECURITY §14). Optional:
+            without it payments are off. Only a key of the test mode is allowed.
+            Kept as a secret.
         sentry_dsn: The address of the Sentry project for the error reports of
             the API and the worker (SECURITY §15). Optional: when it is missing
             or has only spaces, no report is ever sent. Only a project in the
@@ -591,6 +599,7 @@ class Settings(BaseSettings):
     mailjet_api_key: SecretStr | None = None
     mailjet_api_secret: SecretStr | None = None
     email_sender_address: SecretStr | None = Field(default=None, validate_default=True)
+    stripe_secret_key: SecretStr | None = None
     # `SecretStr` shows `**********` when printed, so no log line shows the DSN.
     sentry_dsn: SecretStr | None = None
     render_git_commit: str | None = None
@@ -1649,6 +1658,27 @@ class Settings(BaseSettings):
                 "be set together or not at all"
             )
         return sender_address
+
+    @field_validator("stripe_secret_key")
+    @classmethod
+    def check_stripe_secret_key(cls, secret_key: SecretStr | None) -> SecretStr | None:
+        """Refuse every key that is not from the test mode of Stripe.
+
+        Args:
+            secret_key: The key, or `None` when it is not set.
+
+        Returns:
+            The same key, or `None` for a text with only spaces.
+
+        Raises:
+            ValueError: It is a live key or no secret key. The message never
+                shows a part of the value.
+        """
+        if secret_key is None or not secret_key.get_secret_value().strip():
+            return None
+        if STRIPE_SECRET_KEY_PATTERN.fullmatch(secret_key.get_secret_value()) is None:
+            raise ValueError("must be a secret key of the test mode of Stripe")
+        return secret_key
 
     @field_validator("sentry_dsn")
     @classmethod

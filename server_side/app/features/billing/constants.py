@@ -11,6 +11,14 @@ PLAN_DISPLAY_NAME_MAX_CHARACTERS = 100
 TRIAL_DURATION_MAX_DAYS = 365
 
 
+class BillingErrorCode(StrEnum):
+    """The error codes that only this feature uses (API_DESIGN §4.8)."""
+
+    SUBSCRIPTION_ALREADY_ACTIVE = "subscription_already_active"
+    PLAN_NOT_AVAILABLE = "plan_not_available"
+    NO_BILLING_ACCOUNT = "no_billing_account"
+
+
 class PlanType(StrEnum):
     """Whether a plan is the free trial or costs money."""
 

@@ -1,9 +1,9 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.60
+**Document Version:** 0.61
 **Status:** Draft
-**Last updated:** 2026-12-31
+**Last updated:** 2027-01-01
 
 > This document is the only source the **design team** reads. It says what the design may change, what it must keep, which pages exist, and which files the design team must deliver.
 > The design team cannot see the code or the other documents. Everything it needs is in this file.
@@ -30,7 +30,7 @@
 - **Meanwhile: basic pages.** Every page without an approved design is built as a basic page: all its functions, made from the approved Design System parts (tokens, fonts, buttons, cards, forms), with no look of its own. These pages are S-01, S-02, S-07, S-10, S-11, S-12, S-14, S-15, S-17 to S-24 and S-26, and the open parts of S-03 (2FA step), S-09, S-13 and S-25.
 - **At the end: one final design round.** When the whole app works, the developer starts this round. The design team designs the pages above once, from the finished functions, with the gates below. After that only the look is put on the pages.
 - **What the final design does not add:** no function, no form field, no route, and no change in the meaning of a text (§5). A new idea goes on a list for later; it is not drawn into the design.
-- **Open questions:** the S-03 questions G1 – G3 (§6) are answered in the final design round.
+- **Open questions:** the S-03 questions G1 – G3 (§6) are answered in the final design round. Also open: `bn.json` uses both "পড়ার জন্য" and "দেখার জন্য" for a read-only account; the developer chooses one word for all texts.
 
 The gates for every design:
 
@@ -804,3 +804,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-29 | 0.58 | §6 rows S-14 (partly) and S-23: built as basic pages (TASKS T-299, T-322, MEMORY D-354) |
 | 2026-12-29 | 0.59 | §6 row S-14: the missing link from S-13 and the measured bottom bar for the design round (MEMORY D-354) |
 | 2026-12-31 | 0.60 | §6 row S-09 and §7.10: "My authorities" built as a basic part, open for the design round (TASKS T-421, MEMORY D-357) |
+| 2027-01-01 | 0.61 | §1.2: one Bengali word for "read-only" is an open question for the final design round |

@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.64
+**Document Version:** 0.65
 **Status:** Draft
 **Last updated:** 2027-01-01
 
@@ -1340,7 +1340,7 @@ Only these transitions are allowed; services reject all others.
 | `knowledge_sources.indexing_status` | `pending → processing → indexed`; `pending → failed`; `processing → failed`; `indexed → pending` and `failed → pending` (edit or re-crawl) |
 | `transactions.transaction_status` | `started → completed` (no way back); `started → failed` (letter failed with a retryable error, or its files could not be stored and the upload removed the letter); `failed → started` (retry, or authority changed by the user). A letter that the user deletes changes nothing here, also during its upload: the status stays, only `letter_id` becomes `NULL`, and it keeps counting for the month, or deleting would be a way around the limit (decision of the reviewer, 2026-12-25, T-216) |
 | `subscriptions.subscription_status` | Trial: `trialing → expired`. Paid, following Stripe events: a paid subscription is a new row and starts as `active`; `active → past_due → active`; `active → canceled`; `past_due → canceled` |
-| `plan_prices.stripe_sync_status` | `pending → synced`; `pending → failed → pending` |
+| `plan_prices.stripe_sync_status` | `pending → synced`; `pending → failed → pending`. `failed → pending` only by a person, with `create_missing_stripe_prices --retry-failed`, never by the hourly job (MEMORY D-282) |
 | `reminders.reminder_status` | `scheduled → sent`; `scheduled → canceled`, both only by the daily job (T-321); `sent` and `canceled` are final. New days or a new deadline delete scheduled rows and add new ones (§5) |
 | `invoices.invoice_status` | Follows Stripe: `draft → open → paid`; `open → uncollectible → paid`; `open → void`; `uncollectible → void`. A draft never becomes `void`: Stripe can only delete it (MEMORY D-223) |
 
@@ -1460,3 +1460,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-31 | 0.62 | §12: 61 web pages and 82 sources, with § 31b SGB II (T-192, MEMORY D-391) |
 | 2027-01-01 | 0.63 | §12: 63 web pages and 84 sources, with § 48 SGB V and § 161 SGB III; a change of the file is enough only until the first seed (T-193, MEMORY D-391) |
 | 2027-01-01 | 0.64 | §3.8: `subscriptions.trial_ending_email_next_attempt_at` (T-314, MEMORY D-281) |
+| 2027-01-01 | 0.65 | §11: a failed price gets a new chance only by a person (T-303, MEMORY D-282) |

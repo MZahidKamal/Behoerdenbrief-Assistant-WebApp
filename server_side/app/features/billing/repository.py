@@ -66,6 +66,14 @@ class OfferedPlan:
     chat_message_limit_per_letter: int
 
 
+@dataclass(frozen=True)
+class OfferedPrice:
+    """The current price of an offered plan, for us and for Stripe."""
+
+    id: UUID
+    stripe_price_id: str
+
+
 async def list_plan_names_by_type(
     database_session: AsyncSession, plan_type: PlanType
 ) -> list[str]:
@@ -290,6 +298,37 @@ async def list_offered_plans(database_session: AsyncSession) -> list[OfferedPlan
         .order_by(PlanPrice.price_amount_cents, Plan.display_name, Plan.id)
     )
     return [OfferedPlan(**row) for row in rows.mappings()]
+
+
+async def find_offered_price(
+    database_session: AsyncSession, plan_id: UUID
+) -> OfferedPrice | None:
+    """Find the price for a new subscription to one plan.
+
+    Args:
+        database_session: The session to read with.
+        plan_id: The plan that the user has chosen.
+
+    Returns:
+        The current price, or `None` when `list_offered_plans` would not show
+        this plan.
+    """
+    row = (
+        await database_session.execute(
+            select(PlanPrice.id, PlanPrice.stripe_price_id)
+            .join(Plan, Plan.id == PlanPrice.plan_id)
+            .where(
+                Plan.id == plan_id,
+                Plan.is_active,
+                Plan.plan_type == PlanType.PAID,
+                PlanPrice.is_current,
+                PlanPrice.stripe_sync_status == StripeSyncStatus.SYNCED,
+                # A CHECK says the same. Here it is for the type of the result.
+                PlanPrice.stripe_price_id.is_not(None),
+            )
+        )
+    ).one_or_none()
+    return None if row is None else OfferedPrice(row.id, row.stripe_price_id)
 
 
 async def create_trial_if_missing(

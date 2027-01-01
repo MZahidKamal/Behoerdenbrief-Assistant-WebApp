@@ -53,6 +53,9 @@ EXPIRE_TRIALS_TASK_NAME = "app.features.billing.tasks.expire_trials"
 SEND_TRIAL_ENDING_EMAILS_TASK_NAME = (
     "app.features.billing.tasks.send_trial_ending_emails"
 )
+CREATE_MISSING_STRIPE_PRICES_TASK_NAME = (
+    "app.features.billing.tasks.create_missing_stripe_prices"
+)
 RECRAWL_DUE_SOURCES_TASK_NAME = "app.features.knowledge.tasks.recrawl_due_sources"
 DELETE_UNUSED_SOURCE_FILES_TASK_NAME = (
     "app.features.knowledge.tasks.delete_unused_source_files"
@@ -83,6 +86,12 @@ BEAT_SCHEDULE: dict[str, dict[str, object]] = {
     "send-trial-ending-emails-every-hour-from-08-00-to-20-00": {
         "task": SEND_TRIAL_ENDING_EMAILS_TASK_NAME,
         "schedule": crontab(hour="8-20", minute=0),
+        "options": {"expires": 50 * 60},
+    },
+    # Every hour too, for the same reason. Without a missing price it makes no call.
+    "create-missing-stripe-prices-every-hour": {
+        "task": CREATE_MISSING_STRIPE_PRICES_TASK_NAME,
+        "schedule": crontab(minute=0),
         "options": {"expires": 50 * 60},
     },
     "delete-unused-source-files-every-day-at-04-30": {

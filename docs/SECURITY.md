@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.94
+**Document Version:** 0.95
 **Status:** Draft
 **Last updated:** 2027-01-01
 
@@ -449,7 +449,12 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 - Payment pages are Stripe Checkout and Customer Portal; card and bank data never reach the app (PRD B-05).
 - The app stores only Stripe ids, payment method **type**, invoice data and links (DATA_MODEL §3.8).
 - Webhook endpoint: verifies the `Stripe-Signature` header with `STRIPE_WEBHOOK_SECRET`; rejects missing or invalid signatures with 400; processes each event id once (`stripe_events`); subscription status changes only through verified webhooks.
-- Stripe keys exist only in Render (live) and in CI/local test configuration (test mode).
+- Only a key of the test mode is accepted, in every environment; every other value stops the start, and the message names only the variable. This rule changes before a public launch (MEMORY D-280, D-282). The key stands only in the settings of the server, never in the repository.
+- The browser sends only the id of a plan. Price, amount, customer and the way back come from our database and settings, so nobody can choose an amount or reach the customer of another user.
+- Stripe gets from us the email address and our user id, and nothing else about the person. Its page asks for the payment data and the name, and for the country or address when the method needs it.
+- A user must not pay twice: our rows and the subscriptions at Stripe are checked, and at most one payment page of a user is open. The gap that is left: MEMORY D-282.
+- A link of Stripe is given to the browser only when it is `https` and its host is exactly `checkout.stripe.com` or `billing.stripe.com`.
+- The adapter sends only to `api.stripe.com`, follows no redirect, uses no proxy of the environment and sends no telemetry. No log line, error or error report has the key, an address, a customer number, a link or a text of Stripe; only its short code and the id of the request.
 
 ## 14a. Emails and Push Notifications
 
@@ -664,3 +669,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-31 | 0.92 | §12: the exact list of hosts for the web pages of the seed file (T-192, MEMORY D-391) |
 | 2027-01-01 | 0.93 | §15: the expected failures of a task that give no error report (MEMORY K-135) |
 | 2027-01-01 | 0.94 | §14a: rules for sending emails; §6: the backup of the self-hosted production (T-270, T-314, MEMORY D-280, D-281) |
+| 2027-01-01 | 0.95 | §14: only a test key, what the browser and Stripe get, one open payment page, the check of the links, and what no log line has (T-302 to T-305, MEMORY D-282) |

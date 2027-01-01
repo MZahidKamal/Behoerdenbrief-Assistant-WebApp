@@ -460,6 +460,24 @@ def test_configure_logging_hides_errors_of_the_mcp_library(
     assert "Invented input" not in output
 
 
+def test_configure_logging_keeps_stripe_lines_out_of_the_log(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    allure.dynamic.story("SECURITY §14")
+
+    # Arrange: the package writes error texts at INFO and answers at DEBUG.
+    configure_logging(Settings(app_env="production", log_level="DEBUG"))
+
+    # Act
+    logging.getLogger("stripe").info("Invented answer")
+    logging.getLogger("app.test").info("The call is done")
+
+    # Assert
+    output = capsys.readouterr().out
+    assert "The call is done" in output
+    assert "Invented answer" not in output
+
+
 def test_configure_logging_writes_only_to_the_given_stream(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
