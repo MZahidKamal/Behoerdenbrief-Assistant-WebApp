@@ -383,6 +383,13 @@ EMPLOYMENT_AGENCY_QUESTIONS: Final = (
     ),
     _ask(
         EMPLOYMENT_AGENCY,
+        _OTHER_WORDS,
+        "Ich wurde schon mehrmals gesperrt. Kann mein Arbeitslosengeld ganz wegfallen?",
+        "text-termine-und-sperrzeit",
+        "sgb-3-161",
+    ),
+    _ask(
+        EMPLOYMENT_AGENCY,
         _EVERYDAY,
         "Welche Papiere muss ich der Arbeitsagentur geben, wenn sie danach fragt?",
         "text-unterlagen-und-rueckzahlung",
