@@ -2154,6 +2154,19 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): Q1 (form of the file): the sources nested under their authority; Q2 (id in the record): one column with a foreign key for each table.
 - Details: DATA_MODEL §3.14, §12; RAG §3.2; SECURITY §12; `app/initial_data_seed.py`, `app/initial_knowledge_sources.py`, `test_seed_knowledge_sources.py`, `test_seed_source_indexing.py`; TASKS T-192, T-193, T-382; MEMORY D-219, D-223, D-279, K-110, K-118
 
+#### D-392 · 2027-01-01 · T-193: how the search in the seed sources is checked with the real model
+- Status: pending. The rules come from the task prompt. The paid run has not started and needs an approval of its own
+- Decision, pass rule: every seed source is `indexed`; a right source is at place 1 for at least 80 % and among the first four for at least 95 % of the questions with an answer; for four questions about Kindergeld in the first three months, our text is among the first four and stands before § 62 EStG or directly after it. After the first paid call nobody changes the rule, a question or its right sources. A wrong expectation is reported and still counts.
+- Decision, answer check: one invented letter of the Familienkasse, three questions, two runs each, with the real search. An answer fails when it states the exclusion as valid. This is not the trial of the letter chat, and K-126 stays open.
+- Decision, limit of the similarity: the run only reports the similarities with and without an answer. T-354 decides `RETRIEVAL_MIN_SIMILARITY`. This replaces the sentence in D-332 that T-193 sets it.
+- Decision, worker: the normal worker stops first. A one-off worker with `LLM_PROVIDER=vertex_gemini` does the work, with its own Beat. `.env` stays as it is.
+- Chosen in the work: the exact place comes from the real search, asked for one to six chunks. The best three are always the best two and one more. Each question is paid once.
+- Chosen in the work: `search` starts only when the command names the real provider, and never twice into the same folder. The worker has no limit of tokens, so the mode `status` says when a person must stop it (500,000 tokens).
+- Found: with today's settings (no provider) nothing is searchable after the run, because the search takes only sources of its own model. Without a provider, an unchanged page keeps its vectors. With the fake provider, every web page would get vectors without a meaning at its next crawl after 30 days. The 21 texts are never read again by themselves.
+- Reason: Rules in the task prompt.
+- Alternatives (all not chosen): none named; the prompt gave the rules.
+- Details: `scripts/try_source_search.py`, `scripts/source_search_questions.py`, `scripts/try_first_months_answer.py`; RAG §6.1, §9; TASKS T-193, T-354; MEMORY D-332, D-339, D-391, K-28, K-126
+
 ### 2.5 API (D-080 – D-089)
 
 #### D-080 · 2026-11-19 · API conventions
@@ -3838,3 +3851,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-31 | 2.95 | D-391 confirmed after the check of the texts: 61 pages with § 31b SGB II, eleven texts corrected (T-192) |
 | 2027-01-01 | 2.96 | D-391: 63 pages and 84 sources, three texts with more facts, and one exception for a judgment (T-193); K-135 done, its line about letters corrected; new K-138 (no report when all pages are gone at once) |
 | 2027-01-01 | 2.97 | D-391: four statements of the seed texts corrected after the check of the reviewer (T-193) |
+| 2027-01-01 | 2.98 | D-392: how the search in the seed sources is checked with the real model (T-193, pending) |

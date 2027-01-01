@@ -2132,6 +2132,7 @@ Total: 467 tasks.
   - Note: Check here with real vectors that typical questions find the right text at the first place. The tests of T-192 prove only the first three chunks of the full-text part (MEMORY D-391)
   - Note: The free part is done on 2027-01-01: two more pages (§ 48 SGB V, § 161 SGB III) and three texts with more facts (how long Krankengeld is paid, when the claim to Arbeitslosengeld ends, Kindergeld for EU citizens). Still open, so this task stays open: the local run with the real model, after the reset of the spend cap and with an approval of its own (MEMORY D-391)
   - Note: Check here too: a question about Kindergeld in the first three months in Germany must find our text before or together with the section § 62 EStG, and the answer must not state the exclusion as valid (MEMORY D-391)
+  - Note: The questions, the pass rule and the scripts for the local run are ready since 2027-01-01, and the free estimate has run. Still open: the local seed and both paid checks, with an approval of their own (MEMORY D-392)
 
 - [x] **T-194** · Search query validation
   - Part: backend
@@ -4361,3 +4362,4 @@ Total: 467 tasks.
 | 2026-12-31 | 2.64 | T-192 done (MEMORY D-391, K-110, K-118); Notes in T-193 (local run, first place with real vectors) and T-382 (the text blocks are read again) |
 | 2026-12-31 | 2.65 | Notes in T-192 and T-193: 61 pages and 82 sources, with § 31b SGB II (MEMORY D-391) |
 | 2027-01-01 | 2.66 | T-193 stays open: its free part is done, 63 pages and 84 sources, and one more check for the local run; Notes in T-219 (`letter_unreadable`), T-378 (MEMORY K-138) and T-382 (K-135 done; has § 62 EStG been changed?) |
+| 2027-01-01 | 2.67 | Note in T-193: the questions and the scripts for the local run are ready (MEMORY D-392) |
