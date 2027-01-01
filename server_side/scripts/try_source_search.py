@@ -1,12 +1,15 @@
 """Check the search in the seed sources with the real embedding model (T-193, RAG §9).
 
-It has three modes. None of them runs in CI, and none changes the database:
+It has four modes. None of them runs in CI, and none changes the database:
 
 - `estimate` is free. It cuts the seed sources into chunks with the code of the app and
   counts the tokens. With `--with-law-pages` it also reads the law pages and keeps their
-  text, so a person can check the expected answers before the first paid call.
-- `status` is free. It says how far the indexing is and what it has cost. The worker has
-  no token limit of its own, so a person stops it when this mode says so.
+  text, so a person can check the expected answers before the first paid call. Then it
+  needs the malware scanner, which only a worker container can reach.
+- `status` is free. It says once how far the indexing is and what it has cost.
+- `wait` is free. It repeats `status` until all sources are indexed, or until the worker
+  must stop: at the limit of tokens, after a failed source, when nothing moves, or after
+  90 minutes. The worker has no limit of its own, so the next command must stop it.
 - `search` COSTS MONEY, but less than one cent. It asks every question of
   `source_search_questions.py` with the real search of the app.
 
@@ -37,8 +40,9 @@ import dataclasses
 import json
 import os
 import statistics
+import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from contextlib import aclosing
 from datetime import datetime
 from pathlib import Path
@@ -105,15 +109,25 @@ TOP_PLACES_PERCENT: Final = 95
 # The questions have about 5,000 characters, and no language here needs more than one
 # token for a character. Our code sends a failed call once more.
 QUESTION_TOKEN_LIMIT: Final = 12_000
-# 21 texts and 63 pages with at most six full chunks each need less.
-SEED_TOKEN_LIMIT: Final = 500_000
+# Counted with `estimate --with-law-pages` on 1 January 2027: 21 texts and 63 pages.
+COUNTED_SEED_TOKENS: Final = 84_372
+# One and a half times this number.
+SEED_TOKEN_LIMIT: Final = COUNTED_SEED_TOKENS * 3 // 2
 MAX_CHUNKS_OF_A_LAW_PAGE: Final = 6
 
-# The exit codes of `status`, for the loop that waits for the worker.
+# The exit codes of `status` and `wait`. Only 0 means that all is well.
 EXIT_ALL_INDEXED: Final = 0
 EXIT_STILL_WORKING: Final = 10
 EXIT_STOP_THE_WORKER: Final = 11
 EXIT_SOME_FAILED: Final = 12
+EXIT_NOTHING_MOVES: Final = 13
+EXIT_TOO_LONG: Final = 14
+
+SECONDS_BETWEEN_CHECKS: Final = 15
+# Counts only after the first source is indexed: the job for stuck work sends the first
+# sources 15 to 20 minutes after the seed.
+MAX_MINUTES_WITHOUT_A_CHANGE: Final = 20
+MAX_MINUTES_IN_ALL: Final = 90
 
 REAL_PROVIDER: Final = "vertex_gemini"
 RESULT_FILE_NAME: Final = "results.json"
@@ -559,12 +573,74 @@ def describe_indexing(source_states: SeedSourceStates) -> tuple[str, int]:
         f"runs without a full count: {source_states.calls_without_count}."
     )
     if source_states.input_tokens >= SEED_TOKEN_LIMIT:
-        return f"{text} STOP THE WORKER.", EXIT_STOP_THE_WORKER
+        return (
+            f"{text}\nSTOP THE WORKER: the limit of tokens is reached.",
+            EXIT_STOP_THE_WORKER,
+        )
+    # One failed source is enough, also while others still wait.
+    bad_sources = [
+        f"{seed_key} ({error_code or status})"
+        for seed_key, (status, error_code, _) in source_states.states.items()
+        if status in {IndexingStatus.FAILED, "missing"}
+    ]
+    if bad_sources:
+        return (
+            f"{text}\nSTOP THE WORKER: {len(bad_sources)} sources are failed or "
+            f"missing: {', '.join(bad_sources)}.",
+            EXIT_SOME_FAILED,
+        )
     if source_states.open_count:
         return text, EXIT_STILL_WORKING
-    if source_states.list_not_indexed():
-        return f"{text} Some sources have failed.", EXIT_SOME_FAILED
-    return f"{text} All sources are indexed.", EXIT_ALL_INDEXED
+    return f"{text}\nAll sources are indexed.", EXIT_ALL_INDEXED
+
+
+async def wait_for_indexing(
+    read_states: Callable[[], Awaitable[SeedSourceStates]],
+    *,
+    sleep: Callable[[float], Awaitable[object]] = asyncio.sleep,
+    read_seconds: Callable[[], float] = time.monotonic,
+) -> int:
+    """Check again and again, and say why the waiting ends. It stops no worker.
+
+    The caller must stop the worker after every end, also after a crash of this loop.
+
+    Args:
+        read_states: Reads the states of the seed sources.
+        sleep: Waits some seconds.
+        read_seconds: A clock that never goes back.
+
+    Returns:
+        The exit code. Only `EXIT_ALL_INDEXED` means that all is well.
+    """
+    started_at = changed_at = read_seconds()
+    last_states: dict[str, tuple[str, str | None, str | None]] | None = None
+    while True:
+        source_states = await read_states()
+        now = read_seconds()
+        text, exit_code = describe_indexing(source_states)
+        if source_states.states != last_states:
+            last_states = source_states.states
+            changed_at = now
+            print(f"minute {(now - started_at) / 60:.1f}: {text}", flush=True)
+        elif exit_code != EXIT_STILL_WORKING:
+            print(text, flush=True)
+        if exit_code != EXIT_STILL_WORKING:
+            return exit_code
+
+        if now - started_at >= MAX_MINUTES_IN_ALL * 60:
+            print(f"STOP THE WORKER: {MAX_MINUTES_IN_ALL} minutes are over.")
+            return EXIT_TOO_LONG
+        has_indexed_source = any(
+            status == IndexingStatus.INDEXED
+            for status, _, _ in source_states.states.values()
+        )
+        if has_indexed_source and now - changed_at >= MAX_MINUTES_WITHOUT_A_CHANGE * 60:
+            print(
+                "STOP THE WORKER: no source has changed for "
+                f"{MAX_MINUTES_WITHOUT_A_CHANGE} minutes."
+            )
+            return EXIT_NOTHING_MOVES
+        await sleep(SECONDS_BETWEEN_CHECKS)
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -873,6 +949,10 @@ async def _run_with_database(arguments: argparse.Namespace, settings: Settings) 
             )
             print(text)
             return exit_code
+        if arguments.mode == "wait":
+            return await wait_for_indexing(
+                lambda: read_seed_source_states(session_factory, initial_data)
+            )
         print(
             await run_search(
                 session_factory=session_factory,
@@ -913,6 +993,7 @@ def main(raw_arguments: Sequence[str] | None = None) -> int:
         help="Also fetch the law pages, and keep their texts in this folder.",
     )
     modes.add_parser("status", help="Free: how far the indexing is.")
+    modes.add_parser("wait", help="Free: check until the worker must stop.")
     search_parser = modes.add_parser("search", help="COSTS MONEY: ask the questions.")
     search_parser.add_argument("output_folder", type=Path)
     arguments = parser.parse_args(raw_arguments)

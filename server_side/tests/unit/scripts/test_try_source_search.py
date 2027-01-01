@@ -62,6 +62,7 @@ from scripts.try_source_search import (
     estimate_texts,
     find_broken_rules,
     is_text_read_before_law,
+    wait_for_indexing,
 )
 from tests.support.knowledge_ingestion import (
     ObservedMalwareScanner,
@@ -155,8 +156,8 @@ def test_every_right_source_is_a_seed_source_of_its_authority() -> None:
     wrong_keys = [
         (question.text, key)
         for question in SEARCH_QUESTIONS
-        for key in question.right_sources
-        if seed_keys.get(key) != question.authority_key
+        for key in (*question.right_sources, question.nearest_source)
+        if key is not None and seed_keys.get(key) != question.authority_key
     ]
 
     assert wrong_keys == []
@@ -196,6 +197,8 @@ def test_question_list_has_the_wanted_number_of_each_form() -> None:
     for question in SEARCH_QUESTIONS:
         has_no_answer = question.form == QuestionForm.WITHOUT_ANSWER
         assert has_no_answer == (not question.right_sources)
+        # A person has named the source that comes nearest.
+        assert has_no_answer == (question.nearest_source is not None)
 
 
 def test_token_limit_is_enough_for_all_questions_sent_twice() -> None:
@@ -392,6 +395,8 @@ def test_report_names_places_sums_and_both_similarity_groups() -> None:
         ([("processing", None, None)], 0, EXIT_STILL_WORKING),
         ([("failed", "fetch_failed", None)], 0, EXIT_SOME_FAILED),
         ([("missing", None, None)], 0, EXIT_SOME_FAILED),
+        # One failed source is enough, also while another one still waits.
+        ([("failed", None, None), ("pending", None, None)], 0, EXIT_SOME_FAILED),
     ],
 )
 def test_status_tells_the_loop_when_the_worker_must_stop(
@@ -402,6 +407,59 @@ def test_status_tells_the_loop_when_the_worker_must_stop(
     source_states = _create_states(*states, input_tokens=input_tokens)
 
     assert describe_indexing(source_states)[1] == exit_code
+
+
+def test_limit_of_the_seed_is_one_and_a_half_times_the_counted_tokens() -> None:
+    assert SEED_TOKEN_LIMIT == 126_558
+
+
+WAITING = _create_states(("pending", None, None), ("pending", None, None))
+HALF_INDEXED = _create_states(("indexed", None, "a/b"), ("pending", None, None))
+HALF_WORKING = _create_states(("indexed", None, "a/b"), ("processing", None, None))
+ALL_INDEXED = _create_states(("indexed", None, "a/b"), ("indexed", None, "a/b"))
+ONE_FAILED = _create_states(("failed", "fetch_failed", None), ("pending", None, None))
+OVER_THE_LIMIT = _create_states(("pending", None, None), input_tokens=SEED_TOKEN_LIMIT)
+
+
+@pytest.mark.parametrize(
+    ("states_by_minute", "exit_code", "end_minute", "last_line"),
+    [
+        ({0: WAITING, 18: HALF_INDEXED, 30: ALL_INDEXED}, 0, 30, "All sources are"),
+        ({0: WAITING, 5: OVER_THE_LIMIT}, 11, 5, "the limit of tokens is reached"),
+        ({0: WAITING, 5: ONE_FAILED}, 12, 5, "source:0 (fetch_failed)"),
+        # Before the first indexed source, nothing has to move.
+        ({0: WAITING}, 14, 90, "90 minutes are over"),
+        ({0: WAITING, 30: HALF_INDEXED}, 13, 50, "no source has changed for 20"),
+        # The change one check before the limit starts the 20 minutes again.
+        ({0: HALF_INDEXED, 19.75: HALF_WORKING}, 13, 39.75, "no source has changed"),
+        ({0: HALF_INDEXED, 19.75: ALL_INDEXED}, 0, 19.75, "All sources are"),
+    ],
+)
+async def test_waiting_ends_at_the_first_reason_and_names_it(
+    states_by_minute: dict[float, SeedSourceStates],
+    exit_code: int,
+    end_minute: float,
+    last_line: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Arrange: the time goes on only while the loop sleeps.
+    now = 1_000.0
+
+    async def sleep(seconds: float) -> None:
+        nonlocal now
+        now += seconds
+
+    async def read_states() -> SeedSourceStates:
+        minute = (now - 1_000) / 60
+        return states_by_minute[max(key for key in states_by_minute if key <= minute)]
+
+    # Act
+    result = await wait_for_indexing(read_states, sleep=sleep, read_seconds=lambda: now)
+
+    # Assert
+    assert result == exit_code
+    assert (now - 1_000) / 60 == end_minute
+    assert last_line in capsys.readouterr().out.splitlines()[-1]
 
 
 def test_source_with_another_model_is_not_usable_for_the_search() -> None:
@@ -459,7 +517,7 @@ def test_script_refuses_to_run_in_ci(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CI", "true")
     monkeypatch.setattr(try_source_search, "load_settings", _refuse_settings)
 
-    for mode in (["estimate"], ["status"], ["search", "folder"]):
+    for mode in (["estimate"], ["status"], ["wait"], ["search", "folder"]):
         with pytest.raises(SystemExit, match="does not run in CI"):
             try_source_search.main(mode)
 

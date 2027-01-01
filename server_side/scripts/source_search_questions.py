@@ -5,6 +5,11 @@ first paid call: a wrong expectation is reported, and its result still counts.
 
 The questions come from the topics, not from sentences of the texts. They hold no
 personal data.
+
+The right sources were compared with our 21 texts and with the 63 law pages on
+1 January 2027, before the first paid call. A source is right only when it answers the
+question as it is asked, without a condition that the question does not name. A short
+query names several things: there, a source is right when it answers a main part.
 """
 
 from dataclasses import dataclass
@@ -49,12 +54,15 @@ class SearchQuestion:
         text: The question.
         right_sources: The seed keys of every source with the answer. Empty when the
             sources of this authority have none.
+        nearest_source: Only for a question without an answer: the seed key of the
+            source that comes nearest to it, but does not answer it.
     """
 
     authority: str
     form: QuestionForm
     text: str
     right_sources: frozenset[str]
+    nearest_source: str | None = None
 
     @property
     def authority_key(self) -> str:
@@ -73,13 +81,24 @@ def _ask(
     )
 
 
+def _ask_without_answer(
+    authority: str, text: str, *, nearest_source: str
+) -> SearchQuestion:
+    return SearchQuestion(
+        authority=authority,
+        form=QuestionForm.WITHOUT_ANSWER,
+        text=text,
+        right_sources=frozenset(),
+        nearest_source=f"source:{authority}:{nearest_source}",
+    )
+
+
 _EVERYDAY = QuestionForm.EVERYDAY
 _LETTER_QUERY = QuestionForm.LETTER_QUERY
 _OTHER_WORDS = QuestionForm.OTHER_WORDS
 _LAW_ONLY = QuestionForm.LAW_ONLY
 _OTHER_LANGUAGE = QuestionForm.OTHER_LANGUAGE
 _FIRST_MONTHS = QuestionForm.FIRST_MONTHS
-_WITHOUT_ANSWER = QuestionForm.WITHOUT_ANSWER
 
 HEALTH_INSURANCE_QUESTIONS: Final = (
     _ask(
@@ -184,15 +203,17 @@ HEALTH_INSURANCE_QUESTIONS: Final = (
         "text-krankengeld",
         "sgb-5-48",
     ),
-    _ask(
+    # Names how much a person pays at most, but not which treatments are paid.
+    _ask_without_answer(
         HEALTH_INSURANCE,
-        _WITHOUT_ANSWER,
         "Zahlt die Krankenkasse eine professionelle Zahnreinigung?",
+        nearest_source="sgb-5-62",
     ),
-    _ask(
+    # Says what a person must report, but nothing about the card.
+    _ask_without_answer(
         HEALTH_INSURANCE,
-        _WITHOUT_ANSWER,
         "Wie bekomme ich eine neue Gesundheitskarte, wenn ich sie verloren habe?",
+        nearest_source="sgb-5-206",
     ),
 )
 
@@ -210,6 +231,7 @@ JOBCENTER_QUESTIONS: Final = (
         "Meldeversäumnis Einladung Minderung Regelbedarf",
         "text-termine",
         "sgb-2-32",
+        "sgb-2-31a",
     ),
     _ask(
         JOBCENTER,
@@ -217,13 +239,13 @@ JOBCENTER_QUESTIONS: Final = (
         "Wie viel Geld wird gestrichen, wenn ich öfter nicht zum Gespräch komme?",
         "text-termine",
         "sgb-2-32",
+        "sgb-2-31a",
     ),
     _ask(
         JOBCENTER,
         _EVERYDAY,
         "Ich habe eine Arbeit abgelehnt. Bekomme ich jetzt weniger Geld?",
         "text-kuerzung-bei-pflichtverletzung",
-        "sgb-2-31",
         "sgb-2-31a",
     ),
     _ask(
@@ -231,7 +253,6 @@ JOBCENTER_QUESTIONS: Final = (
         _LETTER_QUERY,
         "Pflichtverletzung Leistungsminderung Dauer Beginn",
         "text-kuerzung-bei-pflichtverletzung",
-        "sgb-2-31a",
         "sgb-2-31b",
     ),
     _ask(
@@ -246,7 +267,6 @@ JOBCENTER_QUESTIONS: Final = (
         _EVERYDAY,
         "Das Jobcenter will meine Kontoauszüge. Was ist, wenn ich sie nicht abgebe?",
         "text-unterlagen-und-vorlaeufiger-bescheid",
-        "sgb-1-60",
         "sgb-1-66",
     ),
     _ask(
@@ -276,7 +296,6 @@ JOBCENTER_QUESTIONS: Final = (
         "Erstattungsbescheid Widerspruch aufschiebende Wirkung",
         "text-rueckzahlung-und-widerspruch",
         "sgb-2-39",
-        "sgb-10-50",
     ),
     _ask(
         JOBCENTER,
@@ -304,15 +323,17 @@ JOBCENTER_QUESTIONS: Final = (
         "text-termine",
         "sgb-2-32",
     ),
-    _ask(
+    # Names the measures for work that a person must accept, but no costs that are paid.
+    _ask_without_answer(
         JOBCENTER,
-        _WITHOUT_ANSWER,
         "Bezahlt mir das Jobcenter den Führerschein?",
+        nearest_source="sgb-2-31",
     ),
-    _ask(
+    # Says that savings come before a loan for rent debts, but names no amount.
+    _ask_without_answer(
         JOBCENTER,
-        _WITHOUT_ANSWER,
         "Wie viel Vermögen darf ich behalten, wenn ich Bürgergeld bekomme?",
+        nearest_source="sgb-2-22",
     ),
 )
 
@@ -330,7 +351,6 @@ EMPLOYMENT_AGENCY_QUESTIONS: Final = (
         "Arbeitslosmeldung persönlich elektronisch Arbeitslosengeld",
         "text-arbeitslos-melden",
         "sgb-3-141",
-        "sgb-3-137",
     ),
     _ask(
         EMPLOYMENT_AGENCY,
@@ -367,6 +387,7 @@ EMPLOYMENT_AGENCY_QUESTIONS: Final = (
         "Welche Papiere muss ich der Arbeitsagentur geben, wenn sie danach fragt?",
         "text-unterlagen-und-rueckzahlung",
         "sgb-1-60",
+        "sgb-3-38",
     ),
     _ask(
         EMPLOYMENT_AGENCY,
@@ -410,15 +431,17 @@ EMPLOYMENT_AGENCY_QUESTIONS: Final = (
         "text-arbeitslos-melden",
         "sgb-3-38",
     ),
-    _ask(
+    # Says who gets the money, but not how much.
+    _ask_without_answer(
         EMPLOYMENT_AGENCY,
-        _WITHOUT_ANSWER,
         "Wie viel Prozent vom letzten Lohn beträgt das Arbeitslosengeld?",
+        nearest_source="sgb-3-137",
     ),
-    _ask(
+    # Says that own work must be reported, but names no help for a start.
+    _ask_without_answer(
         EMPLOYMENT_AGENCY,
-        _WITHOUT_ANSWER,
         "Bekomme ich einen Gründungszuschuss, wenn ich mich selbstständig mache?",
+        nearest_source="sgb-3-141",
     ),
 )
 
@@ -429,6 +452,7 @@ HOUSING_BENEFIT_QUESTIONS: Final = (
         "Wie lange bekomme ich Wohngeld, und wann muss ich es neu beantragen?",
         "text-antrag-und-nachweise",
         "wogg-25",
+        "wogg-22",
     ),
     _ask(
         HOUSING_BENEFIT,
@@ -489,8 +513,9 @@ HOUSING_BENEFIT_QUESTIONS: Final = (
     ),
     _ask(
         HOUSING_BENEFIT,
-        _LAW_ONLY,
+        _OTHER_WORDS,
         "Bekommt auch der Eigentümer eines Hauses Wohngeld?",
+        "text-antrag-und-nachweise",
         "wogg-3",
     ),
     _ask(
@@ -500,15 +525,17 @@ HOUSING_BENEFIT_QUESTIONS: Final = (
         "text-aenderungen-mitteilen",
         "wogg-27",
     ),
-    _ask(
+    # Says what the landlord must tell the office about the rent, but no deposit.
+    _ask_without_answer(
         HOUSING_BENEFIT,
-        _WITHOUT_ANSWER,
         "Wie viel Kaution darf mein Vermieter verlangen?",
+        nearest_source="wogg-23",
     ),
-    _ask(
+    # Names other benefits that exclude this one, but no costs of school.
+    _ask_without_answer(
         HOUSING_BENEFIT,
-        _WITHOUT_ANSWER,
         "Wer bezahlt die Klassenfahrt meines Kindes?",
+        nearest_source="wogg-7",
     ),
 )
 
@@ -555,7 +582,6 @@ HOUSING_OFFICE_QUESTIONS: Final = (
         _OTHER_WORDS,
         "Wo beschwere ich mich, wenn das Amt Nein zum WBS sagt?",
         "text-ablehnung-und-widerspruch",
-        "vwgo-68",
         "vwgo-70",
     ),
     _ask(
@@ -564,15 +590,17 @@ HOUSING_OFFICE_QUESTIONS: Final = (
         "Wie hoch ist die Einkommensgrenze für einen Haushalt mit zwei Personen?",
         "wofg-9",
     ),
-    _ask(
+    # Names a home in Germany as a condition, but not how to register it.
+    _ask_without_answer(
         HOUSING_OFFICE,
-        _WITHOUT_ANSWER,
         "Wie melde ich meinen neuen Wohnsitz an?",
+        nearest_source="wofg-27",
     ),
-    _ask(
+    # Lets the office look at a flat, but says nothing about damages.
+    _ask_without_answer(
         HOUSING_OFFICE,
-        _WITHOUT_ANSWER,
         "In meiner Wohnung ist Schimmel. Wer muss ihn entfernen?",
+        nearest_source="wofg-32",
     ),
 )
 
@@ -630,6 +658,7 @@ FAMILY_BENEFITS_QUESTIONS: Final = (
         _EVERYDAY,
         "Mein Sohn hat die Ausbildung abgebrochen. Muss ich das melden?",
         "text-aenderungen-und-rueckzahlung",
+        "text-kindergeld-beantragen",
         "estg-68",
     ),
     _ask(
@@ -673,6 +702,7 @@ FAMILY_BENEFITS_QUESTIONS: Final = (
         _EVERYDAY,
         "Die Familienkasse hat Kindergeld abgelehnt. Wie kann ich mich wehren?",
         "text-einspruch-und-widerspruch",
+        "text-aenderungen-und-rueckzahlung",
         "ao-355",
     ),
     _ask(
@@ -703,15 +733,16 @@ FAMILY_BENEFITS_QUESTIONS: Final = (
         "text-kindergeld-beantragen",
         "estg-70",
     ),
-    _ask(
+    # Names both benefits only as offices that may get data.
+    _ask_without_answer(
         FAMILY_BENEFITS,
-        _WITHOUT_ANSWER,
         "Wie lange bekomme ich Elterngeld?",
+        nearest_source="estg-68",
     ),
-    _ask(
+    _ask_without_answer(
         FAMILY_BENEFITS,
-        _WITHOUT_ANSWER,
         "Wie beantrage ich Unterhaltsvorschuss?",
+        nearest_source="estg-68",
     ),
 )
 
