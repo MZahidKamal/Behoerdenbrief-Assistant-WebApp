@@ -529,7 +529,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: ARCHITECTURE §13; TASKS T-321, T-374 to T-379, T-468, T-469; MEMORY D-170, D-279, D-281, K-98, K-123
 
 #### D-281 · 2027-01-01 · T-270, T-314: email adapter and the email before the end of a trial
-- Status: pending; source of the decisions: the developer. "Chosen in the work" marks the rest.
+- Status: confirmed by the reviewer on 2027-01-01, also the choice who gets the email (`past_due` no, only `canceled` yes). Source of the decisions: the developer. "Chosen in the work" marks the rest.
 - Adapter: `integrations/email/` calls the Send API v3.1 of Mailjet with httpx, no new package. One email goes to one person, as plain text, with at most one PDF. No email was sent and Mailjet was not called; the real test follows after T-269.
 - Settings: `MAILJET_API_KEY`, `MAILJET_API_SECRET` and `EMAIL_SENDER_ADDRESS`, all three or none. Without them email is off, and production writes one warning at the start of the API and of the worker.
 - Result: a value, never an error: accepted, temporary problem, this email refused, our account refused. It comes from the state of the one message in the answer. A broken or unclear answer is a temporary problem.
@@ -547,8 +547,9 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Account refused: the trial is given back with its value from before, the run stops, one ERROR.
 - Limit, chosen in the work: 10 emails per run, so at most 130 per day. Mailjet Free has 200, and the codes for registration need the rest.
 - **Known limit, accepted:** when the worker stops after Mailjet has accepted the email and before we save it, the user gets a second one after the claim has ended. The same reason as in D-228: a missed email is worse than a second one.
-- Checked: the data export names its columns one by one and leaves out both email columns, because they are only technical. The deletion of an account keeps the row, and a deleted account gets no email. `expire_trials` and the start of a trial do not touch the column. T-308 and T-309 change only paid rows.
+- Checked: the data export names its columns one by one and leaves out both email columns, because they are only technical. The deletion of an account keeps the row, and a deleted account gets no email. `expire_trials` and the start of a trial do not touch the column. T-308 and T-309 do not need it either: a payment only sets the trial to `expired`, and then no email is due.
 - Text: generic, no name, no amount, no token, a link to `/subscription`. Bengali first, English below, because the database has no language of the user.
+- Approved text (developer, 2027-01-01): `_TRIAL_ENDING_EMAIL_TEXT` in `billing/trial_ending_email_service.py`, with "শুধু দেখার জন্য" and the line "আপনি কিছু না করলে কোনো টাকা কাটা হবে না।" / "If you do nothing, you will not be charged."
 - Reason: a host that is off at times would miss a job with one fixed time, and nobody may get the same email every hour.
 - Alternatives (all not chosen): Q1: a marker in Redis; or to store nothing and try a refused email every hour.
 - Details: ARCHITECTURE §4.1, §4.3, §7.6, §8, §11.1, §12.2; DATA_MODEL §3.8; SECURITY §14a; TASKS T-269 to T-271, T-314, T-321, T-342, T-469; MEMORY D-224, D-228, D-377, K-11, K-17
@@ -3909,4 +3910,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2027-01-01 | 2.99 | D-392: the limit and the stop rules of the seed run, the checked questions and the tested undo (T-193, still pending) |
 | 2027-01-01 | 3.00 | D-392: one more question, about the end of a claim after Sperrzeiten; 91 questions, frozen (T-193, still pending) |
 | 2027-01-01 | 3.01 | D-392 confirmed, with the results of the paid run; K-28 done; K-139 (a closed spend cap ends AI work for good) new, to decide before the launch (T-193) |
-| 2027-01-01 | 3.02 | D-280 (production for a few invited people on a host of the developer) and D-281 (email adapter and the email before the end of a trial, pending); D-279 and K-98 changed by D-280; K-17: the 15 MB count for the whole request; K-123 also counts for invited people (T-270, T-314) |
+| 2027-01-01 | 3.02 | D-280 (production for a few invited people on a host of the developer) and D-281 (email adapter and the email before the end of a trial); D-279 and K-98 changed by D-280; K-17: the 15 MB count for the whole request; K-123 also counts for invited people (T-270, T-314) |
