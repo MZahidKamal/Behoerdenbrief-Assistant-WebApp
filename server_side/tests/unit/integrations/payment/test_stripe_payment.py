@@ -121,6 +121,10 @@ def _build_error(
     )
 
 
+# Read before the fixture below replaces it.
+REAL_WAIT_BEFORE_A_REPEAT = stripe_http_client.StripeHttpClient.sleep_async
+
+
 @pytest.fixture(autouse=True)
 def _do_not_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     async def do_not_wait(_client: object, _seconds: float) -> None:
@@ -392,6 +396,21 @@ async def test_a_very_long_answer_is_refused(monkeypatch: pytest.MonkeyPatch) ->
 
     with pytest.raises(PaymentProviderUnavailableError):
         await recorded_stripe.adapter.find_price(PLAN_PRICE_ID)
+
+
+async def test_the_client_waits_before_a_repeat(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    waited_seconds: list[float] = []
+
+    async def record_wait(seconds: float) -> None:
+        waited_seconds.append(seconds)
+
+    monkeypatch.setattr(asyncio, "sleep", record_wait)
+
+    await REAL_WAIT_BEFORE_A_REPEAT(stripe_http_client.StripeHttpClient(), 0.5)
+
+    assert waited_seconds == [0.5]
 
 
 async def test_the_client_sends_only_to_the_stripe_api() -> None:
