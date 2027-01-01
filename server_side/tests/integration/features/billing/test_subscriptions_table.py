@@ -127,6 +127,7 @@ async def test_trial_saves_with_database_defaults(
             "payment_method_type",
             "canceled_at",
             "trial_ending_email_sent_at",
+            "trial_ending_email_next_attempt_at",
         ]
     )
 
@@ -170,6 +171,11 @@ async def test_insert_subscription_fails_when_required_value_is_missing(
             "trialing",
             {"trial_ending_email_sent_at": INVENTED_EVENT_TIME},
             id="trial with email",
+        ),
+        pytest.param(
+            "trialing",
+            {"trial_ending_email_next_attempt_at": INVENTED_EVENT_TIME},
+            id="trial with next attempt",
         ),
         pytest.param("active", {}, id="active"),
         pytest.param("past_due", {}, id="past due"),
@@ -283,6 +289,12 @@ async def test_paid_subscription_accepts_every_payment_method_type(
             {"trial_ending_email_sent_at": INVENTED_EVENT_TIME},
             "trial_ending_email_sent_at_only_for_trial",
             id="paid with trial email",
+        ),
+        pytest.param(
+            "active",
+            {"trial_ending_email_next_attempt_at": INVENTED_EVENT_TIME},
+            "trial_ending_email_next_attempt_at_only_trial",
+            id="paid with next attempt",
         ),
         pytest.param(
             "canceled",
@@ -631,6 +643,7 @@ async def test_paid_subscription_never_becomes_a_trial(
     [
         ("trialing", {"subscription_status": "expired"}),
         ("trialing", {"trial_ending_email_sent_at": INVENTED_EVENT_TIME}),
+        ("trialing", {"trial_ending_email_next_attempt_at": INVENTED_EVENT_TIME}),
         ("active", {"subscription_status": "past_due"}),
         ("past_due", {"subscription_status": "active"}),
         (
@@ -649,6 +662,7 @@ async def test_paid_subscription_never_becomes_a_trial(
     ids=[
         "trial_expires",
         "trial_email",
+        "trial_next_attempt",
         "active_to_past_due",
         "past_due_to_active",
         "active_to_canceled",

@@ -452,7 +452,8 @@ async def test_app_warns_once_at_start_when_production_has_no_dsn(
 
     # Assert
     assert [record.getMessage() for record in caplog.records] == [
-        "Error reports are off, because SENTRY_DSN is not set"
+        "Error reports are off, because SENTRY_DSN is not set",
+        "Email is off, because the Mailjet settings are not set",
     ]
 
 

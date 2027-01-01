@@ -29,6 +29,14 @@ if TYPE_CHECKING:
 
     from app.core.identity_data_retention import IdentityDataRetention
     from app.initial_data_seed import InitialData
+    from app.integrations.email.base import EmailSender
+
+# The one email of `send_test_email`. It holds nothing about a person.
+TEST_EMAIL_SUBJECT = "Test email"
+TEST_EMAIL_TEXT = (
+    "This is a test email of the app. Somebody checks the email settings.\n"
+    "You do not need to do anything.\n"
+)
 
 # The program name in the help text, so it shows the real way to start it.
 PROGRAM_NAME = "python -m app.command_line"
@@ -674,6 +682,87 @@ def create_vapid_keys(parsed_arguments: argparse.Namespace) -> int:
     return 0
 
 
+def _add_send_test_email_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--really-send",
+        action="store_true",
+        help="Send a real email. Without it, Mailjet only checks the email.",
+    )
+
+
+async def send_test_email_to_recipient(
+    sender: EmailSender, recipient_address: str
+) -> int:
+    """Send the one fixed test email and print what happened.
+
+    Args:
+        sender: The real sender, or a fake in tests.
+        recipient_address: The person who gets the email.
+
+    Returns:
+        0 when the email was accepted; 1 otherwise. Nothing that is printed
+        holds the address.
+    """
+    # Import here, not at the top: listing the commands stays fast.
+    from app.integrations.email.base import EmailMessage, EmailOutcome
+
+    result = await sender.send_email(
+        EmailMessage(
+            recipient_address=recipient_address,
+            subject=TEST_EMAIL_SUBJECT,
+            text=TEST_EMAIL_TEXT,
+        )
+    )
+    if result.outcome == EmailOutcome.ACCEPTED:
+        print("Mailjet has accepted the email.")
+        return 0
+    print(
+        f"Not accepted: {result.outcome.value}. "
+        f"Error code: {result.error_code or 'none'}.",
+        file=sys.stderr,
+    )
+    return 1
+
+
+def send_test_email(parsed_arguments: argparse.Namespace) -> int:
+    """Check the email settings with one fixed text (ARCHITECTURE §12.2).
+
+    The recipient is typed in the terminal. As an argument, the address would
+    stay in the history of the shell and in the list of the processes.
+
+    Args:
+        parsed_arguments: The read options. `really_send` sends a real email;
+            without it, Mailjet only checks the email (sandbox).
+
+    Returns:
+        0 when the email was accepted; 1 when it was not, when email is off, or
+        when a setting is missing or wrong.
+    """
+    from app.core.config import get_settings
+    from app.core.date_and_time import SystemClock
+    from app.integrations.email.mailjet import create_email_sender
+
+    try:
+        settings = get_settings()
+    except InvalidSettingsError as error:
+        print(f"Cannot read the settings: {error}", file=sys.stderr)
+        return 1
+
+    is_sandbox = not parsed_arguments.really_send
+    sender = create_email_sender(settings, SystemClock(), is_sandbox=is_sandbox)
+    if sender is None:
+        print("Email is off: the Mailjet settings are not set.", file=sys.stderr)
+        return 1
+
+    print(
+        "Sandbox: nothing is sent." if is_sandbox else "This sends one real email.",
+        flush=True,
+    )
+    return asyncio.run(
+        send_test_email_to_recipient(sender, input("Recipient: ").strip())
+    )
+
+
 def run_mcp_server_local(parsed_arguments: argparse.Namespace) -> int:
     """Serve one local MCP client over standard input and output.
 
@@ -783,6 +872,15 @@ DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
         description="Print a new key pair for Web Push, one time. It saves nothing.",
         add_arguments=_add_no_arguments,
         run=create_vapid_keys,
+    ),
+    DeveloperCommand(
+        name="send_test_email",
+        description=(
+            "Check the Mailjet settings with one fixed email. It asks for the "
+            "recipient. Without --really-send nothing is sent."
+        ),
+        add_arguments=_add_send_test_email_arguments,
+        run=send_test_email,
     ),
     DeveloperCommand(
         name="run_mcp_server_local",

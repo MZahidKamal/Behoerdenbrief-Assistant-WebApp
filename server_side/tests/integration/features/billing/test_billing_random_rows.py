@@ -86,6 +86,7 @@ def _is_valid_subscription(row: Row, plan_id_by_price_id: dict[UUID, UUID]) -> b
         and row["stripe_subscription_id"] is not None
         and row["payment_method_type"] in (None, *PAYMENT_METHOD_TYPES)
         and row["trial_ending_email_sent_at"] is None
+        and row["trial_ending_email_next_attempt_at"] is None
         and (row["subscription_status"] != "canceled" or row["canceled_at"] is not None)
     )
 
@@ -161,6 +162,7 @@ async def test_random_subscriptions_are_accepted_as_in_the_model(
         ),
         "canceled_at": (None, INVENTED_EVENT_TIME),
         "trial_ending_email_sent_at": (None, INVENTED_EVENT_TIME),
+        "trial_ending_email_next_attempt_at": (None, INVENTED_EVENT_TIME),
     }
 
     # The empty case first: every optional column is NULL, for each kind and

@@ -12,12 +12,12 @@ the outcome with the status or the kind of the error (SECURITY §15).
 import asyncio
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
-from email.utils import parsedate_to_datetime
+from datetime import timedelta
 from typing import TYPE_CHECKING, Final
 
 import httpx
 
+from app.integrations.retry_after import read_retry_after
 from app.integrations.web_push.base import (
     PushMessage,
     PushOutcome,
@@ -45,10 +45,6 @@ PUSH_REQUEST_TIMEOUT_SECONDS: Final = 10.0
 
 # No service keeps a message longer than four weeks.
 MAXIMUM_TIME_TO_LIVE: Final = timedelta(days=28)
-
-# A longer wait is not sensible: the reminder would be too late anyway.
-MAXIMUM_RETRY_AFTER: Final = timedelta(days=1)
-_MAXIMUM_RETRY_AFTER_TEXT_LENGTH: Final = 40
 
 # A broken address or key of one user. It is only a result, so it can never stop
 # the messages to other users. `ValueError` includes our two own errors and the
@@ -152,7 +148,7 @@ class VapidWebPushSender:
             outcome,
             {"status_code": status_code},
             retry_after=(
-                _read_retry_after(retry_after_text, now)
+                read_retry_after(retry_after_text, now)
                 if outcome == PushOutcome.TEMPORARY_PROBLEM
                 else None
             ),
@@ -204,27 +200,6 @@ def _get_outcome(status_code: int) -> PushOutcome:
     if status_code == httpx.codes.TOO_MANY_REQUESTS or 500 <= status_code <= 599:
         return PushOutcome.TEMPORARY_PROBLEM
     return PushOutcome.REFUSED
-
-
-def _read_retry_after(text: str, now: datetime) -> timedelta | None:
-    # The header is a number of seconds or a date (RFC 9110). A wrong value, a
-    # past date and a wait of more than one day count as no value.
-    if len(text) > _MAXIMUM_RETRY_AFTER_TEXT_LENGTH:
-        return None
-    if text.isascii() and text.isdigit():
-        seconds = int(text)
-        if seconds > MAXIMUM_RETRY_AFTER.total_seconds():
-            return None
-        retry_after = timedelta(seconds=seconds)
-    else:
-        try:
-            retry_at = parsedate_to_datetime(text)
-        except ValueError:
-            return None
-        if retry_at.tzinfo is None:
-            retry_at = retry_at.replace(tzinfo=UTC)
-        retry_after = retry_at - now
-    return retry_after if timedelta(0) < retry_after <= MAXIMUM_RETRY_AFTER else None
 
 
 def _report(
