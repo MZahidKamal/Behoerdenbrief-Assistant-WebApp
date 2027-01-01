@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.57
+**Document Version:** 0.58
 **Status:** Draft
 **Last updated:** 2027-01-01
 
@@ -800,6 +800,8 @@ python -m app.command_line run_rag_evaluation --dataset <path outside the repo>
 
 Uses the real models; writes a Markdown report (not committed) and prints a summary. The summary of each run (date, model versions, prompt versions, scores) is recorded in MEMORY.md.
 
+The search in the seed sources has a check of its own (T-193, MEMORY D-392): `scripts/try_source_search.py` with its modes `estimate`, `status`, `wait` and `search`, and `scripts/try_first_months_answer.py` for the answers about Kindergeld in the first three months. Both run inside the server container with the commands in their first lines; `search` and the answers cost money, so each run needs an approval of its own. The 91 questions are used up for tuning: they can show that nothing got worse, but a change of the search, the limit or the texts is judged only with new questions.
+
 ### 9.3 Metrics and targets
 
 | Metric | How | Target |
@@ -948,3 +950,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-31 | 0.55 | §3.2: the real list of the 60 crawled sections and the 21 text blocks, how a text block is checked, and which addresses are only links; the dead Wohngeld address and the index of the WoGG are gone (T-192, MEMORY D-391) |
 | 2026-12-31 | 0.56 | §3.2: § 31b SGB II is the 61st crawled section, so the Jobcenter has 14 (T-192, MEMORY D-391) |
 | 2027-01-01 | 0.57 | §3.2: § 48 SGB V (TK 12) and § 161 SGB III (Agentur für Arbeit 11) make 63 crawled sections; the one exception for a judgment (C-411/20, Kindergeld); a change of a text file is enough only until the first seed (T-193, MEMORY D-391) |
+| 2027-01-01 | 0.58 | §9.2: how the check of the search in the seed sources runs again, and that its questions are used up for tuning (T-193, MEMORY D-392) |

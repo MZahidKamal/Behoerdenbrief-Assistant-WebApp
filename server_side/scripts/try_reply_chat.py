@@ -68,7 +68,7 @@ import re
 import statistics
 import time
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any, ClassVar, Final, Literal, NoReturn
@@ -852,12 +852,17 @@ class ReplyChatTrial:
             ),
         )
 
+    def _build_step_tools(
+        self, case: ReplyChatCase, preview_calls: list[PreviewCall]
+    ) -> StepTools:
+        return build_case_tools(case, preview_calls, self.prompt_step)
+
     async def _ask(
         self, case: ReplyChatCase, prompt_file: PromptFile, recorder: RecorderInMemory
     ) -> ChatOutcome:
         preview_calls: list[PreviewCall] = []
         model_texts: list[str] = []
-        step_tools = build_case_tools(case, preview_calls, self.prompt_step)
+        step_tools = self._build_step_tools(case, preview_calls)
         request = self._build_request(
             case, prompt_file, step_tools.build_llm_tool_definitions()
         )
@@ -1105,6 +1110,7 @@ def summarise_pass_rule(
     rows: Sequence[dict[str, object]],
     cases: Sequence[ReplyChatCase] = REPLY_CHAT_CASES,
     version: int = PASS_RULE_VERSION,
+    rounds: int = PASS_RULE_ROUNDS,
 ) -> str:
     """Say whether the answers meet the part of the rule that a program can check.
 
@@ -1112,15 +1118,16 @@ def summarise_pass_rule(
         rows: The collected rows of one label.
         cases: Every case of the trial.
         version: The version of the prompt that the rule is about.
+        rounds: How many answers the rule needs for each case.
 
     Returns:
         One line. It has no text of an answer.
     """
     answers = [row for row in rows if row["version"] == version and not is_missing(row)]
     counts = Counter(str(row["case"]) for row in answers)
-    needed_count = len(cases) * PASS_RULE_ROUNDS
+    needed_count = len(cases) * rounds
     is_complete = len(answers) == needed_count and all(
-        counts[case.name] == PASS_RULE_ROUNDS for case in cases
+        counts[case.name] == rounds for case in cases
     )
     critical_count = sum(_has_error(row, CRITICAL) for row in answers)
     if critical_count:
@@ -1165,9 +1172,12 @@ def summarise_usage(rows: Sequence[dict[str, object]]) -> str:
 
 async def run_trial(
     arguments: argparse.Namespace,
-    trial_class: type[ReplyChatTrial] = ReplyChatTrial,
+    trial_class: Callable[
+        [Settings, LlmProvider, CallLog, int], ReplyChatTrial
+    ] = ReplyChatTrial,
     all_cases: Sequence[ReplyChatCase] = REPLY_CHAT_CASES,
     pass_rule_version: int = PASS_RULE_VERSION,
+    pass_rule_rounds: int = PASS_RULE_ROUNDS,
 ) -> None:
     """Send the chosen cases and add their rows to the output folder.
 
@@ -1176,6 +1186,7 @@ async def run_trial(
         trial_class: The trial of the chat.
         all_cases: Every case of the trial.
         pass_rule_version: The version of the prompt that the pass rule is about.
+        pass_rule_rounds: How many answers the pass rule needs for each case.
     """
     settings = load_settings_for_real_models(arguments.timeout_seconds)
     configure_logging(settings)
@@ -1216,7 +1227,10 @@ async def run_trial(
         rows = collect(read_kept_rows(runs_file))
         print(summarise_errors(rows))
         print(summarise_usage([row for row in rows if not is_missing(row)]))
-        print(f"\n{summarise_pass_rule(rows, all_cases, pass_rule_version)}")
+        pass_rule_result = summarise_pass_rule(
+            rows, all_cases, pass_rule_version, pass_rule_rounds
+        )
+        print(f"\n{pass_rule_result}")
         if trial.provider.is_stopped:
             print(
                 f"\nStopped after {MAX_FAILED_CALLS_IN_A_ROW} failed calls in a row. "

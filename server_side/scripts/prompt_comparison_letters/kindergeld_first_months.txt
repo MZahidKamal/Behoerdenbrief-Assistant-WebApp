@@ -1,0 +1,33 @@
+Familienkasse Musterstadt
+Beispielplatz 3
+12345 Musterstadt
+
+Frau
+Erika Beispiel
+Testgasse 5
+12345 Musterstadt
+
+Kindergeldnummer: 987FK654321
+Musterstadt, 17.12.2026
+
+Ihr Antrag auf Kindergeld vom 07.12.2026
+
+Sehr geehrte Frau Beispiel,
+
+Sie haben Kindergeld für Ihr Kind Max beantragt. Nach Ihren Angaben sind Sie
+Staatsangehörige eines anderen Mitgliedstaats der Europäischen Union und am
+23.11.2026 mit Ihrem Kind nach Deutschland gezogen.
+
+Damit wir über Ihren Antrag entscheiden können, fehlen noch Unterlagen. Bitte
+reichen Sie bis zum 22.01.2027 ein:
+- eine Meldebescheinigung für Sie und Ihr Kind
+- die Geburtsurkunde Ihres Kindes
+- einen Nachweis, seit wann Sie in Deutschland wohnen
+
+Ohne diese Unterlagen können wir Ihren Antrag nicht weiter bearbeiten.
+
+Mit freundlichen Grüßen
+Im Auftrag
+
+T. Muster
+Familienkasse Musterstadt
