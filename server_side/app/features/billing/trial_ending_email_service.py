@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.database import open_own_transaction
 from app.core.date_and_time import BERLIN_TIME_ZONE, Clock
 from app.features.billing import trial_ending_email_repository as repository
+from app.features.billing.subscription_page import build_subscription_page_url
 from app.features.billing.trial_ending_email_repository import DueTrial, TrialClaim
 from app.features.users import service as users_service
 from app.integrations.email.base import (
@@ -53,8 +54,6 @@ MAXIMUM_TEMPORARY_PROBLEMS_IN_A_ROW: Final = 3
 # The claim never waits for a lock. Only the save of a result can wait, and it is
 # worth a while: without it the user would get a second email.
 _LOCK_TIMEOUT: Final = timedelta(seconds=20)
-
-SUBSCRIPTION_PAGE_PATH: Final = "/subscription"
 
 TRIAL_ENDING_EMAIL_SUBJECT: Final = (
     "আপনার ফ্রি ট্রায়াল শীঘ্রই শেষ হবে · Your free trial ends soon"
@@ -139,9 +138,7 @@ def build_trial_ending_email(
         The email, with the Bengali text first. The app does not know the
         language of the user.
     """
-    subscription_page_url = (
-        f"{str(frontend_base_url).rstrip('/')}{SUBSCRIPTION_PAGE_PATH}"
-    )
+    subscription_page_url = build_subscription_page_url(frontend_base_url)
     return EmailMessage(
         recipient_address=recipient_address,
         subject=TRIAL_ENDING_EMAIL_SUBJECT,

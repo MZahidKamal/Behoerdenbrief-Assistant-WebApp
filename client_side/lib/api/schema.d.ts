@@ -1841,6 +1841,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/checkout-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Checkout Session
+         * @description Give the link to the payment page for one plan (API_DESIGN §4.8).
+         *
+         *     Access: Active user, also with a read-only account. The answer changes no
+         *     subscription: only the webhook does, after the payment. An open payment page
+         *     for the same price is used again. `409` when a paid subscription exists or
+         *     when the plan is not offered. `503` when payments are off or Stripe cannot
+         *     answer.
+         *
+         *     Args:
+         *         checkout_session_request: The chosen plan.
+         *         active_user: The user who wants to pay.
+         *         database_session: The session of the request.
+         *         session_factory: Gives the short sessions of the service.
+         *         payment_adapter: Talks to Stripe.
+         *         return_url: Our subscription page.
+         *         clock: Decides whether an open page has enough time left.
+         *
+         *     Returns:
+         *         The link for this user.
+         */
+        post: operations["create_checkout_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/portal-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Portal Session
+         * @description Give the link to the page for the own subscription (API_DESIGN §4.8).
+         *
+         *     Access: Active user, also with a read-only account. There the user changes
+         *     the payment method, sees invoices or cancels. `409` when the user never
+         *     started a payment. `503` when payments are off or Stripe cannot answer.
+         *
+         *     Args:
+         *         active_user: The user who asks.
+         *         database_session: The session of the request.
+         *         payment_adapter: Talks to Stripe.
+         *         return_url: Our subscription page.
+         *
+         *     Returns:
+         *         The link for this user. It lives only for a short time.
+         */
+        post: operations["create_portal_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/invoices": {
         parameters: {
             query?: never;
@@ -2456,6 +2527,34 @@ export interface components {
          * @enum {string}
          */
         ChatSenderRole: "user" | "assistant";
+        /**
+         * CheckoutSessionRequest
+         * @description The plan that the user wants to pay for.
+         *
+         *     Nothing else is accepted: the server decides about the price, the amount,
+         *     the customer and the way back.
+         *
+         *     Attributes:
+         *         plan_id: One of the offered plans.
+         */
+        CheckoutSessionRequest: {
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+        };
+        /**
+         * CheckoutSessionResponse
+         * @description The link to the payment page of Stripe.
+         *
+         *     Attributes:
+         *         checkout_url: Only for this user. The browser opens it at once.
+         */
+        CheckoutSessionResponse: {
+            /** Checkout Url */
+            checkout_url: string;
+        };
         /**
          * ComposedLetterCreateRequest
          * @description The case that a new letter of the user belongs to.
@@ -3663,6 +3762,17 @@ export interface components {
             limit_scope: components["schemas"]["LimitScope"];
             /** Chat Message Limit Per Letter */
             chat_message_limit_per_letter: number;
+        };
+        /**
+         * PortalSessionResponse
+         * @description The link to the page of Stripe where a user manages the subscription.
+         *
+         *     Attributes:
+         *         portal_url: Only for this user and only for a short time.
+         */
+        PortalSessionResponse: {
+            /** Portal Url */
+            portal_url: string;
         };
         /**
          * PushSubscriptionListResponse
@@ -6867,6 +6977,147 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubscriptionOverviewResponse"];
+                };
+            };
+        };
+    };
+    create_checkout_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutSessionResponse"];
+                };
+            };
+            /** @description The user has a paid subscription (`subscription_already_active`), or the plan is not offered (`plan_not_available`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Payments are off, or Stripe cannot answer now. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+        };
+    };
+    create_portal_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalSessionResponse"];
+                };
+            };
+            /** @description The user never started a payment (`no_billing_account`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Payments are off, or Stripe cannot answer now. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
                 };
             };
         };

@@ -426,6 +426,31 @@ async def lock_account(
     return LockedAccount(account_status=row.account_status, role=row.role)
 
 
+async def save_stripe_customer_id(
+    database_session: AsyncSession, user_id: UUID, stripe_customer_id: str
+) -> str:
+    """Save the customer number of an account, unless it has one already.
+
+    Args:
+        database_session: The session that holds the lock of `lock_account`.
+        user_id: The account id.
+        stripe_customer_id: The new number.
+
+    Returns:
+        The number that the account has now. It can be an older one.
+    """
+    # An existing number wins, so this never replaces one.
+    number_to_keep = func.coalesce(User.stripe_customer_id, stripe_customer_id)
+    result = await database_session.execute(
+        update(User)
+        .where(User.id == user_id)
+        .values(stripe_customer_id=number_to_keep)
+        .returning(number_to_keep.label("saved_customer_id"))
+        .execution_options(synchronize_session=False)
+    )
+    return str(result.scalar_one())
+
+
 async def set_account_deleted(
     database_session: AsyncSession,
     user_id: UUID,

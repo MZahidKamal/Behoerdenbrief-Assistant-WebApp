@@ -49,6 +49,7 @@ from app.features.authorities.admin_router import (
 )
 from app.features.authorities.router import router as authorities_router
 from app.features.billing.router import router as billing_router
+from app.features.billing.subscription_page import build_subscription_page_url
 from app.features.cases.router import router as cases_router
 from app.features.downloads.router import router as downloads_router
 from app.features.knowledge.admin_router import router as knowledge_admin_router
@@ -286,7 +287,9 @@ def create_app() -> FastAPI:
     # One adapter for the payments, or `None` when they are off. Creating it makes
     # no call. Stripe sends the user back to this address of our frontend.
     application.state.payment_adapter = create_payment_adapter(settings)
-    application.state.frontend_base_url = settings.frontend_base_url
+    application.state.subscription_page_url = build_subscription_page_url(
+        settings.frontend_base_url
+    )
 
     # Count every request per IP address (SECURITY §11). The first middleware
     # added is the innermost one. So CORS answers a preflight before it and

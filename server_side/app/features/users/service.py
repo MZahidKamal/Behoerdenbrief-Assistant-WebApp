@@ -730,6 +730,30 @@ async def keep_account_open(
     )
 
 
+async def save_stripe_customer_id(
+    database_session: AsyncSession, user_id: UUID, stripe_customer_id: str
+) -> str:
+    """Save the customer number that Stripe gave to an account, only once.
+
+    Args:
+        database_session: The session of the caller. The lock of the account is
+            the first one of its transaction (MEMORY D-228).
+        user_id: The id of the account.
+        stripe_customer_id: The new number.
+
+    Returns:
+        The number that counts. When another request was faster, it is that one.
+
+    Raises:
+        InvalidTokenError: The account is gone since the check of the token.
+        AccountDeletedError: The account was deleted since then.
+    """
+    await keep_account_open(database_session, user_id, is_shared=False)
+    return await repository.save_stripe_customer_id(
+        database_session, user_id, stripe_customer_id
+    )
+
+
 async def lock_notification_settings(
     database_session: AsyncSession, user_id: UUID, *, is_shared: bool
 ) -> NotificationSettings:

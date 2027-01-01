@@ -84,8 +84,9 @@ async def create_missing_prices(
             product_id, price = await _create_in_stripe(payment_adapter, pending_price)
         except PaymentAccountRefusedError as error:
             # Every other price would fail too, and no price is the reason.
-            _log_error(
-                "Stripe refuses our key or our account. No price can be created.", error
+            logger.error(  # noqa: TRY400  (the traceback says nothing more)
+                "Stripe refuses our key or our account. No price can be created.",
+                extra=_describe(error),
             )
             run.stop_reason = PriceRunStopReason.ACCOUNT_REFUSED
             break
@@ -93,7 +94,10 @@ async def create_missing_prices(
             problems_in_a_row = 0
             if await _save_failed(session_factory, pending_price):
                 run.failed_count += 1
-                _log_error("Stripe refuses a price. It is not tried again.", error)
+                logger.error(  # noqa: TRY400  (the traceback says nothing more)
+                    "Stripe refuses a price. It is not tried again.",
+                    extra=_describe(error),
+                )
         except PaymentProviderUnavailableError, PaymentRequestConflictError:
             # A conflict is possible when the name of the plan has changed since
             # an earlier try. It ends when Stripe forgets the key.
@@ -193,12 +197,10 @@ async def _save_failed(
         return await repository.set_price_failed(database_session, pending_price.id)
 
 
-def _log_error(message: str, error: PaymentProviderError) -> None:
-    logger.error(
-        message,
-        extra={
-            "failure": str(error),
-            "error_code": error.error_code,
-            "provider_request_id": error.provider_request_id,
-        },
-    )
+def _describe(error: PaymentProviderError) -> dict[str, str | None]:
+    return {
+        "failure": str(error),
+        "error_type": type(error).__name__,
+        "error_code": error.error_code,
+        "provider_request_id": error.provider_request_id,
+    }

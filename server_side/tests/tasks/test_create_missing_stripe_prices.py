@@ -210,6 +210,22 @@ def test_old_and_failed_prices_are_left_out(world: World) -> None:
     assert world.read(failed_price) == FAILED_VALUES
 
 
+def test_price_of_a_trial_is_left_out(world: World) -> None:
+    allure.dynamic.story(PRICE_STORY)
+
+    async def save_trial_with_price(session: AsyncSession) -> None:
+        trial = build_plan("trial")
+        await add_and_flush(session, trial)
+        await add_and_flush(session, build_plan_price(trial.id))
+
+    asyncio.run(use_own_session(world.database_url, save_trial_with_price))
+
+    run = world.run()
+
+    assert run == StripePriceRun()
+    assert world.stripe.calls == []
+
+
 def test_price_of_an_earlier_broken_run_is_found_again(world: World) -> None:
     allure.dynamic.story(PRICE_STORY)
     saved_price = world.add_price()
