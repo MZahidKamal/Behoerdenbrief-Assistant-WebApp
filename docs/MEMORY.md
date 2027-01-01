@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 3.04
+**Document Version:** 3.05
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -557,7 +557,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: ARCHITECTURE §4.1, §4.3, §7.6, §8, §11.1, §12.2; DATA_MODEL §3.8; SECURITY §14a; TASKS T-269 to T-271, T-314, T-321, T-342, T-469; MEMORY D-224, D-228, D-377, K-11, K-17
 
 #### D-282 · 2027-01-01 · T-302 to T-305: payments, the direction from us to Stripe
-- Status: pending, waits for the review. Source of the decisions: the developer. "Chosen in the work" marks the rest. The check in the sandbox of Stripe passed on 2027-01-02 at its first run: one product, one price, one payment page, its end, and the portal. Nothing was paid.
+- Status: confirmed by the reviewer on 2027-01-02, also the minute in the keys, the own HTTP client, the 30 minutes for an open page and the failed price that only a person tries again. Source of the decisions: the developer. "Chosen in the work" marks the rest. The check in the sandbox of Stripe passed on 2027-01-02 at its first run: one product, one price, one payment page, its end, and the portal. Nothing was paid.
 - Package `stripe` 17.2.0 (MIT), only inside `integrations/payment/`. The API version `2026-12-16.endive` is fixed in our code, telemetry is off, each try ends after 10 seconds. Chosen in the work: our own HTTP client on httpx, which sends only to `api.stripe.com`.
 - Only a test key is accepted, in every environment (D-280). `STRIPE_SECRET_KEY_PATTERN` in `core/config.py` changes before a public launch.
 - Created only once: every creating call has an idempotency key from our own ids, and only such a call is repeated (at most 2 times). We look at Stripe before each creation: a product by our own id (`plan_<id>`), a price by its `lookup_key`, a customer in the normal list by its address and our user id in the metadata. The search of Stripe is not used: it shows a new customer only after about a minute, and the lists have no delay.
@@ -3932,3 +3932,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2027-01-01 | 3.02 | D-280 (production for a few invited people on a host of the developer) and D-281 (email adapter and the email before the end of a trial); D-279 and K-98 changed by D-280; K-17: the 15 MB count for the whole request; K-123 also counts for invited people (T-270, T-314) |
 | 2027-01-01 | 3.03 | D-282 (payments, the direction from us to Stripe; pending); D-281: a second known limit and the result of the real email test; K-17 done; K-16: what the sandbox shows (T-269, T-301 to T-305) |
 | 2027-01-02 | 3.04 | D-282: an answer `500` blocks an action only until the next minute, the customer list in place of the search, which gaps are left, and the passed check of the sandbox; K-16: the payment methods on the page |
+| 2027-01-02 | 3.05 | D-282 confirmed by the reviewer |
