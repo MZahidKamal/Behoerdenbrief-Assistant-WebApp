@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.97
+**Document Version:** 2.99
 **Status:** Draft
 **Last updated:** 2027-01-01
 
@@ -2161,7 +2161,10 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision, limit of the similarity: the run only reports the similarities with and without an answer. T-354 decides `RETRIEVAL_MIN_SIMILARITY`. This replaces the sentence in D-332 that T-193 sets it.
 - Decision, worker: the normal worker stops first. A one-off worker with `LLM_PROVIDER=vertex_gemini` does the work, with its own Beat. `.env` stays as it is.
 - Chosen in the work: the exact place comes from the real search, asked for one to six chunks. The best three are always the best two and one more. Each question is paid once.
-- Chosen in the work: `search` starts only when the command names the real provider, and never twice into the same folder. The worker has no limit of tokens, so the mode `status` says when a person must stop it (500,000 tokens).
+- Decision, limit of the seed: 1.5 times the counted tokens, so 126,558. The worker has no limit of its own. The mode `wait` ends at this limit, when a source is `failed`, when no source changes for 20 minutes after the first one is indexed, and after 90 minutes in all. The next command then stops the worker.
+- Chosen in the work: `search` starts only when the command names the real provider, and never twice into the same folder.
+- Checked before the first paid call: all 90 questions were compared with the 21 texts and the 63 law pages (228 chunks, 84,372 tokens). Thirteen questions got other right sources: seven got one more, six lost one. No question changed its words. The state is frozen with the commit "freeze the search questions and limit the seed run".
+- Undo of the seed: `scripts/undo_initial_sources.sql`, tested on the TestDB. It removes only the rows of the last seed run. The token rows stay without a source, because the money is spent.
 - Found: with today's settings (no provider) nothing is searchable after the run, because the search takes only sources of its own model. Without a provider, an unchanged page keeps its vectors. With the fake provider, every web page would get vectors without a meaning at its next crawl after 30 days. The 21 texts are never read again by themselves.
 - Reason: Rules in the task prompt.
 - Alternatives (all not chosen): none named; the prompt gave the rules.
@@ -3852,3 +3855,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2027-01-01 | 2.96 | D-391: 63 pages and 84 sources, three texts with more facts, and one exception for a judgment (T-193); K-135 done, its line about letters corrected; new K-138 (no report when all pages are gone at once) |
 | 2027-01-01 | 2.97 | D-391: four statements of the seed texts corrected after the check of the reviewer (T-193) |
 | 2027-01-01 | 2.98 | D-392: how the search in the seed sources is checked with the real model (T-193, pending) |
+| 2027-01-01 | 2.99 | D-392: the limit and the stop rules of the seed run, the checked questions and the tested undo (T-193, still pending) |
