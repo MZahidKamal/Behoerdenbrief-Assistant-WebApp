@@ -1,7 +1,8 @@
+-- ONLY FOR A LOCAL DATABASE, NEVER FOR PRODUCTION.
 -- Undo the last run of `seed_initial_data` for the knowledge sources (T-193).
 --
--- Only for a local database, only after the developer said yes, and only while no
--- worker runs. Run it as one transaction that stops at the first error:
+-- Only after the developer said yes, and only while no worker runs. Run it as one
+-- transaction that stops at the first error:
 -- `psql --single-transaction --set ON_ERROR_STOP=1`. Run it once: a second time, it
 -- would undo the run of the seed before the last one.
 --
