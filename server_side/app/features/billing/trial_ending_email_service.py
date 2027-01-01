@@ -64,9 +64,10 @@ _TRIAL_ENDING_EMAIL_TEXT: Final = """\
 
 Behördenbrief Assistant-এ আপনার ফ্রি ট্রায়াল আগামী ৩ দিনের মধ্যে শেষ হবে।
 
-এরপর আপনার অ্যাকাউন্ট শুধু পড়ার জন্য থাকবে:
+এরপর আপনার অ্যাকাউন্ট শুধু দেখার জন্য থাকবে:
 - আপনার চিঠি, ব্যাখ্যা ও উত্তরগুলো থাকবে। আপনি সেগুলো দেখতে পারবেন।
 - নতুন চিঠি আপলোড করতে বা নতুন উত্তর তৈরি করতে একটি প্ল্যান লাগবে।
+আপনি কিছু না করলে কোনো টাকা কাটা হবে না।
 
 আপনার প্ল্যান এখানে দেখুন:
 {subscription_page_url}
@@ -82,6 +83,7 @@ Your free trial of Behördenbrief Assistant ends within the next 3 days.
 After that, your account is read-only:
 - Your letters, explanations and replies stay. You can still view them.
 - You need a plan to upload new letters or to create new replies.
+If you do nothing, you will not be charged.
 
 See your plan here:
 {subscription_page_url}
