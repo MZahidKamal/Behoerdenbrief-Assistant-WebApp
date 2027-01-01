@@ -539,7 +539,7 @@ async def test_open_page_for_another_plan_is_ended_first(
         "end_checkout_session",
         "list_running_subscriptions",
         "create_checkout_session",
-        "get_checkout_session",
+        "list_checkout_sessions",
     ]
     last_session = payment_test.stripe.new_sessions[-1]
     assert last_session.previous_session_id == first_session.session_id
@@ -753,6 +753,107 @@ async def test_many_clicks_never_leave_two_open_pages(
     assert len(payment_test.stripe.list_open_sessions()) == 1
 
 
+async def test_two_clicks_in_two_minutes_leave_one_open_page(
+    payment_test: PaymentTest,
+) -> None:
+    allure.dynamic.story(ONE_PAYMENT_STORY)
+    plan_id = await payment_test.add_plan()
+    both_are_here = asyncio.Barrier(2)
+
+    async def wait_and_let_a_minute_pass(name: str) -> None:
+        # Both have seen nothing, and each one creates with a key of its own.
+        if name in {"create_customer", "create_checkout_session"}:
+            await both_are_here.wait()
+            payment_test.stripe.key_minute += 1
+
+    payment_test.stripe.during_call = wait_and_let_a_minute_pass
+
+    async with asyncio.timeout(20):
+        responses = await asyncio.gather(
+            payment_test.checkout(plan_id), payment_test.checkout(plan_id)
+        )
+
+    assert len(payment_test.stripe.new_sessions) == 2
+    open_sessions = payment_test.stripe.list_open_sessions()
+    assert len(open_sessions) == 1
+    open_session = open_sessions[0]
+    assert [response.json().get("checkout_url") for response in responses] == (
+        [open_session.payment_url] * 2
+    )
+    # Two customers, but only the saved one gets a page.
+    assert len(payment_test.stripe.customer_email_addresses) == 2
+    saved_customer_id = (await payment_test.read_user()).stripe_customer_id
+    assert {session.customer_id for session in payment_test.stripe.new_sessions} == {
+        saved_customer_id
+    }
+
+
+@pytest.mark.parametrize("seed", range(5))
+async def test_clicks_over_many_minutes_end_with_at_most_one_open_page(
+    seed: int, payment_test: PaymentTest
+) -> None:
+    allure.dynamic.story(ONE_PAYMENT_STORY)
+    plan_ids = [await payment_test.add_plan(), await payment_test.add_plan()]
+    random_numbers = random.Random(seed)  # noqa: S311  (only the order of a test)
+
+    async def wait_and_let_time_pass(_name: str) -> None:
+        await asyncio.sleep(random_numbers.random() / 100)
+        payment_test.stripe.key_minute += random_numbers.randrange(2)
+
+    payment_test.stripe.during_call = wait_and_let_time_pass
+
+    async with asyncio.timeout(30):
+        responses = await asyncio.gather(
+            *(payment_test.checkout(random_numbers.choice(plan_ids)) for _ in range(8))
+        )
+
+    assert {response.status_code for response in responses} <= {201, 503}
+    assert len(payment_test.stripe.list_open_sessions()) <= 1
+
+
+async def test_oldest_open_page_stays(payment_test: PaymentTest) -> None:
+    allure.dynamic.story(ONE_PAYMENT_STORY)
+    plan_id = await payment_test.add_plan()
+    await payment_test.save_customer()
+    await payment_test.checkout(plan_id)
+    (first_session,) = payment_test.stripe.list_open_sessions()
+    older_session = replace(
+        first_session,
+        session_id="cs_test_z",
+        created_at=first_session.created_at - timedelta(seconds=1),
+        payment_url="https://checkout.stripe.com/c/pay/cs_test_z",
+    )
+    payment_test.stripe.sessions[SAVED_CUSTOMER_ID].append(older_session)
+
+    response = await payment_test.checkout(plan_id)
+
+    assert response.json() == {"checkout_url": older_session.payment_url}
+    assert payment_test.stripe.list_open_sessions() == [older_session]
+
+
+@pytest.mark.parametrize("call_name", ["create_customer", "create_checkout_session"])
+@pytest.mark.parametrize("was_created", [True, False], ids=["created", "nothing"])
+async def test_broken_answer_blocks_the_page_at_most_one_minute(
+    was_created: bool, call_name: str, payment_test: PaymentTest
+) -> None:
+    allure.dynamic.story(ONE_PAYMENT_STORY)
+    plan_id = await payment_test.add_plan()
+    payment_test.stripe.broken_answers[call_name] = was_created
+
+    broken_response = await payment_test.checkout(plan_id)
+    same_minute_response = await payment_test.checkout(plan_id)
+    payment_test.stripe.key_minute += 1
+    next_minute_response = await payment_test.checkout(plan_id)
+
+    _assert_problem(broken_response, 503, "service_unavailable")
+    # What was created after all is found at once. The same key would only repeat
+    # the broken answer.
+    assert same_minute_response.status_code == (201 if was_created else 503)
+    assert next_minute_response.status_code == 201
+    assert len(payment_test.stripe.customer_email_addresses) == 1
+    assert len(payment_test.stripe.new_sessions) == 1
+
+
 async def test_checkout_gives_up_when_others_always_come_first(
     payment_test: PaymentTest,
 ) -> None:
@@ -802,7 +903,6 @@ async def test_no_transaction_is_open_during_a_call(payment_test: PaymentTest) -
         "list_checkout_sessions": 0,
         "list_running_subscriptions": 0,
         "create_checkout_session": 0,
-        "get_checkout_session": 0,
         "create_portal_session": 0,
     }
 

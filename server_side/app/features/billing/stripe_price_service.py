@@ -100,7 +100,7 @@ async def create_missing_prices(
                 )
         except PaymentProviderUnavailableError, PaymentRequestConflictError:
             # A conflict is possible when the name of the plan has changed since
-            # an earlier try. It ends when Stripe forgets the key.
+            # an earlier try in the same minute.
             run.temporary_problem_count += 1
             problems_in_a_row += 1
             if problems_in_a_row == MAXIMUM_TEMPORARY_PROBLEMS_IN_A_ROW:
@@ -144,12 +144,19 @@ async def _create_in_stripe(
     # An earlier run can have created the price and then stopped before its save.
     price = await payment_adapter.find_price(pending_price.id)
     if price is None:
-        price = await payment_adapter.create_monthly_price(
-            pending_price.id,
-            product_id=product_id,
-            amount_cents=pending_price.price_amount_cents,
-            currency=pending_price.currency,
-        )
+        try:
+            price = await payment_adapter.create_monthly_price(
+                pending_price.id,
+                product_id=product_id,
+                amount_cents=pending_price.price_amount_cents,
+                currency=pending_price.currency,
+            )
+        except PaymentRequestRefusedError:
+            # Another run can have created it since our look. Then Stripe refuses
+            # a second price with the same lookup key.
+            price = await payment_adapter.find_price(pending_price.id)
+            if price is None:
+                raise
     # Somebody can have changed it in the dashboard. A user must never pay another
     # amount than the one in our database.
     if (

@@ -306,6 +306,50 @@ def test_two_runs_at_once_create_nothing_twice(world: World) -> None:
     assert world.read(saved_price) == _build_synced_values(saved_price)
 
 
+def test_price_that_another_run_created_a_minute_ago_is_used(world: World) -> None:
+    allure.dynamic.story(PRICE_STORY)
+    saved_price = world.add_price()
+
+    async def let_another_run_create_it(name: str) -> None:
+        # Our run has found no price. Now the other run creates it with the key of
+        # the minute before, and has not saved it yet.
+        if name == "create_monthly_price":
+            world.stripe.during_call = None
+            await world.stripe.create_monthly_price(
+                saved_price.id,
+                product_id=f"plan_{saved_price.plan_id}",
+                amount_cents=499,
+                currency="EUR",
+            )
+            world.stripe.key_minute += 1
+
+    world.stripe.during_call = let_another_run_create_it
+
+    run = world.run()
+
+    assert run == StripePriceRun(synced_count=1)
+    assert len(world.stripe.prices) == 1
+    assert world.read(saved_price) == _build_synced_values(saved_price)
+
+
+@pytest.mark.parametrize("call_name", ["create_product", "create_monthly_price"])
+@pytest.mark.parametrize("was_created", [True, False], ids=["created", "nothing"])
+def test_broken_answer_does_not_block_the_next_run(
+    was_created: bool, call_name: str, world: World
+) -> None:
+    allure.dynamic.story(STATUS_STORY)
+    saved_price = world.add_price()
+    world.stripe.broken_answers[call_name] = was_created
+
+    first_run = world.run()
+    world.stripe.key_minute += 60
+    second_run = world.run()
+
+    assert first_run == StripePriceRun(temporary_problem_count=1)
+    assert second_run == StripePriceRun(synced_count=1)
+    assert world.read(saved_price) == _build_synced_values(saved_price)
+
+
 def test_no_transaction_is_open_during_a_call(world: World) -> None:
     allure.dynamic.story(PRICE_STORY)
     world.add_price()
@@ -438,16 +482,14 @@ def test_wrong_key_stops_the_run_and_changes_no_row(
 def test_slow_refusal_does_not_undo_a_synced_price(world: World) -> None:
     allure.dynamic.story(STATUS_STORY)
     saved_price = world.add_price()
-    world.stripe.problems["create_monthly_price"] = [
-        PaymentRequestRefusedError("Invented.")
-    ]
+    world.stripe.problems["create_product"] = [PaymentRequestRefusedError("Invented.")]
 
     async def let_another_run_finish(name: str) -> None:
-        if name == "create_monthly_price":
+        if name == "create_product":
             world.stripe.during_call = None
-            problems = world.stripe.problems.pop("create_monthly_price")
+            problems = world.stripe.problems.pop("create_product")
             await world.run_job()
-            world.stripe.problems["create_monthly_price"] = problems
+            world.stripe.problems["create_product"] = problems
 
     world.stripe.during_call = let_another_run_finish
 

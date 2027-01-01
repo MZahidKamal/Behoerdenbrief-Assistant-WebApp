@@ -20,6 +20,7 @@ from uuid import UUID
 import stripe
 from stripe import _util as stripe_package_logging
 
+from app.core.date_and_time import Clock, SystemClock
 from app.integrations.payment.base import (
     CheckoutSession,
     CheckoutSessionStatus,
@@ -53,6 +54,9 @@ PORTAL_LINK_HOST: Final = "billing.stripe.com"
 # second one, and the second try then gets the answer of the first.
 MAXIMUM_RETRIES_WITH_KEY: Final = 2
 
+# Two clicks in the same period have the same key.
+KEY_PERIOD_SECONDS: Final = 60
+
 USER_ID_METADATA_NAME: Final = "user_id"
 PLAN_ID_METADATA_NAME: Final = "plan_id"
 PLAN_PRICE_ID_METADATA_NAME: Final = "plan_price_id"
@@ -78,6 +82,8 @@ class StripePaymentAdapter:
         secret_key: The secret key of the account.
         http_transport: Only for tests: a fake transport. `None` means the real
             network.
+        clock: Gives the minute for the idempotency keys. `None` means the real
+            time.
     """
 
     def __init__(
@@ -85,7 +91,9 @@ class StripePaymentAdapter:
         secret_key: SecretStr,
         *,
         http_transport: httpx.AsyncBaseTransport | None = None,
+        clock: Clock | None = None,
     ) -> None:
+        self._clock = clock or SystemClock()
         self._client = stripe.StripeClient(
             secret_key.get_secret_value(),
             stripe_version=STRIPE_API_VERSION,
@@ -112,12 +120,13 @@ class StripePaymentAdapter:
                         "name": name,
                         "metadata": {PLAN_ID_METADATA_NAME: str(plan_id)},
                     },
-                    _with_key(f"product-{plan_id}"),
+                    self._with_key_of_this_minute(f"product-{plan_id}"),
                 ),
                 lambda product: product.id,
             )
         except PaymentRequestRefusedError as error:
-            # After a day the key is gone. Then the id says that it exists.
+            # An earlier call has created it, also one with an answer `500`. Our
+            # own id can exist only once, so this call is also the look at it.
             if error.error_code != "resource_already_exists":
                 raise
         return product_id
@@ -163,30 +172,63 @@ class StripePaymentAdapter:
                     "lookup_key": _build_lookup_key(plan_price_id),
                     "metadata": {PLAN_PRICE_ID_METADATA_NAME: str(plan_price_id)},
                 },
-                _with_key(f"price-{plan_price_id}"),
+                self._with_key_of_this_minute(f"price-{plan_price_id}"),
             ),
             _read_price,
         )
 
-    async def find_customer(self, user_id: UUID) -> str | None:
-        """Find the customer that an earlier call has created.
+    async def count_plan_copies(
+        self, plan_id: UUID, plan_price_id: UUID
+    ) -> tuple[int, int]:
+        """Count what Stripe has for one plan. Only a check uses it.
 
         Args:
-            user_id: Our user.
+            plan_id: Our plan.
+            plan_price_id: Our price.
 
         Returns:
-            The id of the customer, or `None`. A new customer can be missing for
-            some minutes.
+            The number of products and the number of prices with our ids.
+        """
+        product_count = await _call(
+            self._client.v1.products.list_async({"limit": 100}),
+            lambda products: _count_with_metadata(
+                products, PLAN_ID_METADATA_NAME, plan_id
+            ),
+        )
+        price_count = await _call(
+            self._client.v1.prices.list_async({"limit": 100}),
+            lambda prices: _count_with_metadata(
+                prices, PLAN_PRICE_ID_METADATA_NAME, plan_price_id
+            ),
+        )
+        return product_count, price_count
+
+    async def find_customer(self, user_id: UUID, email_address: str) -> str | None:
+        """Find the customer that an earlier call has created.
+
+        The normal list and not the search: a new customer is missing in the
+        search for about a minute, but not in a list.
+
+        Args:
+            user_id: Our user. Another account can have had the same address.
+            email_address: The address that the customer was created with.
+
+        Returns:
+            The id of the oldest customer of this user, or `None`.
         """
         return await _call(
-            self._client.v1.customers.search_async(
-                # A UUID has no quotation mark, so it cannot change the query.
-                {
-                    "query": f"metadata['{USER_ID_METADATA_NAME}']:'{user_id}'",
-                    "limit": 1,
-                }
+            self._client.v1.customers.list_async(
+                {"email": email_address, "limit": 100}
             ),
-            lambda customers: customers.data[0].id if customers.data else None,
+            lambda customers: next(
+                (
+                    _read_id(customer.id)
+                    # The newest comes first.
+                    for customer in reversed(customers.data)
+                    if _has_metadata(customer, USER_ID_METADATA_NAME, user_id)
+                ),
+                None,
+            ),
         )
 
     async def create_customer(self, user_id: UUID, email_address: str) -> str:
@@ -205,7 +247,7 @@ class StripePaymentAdapter:
                     "email": email_address,
                     "metadata": {USER_ID_METADATA_NAME: str(user_id)},
                 },
-                _with_key(f"customer-{user_id}"),
+                self._with_key_of_this_minute(f"customer-{user_id}"),
             ),
             lambda customer: customer.id,
         )
@@ -245,8 +287,8 @@ class StripePaymentAdapter:
             PLAN_PRICE_ID_METADATA_NAME: str(new_session.plan_price_id),
         }
         previous_session_id = new_session.previous_session_id or "none"
-        # No value of this request may depend on the time: two clicks at once must
-        # send exactly the same.
+        # No other value of this request may depend on the time: two clicks at once
+        # must send exactly the same.
         return await _call(
             self._client.v1.checkout.sessions.create_async(
                 {
@@ -262,7 +304,7 @@ class StripePaymentAdapter:
                     # The user pays our amount in our currency, also abroad.
                     "adaptive_pricing": {"enabled": False},
                 },
-                _with_key(
+                self._with_key_of_this_minute(
                     f"checkout-{new_session.user_id}-after-{previous_session_id}"
                 ),
             ),
@@ -338,6 +380,12 @@ class StripePaymentAdapter:
             ),
             lambda session: _check_link(session.url, PORTAL_LINK_HOST),
         )
+
+    def _with_key_of_this_minute(self, our_ids: str) -> stripe.RequestOptions:
+        # Stripe repeats its first answer for a key for about a day, also an answer
+        # `500`. The minute ends this block soon.
+        minute = int(self._clock.now().timestamp()) // KEY_PERIOD_SECONDS
+        return _with_key(f"{our_ids}-{minute}")
 
 
 def create_payment_adapter(settings: Settings) -> StripePaymentAdapter | None:
@@ -471,14 +519,36 @@ def _read_price(price: stripe.Price) -> ProviderPrice:
     )
 
 
+def _read_metadata(
+    item: stripe.Customer | stripe.Price | stripe.Product | stripe.checkout.Session,
+) -> dict[str, str]:
+    return item.metadata.to_dict() if item.metadata is not None else {}
+
+
+def _has_metadata(
+    item: stripe.Customer | stripe.Price | stripe.Product, name: str, our_id: UUID
+) -> bool:
+    return _read_metadata(item).get(name) == str(our_id)
+
+
+def _count_with_metadata(
+    items: stripe.ListObject[stripe.Product] | stripe.ListObject[stripe.Price],
+    name: str,
+    our_id: UUID,
+) -> int:
+    if items.has_more:
+        raise ValueError("there are more items than this list shows")
+    return sum(_has_metadata(item, name, our_id) for item in items.data)
+
+
 def _read_session(session: stripe.checkout.Session) -> CheckoutSession:
     status = CheckoutSessionStatus(session.status or "")
-    metadata = session.metadata.to_dict() if session.metadata is not None else {}
-    plan_price_id = metadata.get(PLAN_PRICE_ID_METADATA_NAME)
+    plan_price_id = _read_metadata(session).get(PLAN_PRICE_ID_METADATA_NAME)
     return CheckoutSession(
         session_id=_read_id(session.id),
         status=status,
         plan_price_id=UUID(plan_price_id) if plan_price_id is not None else None,
+        created_at=datetime.fromtimestamp(session.created, UTC),
         expires_at=datetime.fromtimestamp(session.expires_at, UTC),
         payment_url=(
             _check_link(session.url, CHECKOUT_LINK_HOST)

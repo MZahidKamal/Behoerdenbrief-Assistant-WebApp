@@ -4,10 +4,15 @@ The interface knows only our own ids, whole cents and the ids of the provider. I
 takes the email address of a user for one call and never a name, a date of birth
 or a postal address.
 
-Every call that creates something has an idempotency key made from our own ids. The
-provider keeps such a key for about a day. After that, a product has our own id, a
-price has our lookup key, and a customer has our user id, so each one is found
-again before a second one is created.
+Every call that creates something has an idempotency key made from our own ids and
+the current minute. The provider keeps the answer of a key for about a day, also an
+answer `500`. With the minute in it, such an answer blocks an action only until the
+next minute.
+
+So the key alone does not prevent a second object. Before a new one is created, the
+caller looks for the old one: a product has our own id, a price has our lookup key,
+and a customer has our user id. For checkout sessions the caller looks again after
+the creation.
 """
 
 from dataclasses import dataclass, field
@@ -115,8 +120,8 @@ class NewCheckoutSession:
         plan_price_id: Our price.
         provider_price_id: The id of the same price at the provider.
         previous_session_id: The newest older session of this customer, or `None`.
-            It is a part of the idempotency key: each session has at most one
-            session that comes after it.
+            It is a part of the idempotency key: within one minute, each session
+            has at most one session that comes after it.
         return_url: Where the user comes back to, after a payment or without one.
     """
 
@@ -136,6 +141,7 @@ class CheckoutSession:
         session_id: The id of the session at the provider.
         status: The state of the session.
         plan_price_id: Our price, or `None` when the session is not from our app.
+        created_at: When the session was created, in whole seconds.
         expires_at: When the session ends by itself.
         payment_url: The checked link to the payment page. Only an open session
             has one. Whoever has the link can see the address of the user.
@@ -145,6 +151,7 @@ class CheckoutSession:
     session_id: str
     status: CheckoutSessionStatus
     plan_price_id: UUID | None
+    created_at: datetime
     expires_at: datetime
     payment_url: str | None = field(repr=False)
     payment_method_types: tuple[str, ...]
@@ -212,17 +219,32 @@ class PaymentAdapter(Protocol):
         """
         ...
 
-    async def find_customer(self, user_id: UUID) -> str | None:
-        """Find the customer that an earlier call has created.
-
-        A new customer can be missing here for some minutes. In this time the
-        idempotency key of `create_customer` prevents a second one.
+    async def count_plan_copies(
+        self, plan_id: UUID, plan_price_id: UUID
+    ) -> tuple[int, int]:
+        """Count what the provider has for one plan. Only a check uses it.
 
         Args:
-            user_id: Our user.
+            plan_id: Our plan.
+            plan_price_id: Our price.
 
         Returns:
-            The id of the customer, or `None`.
+            The number of products and the number of prices with our ids. More
+            than one means that something was created twice.
+        """
+        ...
+
+    async def find_customer(self, user_id: UUID, email_address: str) -> str | None:
+        """Find the customer that an earlier call has created.
+
+        A new customer is visible at once.
+
+        Args:
+            user_id: Our user. Only a customer with this id counts.
+            email_address: The address that the customer was created with.
+
+        Returns:
+            The id of the oldest customer of this user, or `None`.
         """
         ...
 

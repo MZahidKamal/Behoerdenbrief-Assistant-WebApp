@@ -1,6 +1,13 @@
 """Run the real payment steps once in the sandbox of Stripe (T-302 to T-305).
 
-    uv run --directory server_side --no-sync python -m scripts.check_stripe_sandbox
+Run it from the repository root, inside the container of the server. The address of
+the database works only there, and the image holds only `app`, so the folder of the
+scripts is copied first:
+
+    docker compose exec -T server mkdir -p /tmp/payment
+    docker compose cp server_side/scripts server:/tmp/payment/
+    docker compose exec -T -e PYTHONPATH=/tmp/payment:/app \
+        server python -m scripts.check_stripe_sandbox
 
 It uses the same code as the app: the job for the prices, the payment page and the
 portal. It needs the local database with a paid plan, and one invented active user
@@ -24,7 +31,12 @@ from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import InvalidSettingsError, Settings, get_settings
-from app.core.database import create_database_engine, create_session_factory
+from app.core.database import (
+    DatabaseUnavailableError,
+    create_database_engine,
+    create_session_factory,
+    open_database_connection,
+)
 from app.core.date_and_time import Clock, SystemClock
 from app.core.exceptions import AppException
 from app.core.logging import configure_logging
@@ -90,11 +102,23 @@ class SandboxCheck:
         Raises:
             CheckStoppedError: The local database misses something.
         """
+        await self._check_database()
         answers = [await self._check_prices()]
         paying_user = await self._find_invented_user()
         answers.append(await self._check_payment_page(paying_user))
         answers.append(await self._check_portal(paying_user))
         return all(answers)
+
+    async def _check_database(self) -> None:
+        try:
+            async with self.session_factory() as session:
+                await open_database_connection(session)
+        except DatabaseUnavailableError:
+            # The error itself can name the address of the database.
+            raise CheckStoppedError(
+                "The database cannot be reached. Run this check inside the container "
+                "of the server."
+            ) from None
 
     async def _check_prices(self) -> bool:
         first_run = await create_missing_prices(
@@ -117,24 +141,29 @@ class SandboxCheck:
                 raise CheckStoppedError("No paid plan is ready in the local database.")
             plan = offered_plans[0]
             offered_price = await repository.find_offered_price(session, plan.id)
-        # The second run makes no call. So this asks Stripe itself once more with
-        # the same ids, as a run would do that has lost its result.
         if offered_price is None:
             raise CheckStoppedError("The plan was changed during the check.")
-        product_id = await self.payment_adapter.create_product(
-            plan.id, plan.display_name
+        # The second run makes no call, and the hourly job can have been faster than
+        # the first one. So Stripe itself is asked what it has.
+        price = await self.payment_adapter.find_price(offered_price.id)
+        is_same_price = (
+            price is not None and price.price_id == offered_price.stripe_price_id
         )
-        price = await self.payment_adapter.create_monthly_price(
-            offered_price.id,
-            product_id=product_id,
-            amount_cents=plan.price_amount_cents,
-            currency=plan.currency,
-        )
-        is_same_price = price.price_id == offered_price.stripe_price_id
-        _print_answer("Stripe gives the same price again", is_same_price)
-        has_our_amount = price.amount_cents == plan.price_amount_cents
+        _print_answer("Stripe knows the saved price", is_same_price)
+        has_our_amount = price is not None and (
+            price.amount_cents,
+            price.currency,
+        ) == (plan.price_amount_cents, plan.currency)
         _print_answer("The amount at Stripe is ours", has_our_amount)
-        return is_second_run_empty and is_same_price and has_our_amount
+        product_count, price_count = await self.payment_adapter.count_plan_copies(
+            plan.id, offered_price.id
+        )
+        print(f"At Stripe for this plan: {product_count} product, {price_count} price.")
+        is_created_once = (product_count, price_count) == (1, 1)
+        _print_answer("Nothing was created twice", is_created_once)
+        return (
+            is_second_run_empty and is_same_price and has_our_amount and is_created_once
+        )
 
     async def _find_invented_user(self) -> PayingUser:
         has_paid_subscription = exists().where(

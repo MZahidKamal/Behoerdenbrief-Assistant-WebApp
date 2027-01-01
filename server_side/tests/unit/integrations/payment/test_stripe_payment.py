@@ -8,7 +8,7 @@ import subprocess
 import sys
 import traceback
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
@@ -35,6 +35,7 @@ from app.integrations.payment.base import (
 )
 from app.integrations.payment.fake import FakePaymentAdapter
 from app.integrations.payment.stripe_payment import StripePaymentAdapter
+from tests.support.manual_clock import ManualClock
 
 pytestmark = [allure.feature("server"), allure.story("ARCHITECTURE §8")]
 
@@ -45,6 +46,9 @@ PLAN_ID = UUID("22222222-2222-4222-8222-222222222222")
 PLAN_PRICE_ID = UUID("33333333-3333-4333-8333-333333333333")
 CLICK_ID = UUID("44444444-4444-4444-8444-444444444444")
 EMAIL_ADDRESS = "invented-user@example.com"
+NOW = datetime(2027, 1, 1, 12, 0, 30, tzinfo=UTC)
+# The whole minutes from 1970 to `NOW`.
+MINUTE = 29980080
 RETURN_URL = "https://app.example/subscription"
 PAYMENT_URL = "https://checkout.stripe.com/c/pay/cs_test_1#private-part"
 STRIPE_TEXT = f"Invented text about {EMAIL_ADDRESS} and {SECRET_KEY}"
@@ -61,6 +65,7 @@ PRICE: dict[str, Any] = {
 SESSION: dict[str, Any] = {
     "id": "cs_test_1",
     "object": "checkout.session",
+    "created": 1_799_913_600,
     "expires_at": 1_800_000_000,
     "metadata": {"plan_price_id": str(PLAN_PRICE_ID)},
     "payment_method_types": ["card", "paypal"],
@@ -86,8 +91,11 @@ class RecordedStripe:
     def __init__(self, *answers: Answer) -> None:
         self._answers = list(answers)
         self.requests: list[httpx.Request] = []
+        self.clock = ManualClock(NOW)
         self.adapter = StripePaymentAdapter(
-            SecretStr(SECRET_KEY), http_transport=httpx.MockTransport(self._answer)
+            SecretStr(SECRET_KEY),
+            http_transport=httpx.MockTransport(self._answer),
+            clock=self.clock,
         )
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
@@ -103,8 +111,11 @@ class RecordedStripe:
         return parse_qs(request.content.decode(), strict_parsing=True)
 
 
-def _build_list(*items: dict[str, Any]) -> httpx.Response:
-    return httpx.Response(200, json={"object": "list", "data": items, "url": "/v1/x"})
+def _build_list(*items: dict[str, Any], has_more: bool = False) -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={"object": "list", "data": items, "has_more": has_more, "url": "/v1/x"},
+    )
 
 
 def _build_error(
@@ -137,24 +148,24 @@ CREATING_CALLS: dict[str, tuple[AdapterCall, dict[str, Any], str]] = {
     "product": (
         lambda adapter: adapter.create_product(PLAN_ID, "Basic"),
         {"id": f"plan_{PLAN_ID}", "object": "product"},
-        f"product-{PLAN_ID}",
+        f"product-{PLAN_ID}-{MINUTE}",
     ),
     "price": (
         lambda adapter: adapter.create_monthly_price(
             PLAN_PRICE_ID, product_id="plan_1", amount_cents=999, currency="EUR"
         ),
         PRICE,
-        f"price-{PLAN_PRICE_ID}",
+        f"price-{PLAN_PRICE_ID}-{MINUTE}",
     ),
     "customer": (
         lambda adapter: adapter.create_customer(USER_ID, EMAIL_ADDRESS),
         {"id": "cus_1", "object": "customer"},
-        f"customer-{USER_ID}",
+        f"customer-{USER_ID}-{MINUTE}",
     ),
     "session": (
         lambda adapter: adapter.create_checkout_session(NEW_SESSION),
         SESSION,
-        f"checkout-{USER_ID}-after-cs_test_0",
+        f"checkout-{USER_ID}-after-cs_test_0-{MINUTE}",
     ),
     "portal": (
         lambda adapter: adapter.create_portal_session(
@@ -170,7 +181,8 @@ CREATING_CALLS: dict[str, tuple[AdapterCall, dict[str, Any], str]] = {
 }
 OTHER_CALLS: dict[str, AdapterCall] = {
     "find_price": lambda adapter: adapter.find_price(PLAN_PRICE_ID),
-    "find_customer": lambda adapter: adapter.find_customer(USER_ID),
+    "count_copies": lambda adapter: adapter.count_plan_copies(PLAN_ID, PLAN_PRICE_ID),
+    "find_customer": lambda adapter: adapter.find_customer(USER_ID, EMAIL_ADDRESS),
     "list_sessions": lambda adapter: adapter.list_checkout_sessions("cus_1"),
     "get_session": lambda adapter: adapter.get_checkout_session("cs_test_1"),
     "end_session": lambda adapter: adapter.end_checkout_session("cs_test_1"),
@@ -232,6 +244,26 @@ async def test_a_creating_call_has_a_key_from_our_ids(name: str) -> None:
     (request,) = recorded_stripe.requests
     assert request.method == "POST"
     assert request.headers.get("Idempotency-Key") == expected_key
+
+
+@pytest.mark.parametrize("name", ["product", "price", "customer", "session"])
+async def test_a_broken_answer_blocks_a_key_only_for_its_minute(name: str) -> None:
+    call, answer, _ = CREATING_CALLS[name]
+    recorded_stripe = RecordedStripe(
+        *(httpx.Response(200, json=answer) for _ in range(3))
+    )
+
+    await call(recorded_stripe.adapter)
+    recorded_stripe.clock.move_forward(timedelta(seconds=29))
+    await call(recorded_stripe.adapter)
+    recorded_stripe.clock.move_forward(timedelta(seconds=1))
+    await call(recorded_stripe.adapter)
+
+    first_key, same_minute_key, next_minute_key = (
+        request.headers.get("Idempotency-Key") for request in recorded_stripe.requests
+    )
+    assert same_minute_key == first_key
+    assert next_minute_key != first_key
 
 
 @pytest.mark.parametrize("name", CREATING_CALLS)
@@ -516,18 +548,55 @@ async def test_customer_gets_only_the_address_and_our_user_id() -> None:
     }
 
 
+def _build_customer(customer_id: str, user_id: UUID | None) -> dict[str, Any]:
+    metadata = None if user_id is None else {"user_id": str(user_id)}
+    return {"id": customer_id, "object": "customer", "metadata": metadata}
+
+
 @pytest.mark.parametrize(
     ("items", "expected_id"),
-    [((), None), (({"id": "cus_1", "object": "customer"},), "cus_1")],
+    [
+        ([], None),
+        ([_build_customer("cus_other", PLAN_ID), _build_customer("cus_0", None)], None),
+        # Stripe gives the newest first. Every request must take the same one.
+        (
+            [_build_customer("cus_2", USER_ID), _build_customer("cus_1", USER_ID)],
+            "cus_1",
+        ),
+    ],
+    ids=["none", "other-users", "two"],
 )
-async def test_customer_is_found_by_our_user_id(
-    items: tuple[dict[str, Any], ...], expected_id: str | None
+async def test_customer_is_found_in_the_list_by_our_user_id(
+    items: list[dict[str, Any]], expected_id: str | None
 ) -> None:
     recorded_stripe = RecordedStripe(_build_list(*items))
 
-    assert await recorded_stripe.adapter.find_customer(USER_ID) == expected_id
+    customer_id = await recorded_stripe.adapter.find_customer(USER_ID, EMAIL_ADDRESS)
+
+    assert customer_id == expected_id
     (request,) = recorded_stripe.requests
-    assert request.url.params["query"] == f"metadata['user_id']:'{USER_ID}'"
+    # Not the search: it shows a new customer only after about a minute.
+    assert request.url.path == "/v1/customers"
+    assert dict(request.url.params) == {"email": EMAIL_ADDRESS, "limit": "100"}
+
+
+async def test_copies_of_a_plan_are_counted_by_our_ids() -> None:
+    product = {"object": "product", "metadata": {"plan_id": str(PLAN_ID)}}
+    price = PRICE | {"metadata": {"plan_price_id": str(PLAN_PRICE_ID)}}
+    recorded_stripe = RecordedStripe(
+        _build_list(product, product | {"metadata": None}), _build_list(price, price)
+    )
+
+    copies = await recorded_stripe.adapter.count_plan_copies(PLAN_ID, PLAN_PRICE_ID)
+
+    assert copies == (1, 2)
+
+
+async def test_copies_are_never_counted_in_a_part_of_a_list() -> None:
+    recorded_stripe = RecordedStripe(_build_list(has_more=True))
+
+    with pytest.raises(PaymentProviderUnavailableError):
+        await recorded_stripe.adapter.count_plan_copies(PLAN_ID, PLAN_PRICE_ID)
 
 
 async def test_checkout_has_no_trial_and_no_list_of_methods() -> None:
@@ -551,6 +620,7 @@ async def test_checkout_has_no_trial_and_no_list_of_methods() -> None:
     }
     assert session.status == CheckoutSessionStatus.OPEN
     assert session.plan_price_id == PLAN_PRICE_ID
+    assert session.created_at == datetime.fromtimestamp(1_799_913_600, UTC)
     assert session.expires_at == datetime.fromtimestamp(1_800_000_000, UTC)
     assert session.payment_url == PAYMENT_URL
     assert session.payment_method_types == ("card", "paypal")

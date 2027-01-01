@@ -1,8 +1,9 @@
 """A payment provider in memory, for tests. It makes no network call.
 
 It keeps the rules of Stripe that our code relies on: the same key gives the same
-object, the same key with other values is a conflict, and only an open checkout
-session can end.
+answer, also a broken one; the same key with other values is a conflict; a second
+price with the same lookup key is refused; and only an open checkout session can
+end.
 """
 
 import asyncio
@@ -17,6 +18,7 @@ from app.integrations.payment.base import (
     CheckoutSessionStatus,
     NewCheckoutSession,
     PaymentProviderError,
+    PaymentProviderUnavailableError,
     PaymentRequestConflictError,
     PaymentRequestRefusedError,
     ProviderPrice,
@@ -40,6 +42,10 @@ class FakePaymentAdapter:
         running_subscriptions: The subscriptions of each customer. A test fills it.
         portal_requests: The customer, the way back and the click of each link.
         problems: The next errors of a call, by its name. Each is raised once.
+        broken_answers: The calls whose next new key gets the answer `500`, by
+            their name. The value says whether the thing was created after all.
+            The key keeps this answer.
+        key_minute: The minute in every key. A test lets it pass.
         during_call: Runs in the middle of every call and gets its name.
         now: The time of new sessions. A test can change it.
     """
@@ -55,6 +61,8 @@ class FakePaymentAdapter:
         self.running_subscriptions: dict[str, list[RunningSubscription]] = {}
         self.portal_requests: list[tuple[str, str, UUID]] = []
         self.problems: dict[str, list[PaymentProviderError]] = {}
+        self.broken_answers: dict[str, bool] = {}
+        self.key_minute = 0
         self.during_call: Callable[[str], Awaitable[None]] | None = None
         self.now = datetime.now(UTC)
         self._values_and_answers_by_key: dict[str, tuple[object, object]] = {}
@@ -63,8 +71,12 @@ class FakePaymentAdapter:
         """Create the product of a plan, or do nothing when it exists."""
         await self._start_call("create_product")
         product_id = f"plan_{plan_id}"
-        self.products.setdefault(product_id, name)
-        return product_id
+
+        def create() -> str:
+            self.products.setdefault(product_id, name)
+            return product_id
+
+        return self._answer("create_product", f"product-{plan_id}", name, create)
 
     async def find_price(self, plan_price_id: UUID) -> ProviderPrice | None:
         """Find a price that an earlier call has created."""
@@ -74,7 +86,7 @@ class FakePaymentAdapter:
     async def create_monthly_price(
         self, plan_price_id: UUID, *, product_id: str, amount_cents: int, currency: str
     ) -> ProviderPrice:
-        """Create a price, or give the existing one for the same price again."""
+        """Create a price, or give the same one for the same key."""
         await self._start_call("create_monthly_price")
         price = ProviderPrice(
             price_id=f"price_{plan_price_id.hex}",
@@ -84,24 +96,49 @@ class FakePaymentAdapter:
             is_monthly=True,
             is_active=True,
         )
-        return self.prices.setdefault(plan_price_id, price)
 
-    async def find_customer(self, user_id: UUID) -> str | None:
+        def create() -> ProviderPrice:
+            if plan_price_id in self.prices:
+                raise PaymentRequestRefusedError("The lookup key is in use.")
+            self.prices[plan_price_id] = price
+            return price
+
+        return self._answer(
+            "create_monthly_price", f"price-{plan_price_id}", price, create
+        )
+
+    async def count_plan_copies(
+        self, plan_id: UUID, plan_price_id: UUID
+    ) -> tuple[int, int]:
+        """Count the product and the price of a plan."""
+        await self._start_call("count_plan_copies")
+        return (
+            int(f"plan_{plan_id}" in self.products),
+            int(plan_price_id in self.prices),
+        )
+
+    async def find_customer(self, user_id: UUID, email_address: str) -> str | None:
         """Find the customer that an earlier call has created."""
         await self._start_call("find_customer")
-        return self.customer_ids.get(user_id)
+        customer_id = self.customer_ids.get(user_id)
+        known_address = self.customer_email_addresses.get(
+            customer_id or "", email_address
+        )
+        return customer_id if known_address == email_address else None
 
     async def create_customer(self, user_id: UUID, email_address: str) -> str:
         """Create a customer, or give the same one for the same key."""
         await self._start_call("create_customer")
-        key = f"customer-{user_id}"
-        answer = self._find_earlier_answer(key, email_address)
-        if answer is None:
-            answer = f"cus_{len(self.customer_email_addresses) + 1}{user_id.hex}"
-            self._values_and_answers_by_key[key] = (email_address, answer)
-            self.customer_ids[user_id] = answer
-            self.customer_email_addresses[answer] = email_address
-        return cast("str", answer)
+
+        def create() -> str:
+            customer_id = f"cus_{len(self.customer_email_addresses) + 1}{user_id.hex}"
+            self.customer_ids.setdefault(user_id, customer_id)
+            self.customer_email_addresses[customer_id] = email_address
+            return customer_id
+
+        return self._answer(
+            "create_customer", f"customer-{user_id}", email_address, create
+        )
 
     async def list_checkout_sessions(self, customer_id: str) -> list[CheckoutSession]:
         """List the sessions of one customer, the newest first."""
@@ -113,23 +150,28 @@ class FakePaymentAdapter:
     ) -> CheckoutSession:
         """Create a session, or give the same one for the same key."""
         await self._start_call("create_checkout_session")
-        key = f"checkout-{new_session.user_id}-{new_session.previous_session_id}"
-        answer = self._find_earlier_answer(key, new_session)
-        if answer is not None:
-            return cast("CheckoutSession", answer)
-        session_id = f"cs_test_{len(self.new_sessions) + 1}"
-        session = CheckoutSession(
-            session_id=session_id,
-            status=CheckoutSessionStatus.OPEN,
-            plan_price_id=new_session.plan_price_id,
-            expires_at=self.now + FAKE_SESSION_LIFETIME,
-            payment_url=f"https://checkout.stripe.com/c/pay/{session_id}",
-            payment_method_types=("card",),
+
+        def create() -> CheckoutSession:
+            session_id = f"cs_test_{len(self.new_sessions) + 1}"
+            session = CheckoutSession(
+                session_id=session_id,
+                status=CheckoutSessionStatus.OPEN,
+                plan_price_id=new_session.plan_price_id,
+                created_at=self.now,
+                expires_at=self.now + FAKE_SESSION_LIFETIME,
+                payment_url=f"https://checkout.stripe.com/c/pay/{session_id}",
+                payment_method_types=("card",),
+            )
+            self.new_sessions.append(new_session)
+            self.sessions.setdefault(new_session.customer_id, []).insert(0, session)
+            return session
+
+        return self._answer(
+            "create_checkout_session",
+            f"checkout-{new_session.user_id}-{new_session.previous_session_id}",
+            new_session,
+            create,
         )
-        self.new_sessions.append(new_session)
-        self.sessions.setdefault(new_session.customer_id, []).insert(0, session)
-        self._values_and_answers_by_key[key] = (new_session, session)
-        return session
 
     async def get_checkout_session(self, session_id: str) -> CheckoutSession:
         """Read one session as it is now."""
@@ -197,13 +239,25 @@ class FakePaymentAdapter:
         if problems:
             raise problems.pop(0)
 
-    def _find_earlier_answer(self, key: str, values: object) -> object | None:
+    def _answer[Value](
+        self, name: str, our_ids: str, values: object, create: Callable[[], Value]
+    ) -> Value:
+        key = f"{our_ids}-{self.key_minute}"
         if key not in self._values_and_answers_by_key:
-            return None
+            answer: object
+            if name in self.broken_answers:
+                if self.broken_answers.pop(name):
+                    create()
+                answer = PaymentProviderUnavailableError("An answer 500.")
+            else:
+                answer = create()
+            self._values_and_answers_by_key[key] = (values, answer)
         earlier_values, answer = self._values_and_answers_by_key[key]
         if earlier_values != values:
             raise PaymentRequestConflictError("The key was used with other values.")
-        return answer
+        if isinstance(answer, PaymentProviderError):
+            raise answer
+        return cast("Value", answer)
 
     def _find_session(self, session_id: str) -> CheckoutSession:
         return next(

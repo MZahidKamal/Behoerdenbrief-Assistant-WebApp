@@ -2,9 +2,12 @@
 
 Nothing here changes a subscription. Only the webhook does that.
 
-A user must never pay twice. So at most one checkout session of a user is open:
-each session has at most one session after it, because the idempotency key names
-the session before it, and a new one is created only after the old one has ended.
+A user must never pay twice. So at most one link to an open checkout session is
+given to a user. Two clicks at once normally create only one session, because they
+have the same idempotency key. When they fall into two minutes, they have two keys
+and create two. Therefore each request lists the sessions again after its creation,
+and all of them follow one rule: the oldest open session stays, every other one is
+ended. The request that creates last sees all of them.
 No transaction and no lock is open during a call.
 """
 
@@ -178,11 +181,15 @@ async def _get_or_create_customer(
     if paying_user.email_address is None:
         raise RuntimeError("an active account has no email address")
     # An earlier request can have created the customer and then stopped.
-    customer_id = await payment_adapter.find_customer(paying_user.user_id)
+    customer_id = await payment_adapter.find_customer(
+        paying_user.user_id, paying_user.email_address
+    )
     if customer_id is None:
         customer_id = await payment_adapter.create_customer(
             paying_user.user_id, paying_user.email_address
         )
+    # Two requests at once can create two customers. Only the number that is saved
+    # first is ever used, so the other customer never gets a payment page.
     async with open_own_transaction(
         session_factory, lock_timeout=_LOCK_TIMEOUT
     ) as database_session:
@@ -201,9 +208,7 @@ async def _find_or_create_open_session(
     clock: Clock,
 ) -> CheckoutSession | None:
     sessions = await payment_adapter.list_checkout_sessions(customer_id)
-    open_sessions = [
-        session for session in sessions if session.status == CheckoutSessionStatus.OPEN
-    ]
+    open_sessions = _sort_open_sessions(sessions)
     earliest_end = clock.now() + MINIMUM_TIME_LEFT_TO_PAY
     usable_session = next(
         (
@@ -235,7 +240,7 @@ async def _find_or_create_open_session(
         raise SubscriptionAlreadyActiveError
 
     try:
-        new_session = await payment_adapter.create_checkout_session(
+        await payment_adapter.create_checkout_session(
             NewCheckoutSession(
                 user_id=user_id,
                 customer_id=customer_id,
@@ -249,11 +254,41 @@ async def _find_or_create_open_session(
         # Another request of this user has created the next session, for another
         # plan. The next attempt sees it.
         return None
-    # Stripe repeats its first answer for the same key. In the meantime another
-    # request can have ended this session, so its state is read again.
-    current_session = await payment_adapter.get_checkout_session(new_session.session_id)
-    is_open = current_session.status == CheckoutSessionStatus.OPEN
-    return current_session if is_open else None
+    # The answer itself is not used. Stripe repeats its first answer for the same
+    # key, and another request can have ended this session in the meantime.
+    remaining_session = await _keep_only_the_oldest_open_session(
+        payment_adapter, customer_id
+    )
+    if remaining_session is None or remaining_session.plan_price_id != offered_price.id:
+        # Another request was faster, for another plan. The next attempt ends its
+        # session first.
+        return None
+    return remaining_session
+
+
+async def _keep_only_the_oldest_open_session(
+    payment_adapter: PaymentAdapter, customer_id: str
+) -> CheckoutSession | None:
+    # The rule looks only at the sessions and never at the request, so two requests
+    # at once keep the same one and do not end the sessions of each other.
+    open_sessions = _sort_open_sessions(
+        await payment_adapter.list_checkout_sessions(customer_id)
+    )
+    for session in open_sessions[1:]:
+        await _end_session(payment_adapter, session.session_id)
+    return open_sessions[0] if open_sessions else None
+
+
+def _sort_open_sessions(sessions: list[CheckoutSession]) -> list[CheckoutSession]:
+    """Give the open sessions, the oldest first. The id decides in one second."""
+    return sorted(
+        (
+            session
+            for session in sessions
+            if session.status == CheckoutSessionStatus.OPEN
+        ),
+        key=lambda session: (session.created_at, session.session_id),
+    )
 
 
 async def _end_session(payment_adapter: PaymentAdapter, session_id: str) -> None:

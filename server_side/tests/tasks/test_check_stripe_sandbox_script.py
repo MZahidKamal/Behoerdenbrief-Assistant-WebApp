@@ -31,8 +31,10 @@ EMAIL_ADDRESS = "invented-payer@example.test"
 GOOD_OUTPUT = """\
 Prices, first run: 1 created or found, 0 refused, 0 waiting.
 Second run creates nothing: yes
-Stripe gives the same price again: yes
+Stripe knows the saved price: yes
 The amount at Stripe is ours: yes
+At Stripe for this plan: 1 product, 1 price.
+Nothing was created twice: yes
 Payment page opened: yes
 A second click gives the same page: yes
 Exactly one page is open: yes
@@ -108,7 +110,7 @@ def test_check_ends_the_page_also_after_a_problem(
     _save_rows(worker_runtime_on_test_database)
 
     async def fail_at_the_second_click(name: str) -> None:
-        if name == "get_checkout_session":
+        if name == "create_checkout_session":
             stripe.problems["list_running_subscriptions"] = [
                 PaymentProviderUnavailableError("Invented.")
             ]
@@ -135,11 +137,11 @@ def test_check_says_when_a_result_is_wrong(
     listings: list[str] = []
 
     async def lose_the_open_page(name: str) -> None:
-        # As if Stripe did not show the open page after the two clicks. Each click
-        # lists the pages once.
+        # As if Stripe did not show the open page after the two clicks. The first
+        # click lists the pages twice and the second one once.
         if name == "list_checkout_sessions":
             listings.append(name)
-            if len(listings) > 2:
+            if len(listings) > 3:
                 stripe.sessions.clear()
 
     stripe.during_call = lose_the_open_page
@@ -184,16 +186,57 @@ def test_check_shows_only_the_short_code_of_a_problem(
 ) -> None:
     _save_rows(worker_runtime_on_test_database)
 
-    async def refuse_the_repeated_price(name: str) -> None:
-        if name == "create_monthly_price" and stripe.prices:
+    async def refuse_the_look_at_the_price(name: str) -> None:
+        if name == "find_price" and stripe.prices:
             raise PaymentAccountRefusedError("Invented.", error_code="invented_code")
 
-    stripe.during_call = refuse_the_repeated_price
+    stripe.during_call = refuse_the_look_at_the_price
 
     exit_code = check_stripe_sandbox.main()
 
     assert exit_code == 1
     assert capsys.readouterr().err == "Stopped: Invented. Code: invented_code.\n"
+
+
+@pytest.mark.parametrize("copies", [(2, 1), (1, 2), (1, 0)])
+def test_check_sees_when_something_exists_twice(
+    copies: tuple[int, int],
+    stripe: FakePaymentAdapter,
+    worker_runtime_on_test_database: SecretStr,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _save_rows(worker_runtime_on_test_database)
+
+    async def count_copies(*_ids: object) -> tuple[int, int]:
+        return copies
+
+    monkeypatch.setattr(stripe, "count_plan_copies", count_copies)
+
+    exit_code = check_stripe_sandbox.main()
+
+    assert exit_code == 1
+    assert "Nothing was created twice: NO" in capsys.readouterr().out
+
+
+def test_check_says_in_one_line_that_the_database_is_missing(
+    stripe: FakePaymentAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Nothing listens on this port.
+    closed_address = SecretStr("postgresql+asyncpg://invented@127.0.0.1:1/invented")
+    _use_settings(monkeypatch, database_url=closed_address)
+
+    exit_code = check_stripe_sandbox.main()
+
+    assert exit_code == 1
+    assert capsys.readouterr() == (
+        "",
+        "Stopped: The database cannot be reached. Run this check inside the "
+        "container of the server.\n",
+    )
+    assert stripe.calls == []
 
 
 @pytest.mark.parametrize(
