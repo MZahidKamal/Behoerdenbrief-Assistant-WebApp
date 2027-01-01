@@ -63,6 +63,10 @@ from app.integrations.google_cloud import close_google_cloud_clients
 from app.integrations.leaked_passwords.have_i_been_pwned import (
     HaveIBeenPwnedLeakedPasswordChecker,
 )
+from app.integrations.payment.stripe_payment import (
+    create_payment_adapter,
+    warn_when_payments_are_off,
+)
 from app.integrations.storage.supabase import SupabaseStorageAdapter
 from app.mcp_server.browser_block import MCP_PATH, McpBrowserBlockMiddleware
 from app.mcp_server.http_endpoint import McpHttpEndpoint, McpTrailingSlashEndpoint
@@ -148,6 +152,7 @@ def create_app() -> FastAPI:
         start_error_reports(settings, part="api", clock=application.state.clock)
         warn_when_error_reports_are_off(settings)
         warn_when_email_is_off(settings)
+        warn_when_payments_are_off(settings)
 
         # Each step runs even when the one before fails. The MCP server ends
         # first, because its calls use the connections. The error reports end
@@ -277,6 +282,11 @@ def create_app() -> FastAPI:
     # Without the VAPID keys nobody can subscribe. The API never sends a push
     # message, so it needs only this answer and not the keys (MEMORY D-377).
     application.state.is_web_push_available = settings.vapid_public_key is not None
+
+    # One adapter for the payments, or `None` when they are off. Creating it makes
+    # no call. Stripe sends the user back to this address of our frontend.
+    application.state.payment_adapter = create_payment_adapter(settings)
+    application.state.frontend_base_url = settings.frontend_base_url
 
     # Count every request per IP address (SECURITY §11). The first middleware
     # added is the innermost one. So CORS answers a preflight before it and

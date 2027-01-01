@@ -1,0 +1,662 @@
+"""Unit tests: the Stripe adapter with a fake transport (ARCHITECTURE §8)."""
+
+import ast
+import asyncio
+import logging
+import os
+import subprocess
+import sys
+import traceback
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs
+from uuid import UUID
+
+import allure
+import httpx
+import pytest
+import stripe
+from pydantic import SecretStr
+
+import app
+from app.integrations.payment import stripe_http_client
+from app.integrations.payment.base import (
+    CheckoutSessionStatus,
+    NewCheckoutSession,
+    PaymentAccountRefusedError,
+    PaymentAdapter,
+    PaymentObjectNotFoundError,
+    PaymentProviderError,
+    PaymentProviderUnavailableError,
+    PaymentRequestConflictError,
+    PaymentRequestRefusedError,
+)
+from app.integrations.payment.fake import FakePaymentAdapter
+from app.integrations.payment.stripe_payment import StripePaymentAdapter
+
+pytestmark = [allure.feature("server"), allure.story("ARCHITECTURE §8")]
+
+# Built from two parts, so no scanner takes it for a real key.
+SECRET_KEY = "sk_test_" + "inventedKey0123"
+USER_ID = UUID("11111111-1111-4111-8111-111111111111")
+PLAN_ID = UUID("22222222-2222-4222-8222-222222222222")
+PLAN_PRICE_ID = UUID("33333333-3333-4333-8333-333333333333")
+CLICK_ID = UUID("44444444-4444-4444-8444-444444444444")
+EMAIL_ADDRESS = "invented-user@example.com"
+RETURN_URL = "https://app.example/subscription"
+PAYMENT_URL = "https://checkout.stripe.com/c/pay/cs_test_1#private-part"
+STRIPE_TEXT = f"Invented text about {EMAIL_ADDRESS} and {SECRET_KEY}"
+
+PRICE: dict[str, Any] = {
+    "id": "price_1",
+    "object": "price",
+    "active": True,
+    "currency": "eur",
+    "product": f"plan_{PLAN_ID}",
+    "recurring": {"interval": "month", "interval_count": 1},
+    "unit_amount": 999,
+}
+SESSION: dict[str, Any] = {
+    "id": "cs_test_1",
+    "object": "checkout.session",
+    "expires_at": 1_800_000_000,
+    "metadata": {"plan_price_id": str(PLAN_PRICE_ID)},
+    "payment_method_types": ["card", "paypal"],
+    "status": "open",
+    "url": PAYMENT_URL,
+}
+NEW_SESSION = NewCheckoutSession(
+    user_id=USER_ID,
+    customer_id="cus_1",
+    plan_price_id=PLAN_PRICE_ID,
+    provider_price_id="price_1",
+    previous_session_id="cs_test_0",
+    return_url=RETURN_URL,
+)
+
+type Answer = httpx.Response | Exception
+type AdapterCall = Callable[[StripePaymentAdapter], Awaitable[object]]
+
+
+class RecordedStripe:
+    """Gives the answers in order and keeps every request."""
+
+    def __init__(self, *answers: Answer) -> None:
+        self._answers = list(answers)
+        self.requests: list[httpx.Request] = []
+        self.adapter = StripePaymentAdapter(
+            SecretStr(SECRET_KEY), http_transport=httpx.MockTransport(self._answer)
+        )
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        answer = self._answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def read_form(self) -> dict[str, list[str]]:
+        """Read the body of the only request."""
+        (request,) = self.requests
+        return parse_qs(request.content.decode(), strict_parsing=True)
+
+
+def _build_list(*items: dict[str, Any]) -> httpx.Response:
+    return httpx.Response(200, json={"object": "list", "data": items, "url": "/v1/x"})
+
+
+def _build_error(
+    status_code: int,
+    error_code: str | None = None,
+    error_type: str = "invalid_request_error",
+) -> httpx.Response:
+    return httpx.Response(
+        status_code,
+        headers={"Request-Id": "req_Invented1"},
+        json={
+            "error": {"type": error_type, "code": error_code, "message": STRIPE_TEXT}
+        },
+    )
+
+
+@pytest.fixture(autouse=True)
+def _do_not_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def do_not_wait(_client: object, _seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr(stripe_http_client.StripeHttpClient, "sleep_async", do_not_wait)
+
+
+CREATING_CALLS: dict[str, tuple[AdapterCall, dict[str, Any], str]] = {
+    "product": (
+        lambda adapter: adapter.create_product(PLAN_ID, "Basic"),
+        {"id": f"plan_{PLAN_ID}", "object": "product"},
+        f"product-{PLAN_ID}",
+    ),
+    "price": (
+        lambda adapter: adapter.create_monthly_price(
+            PLAN_PRICE_ID, product_id="plan_1", amount_cents=999, currency="EUR"
+        ),
+        PRICE,
+        f"price-{PLAN_PRICE_ID}",
+    ),
+    "customer": (
+        lambda adapter: adapter.create_customer(USER_ID, EMAIL_ADDRESS),
+        {"id": "cus_1", "object": "customer"},
+        f"customer-{USER_ID}",
+    ),
+    "session": (
+        lambda adapter: adapter.create_checkout_session(NEW_SESSION),
+        SESSION,
+        f"checkout-{USER_ID}-after-cs_test_0",
+    ),
+    "portal": (
+        lambda adapter: adapter.create_portal_session(
+            "cus_1", return_url=RETURN_URL, click_id=CLICK_ID
+        ),
+        {
+            "id": "bps_1",
+            "object": "billing_portal.session",
+            "url": "https://billing.stripe.com/p/session/1",
+        },
+        f"portal-{CLICK_ID}",
+    ),
+}
+OTHER_CALLS: dict[str, AdapterCall] = {
+    "find_price": lambda adapter: adapter.find_price(PLAN_PRICE_ID),
+    "find_customer": lambda adapter: adapter.find_customer(USER_ID),
+    "list_sessions": lambda adapter: adapter.list_checkout_sessions("cus_1"),
+    "get_session": lambda adapter: adapter.get_checkout_session("cs_test_1"),
+    "end_session": lambda adapter: adapter.end_checkout_session("cs_test_1"),
+    "subscriptions": lambda adapter: adapter.list_running_subscriptions("cus_1"),
+}
+ALL_CALLS = {name: call for name, (call, _, _) in CREATING_CALLS.items()} | OTHER_CALLS
+
+
+def test_both_adapters_match_the_interface() -> None:
+    assert isinstance(RecordedStripe().adapter, PaymentAdapter)
+    assert isinstance(FakePaymentAdapter(), PaymentAdapter)
+
+
+def test_only_the_payment_package_imports_stripe() -> None:
+    app_folder = Path(app.__file__).parent
+    importing_files = set()
+    for file in app_folder.rglob("*.py"):
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                names = [node.module or ""]
+            if any(name.split(".")[0] == "stripe" for name in names):
+                importing_files.add(file.relative_to(app_folder).parent.as_posix())
+
+    assert importing_files == {"integrations/payment"}
+
+
+def test_there_is_no_global_key_and_no_telemetry() -> None:
+    RecordedStripe()
+
+    assert stripe.api_key is None
+    assert stripe.enable_telemetry is False
+
+
+async def test_a_request_has_only_the_needed_headers() -> None:
+    recorded_stripe = RecordedStripe(_build_list(), _build_list())
+
+    # Numbers about the first call would be in the second one.
+    await recorded_stripe.adapter.find_price(PLAN_PRICE_ID)
+    await recorded_stripe.adapter.find_price(PLAN_PRICE_ID)
+
+    request = recorded_stripe.requests[1]
+    assert request.url.host == "api.stripe.com"
+    assert request.headers["Stripe-Version"] == "2026-12-16.endive"
+    assert request.headers["Authorization"] == f"Bearer {SECRET_KEY}"
+    assert request.headers["User-Agent"] == "Stripe/v1 PythonBindings/17.2.0"
+    assert not [name for name in request.headers if name.startswith("x-stripe")]
+
+
+@pytest.mark.parametrize("name", CREATING_CALLS)
+async def test_a_creating_call_has_a_key_from_our_ids(name: str) -> None:
+    call, answer, expected_key = CREATING_CALLS[name]
+    recorded_stripe = RecordedStripe(httpx.Response(200, json=answer))
+
+    await call(recorded_stripe.adapter)
+
+    (request,) = recorded_stripe.requests
+    assert request.method == "POST"
+    assert request.headers.get("Idempotency-Key") == expected_key
+
+
+@pytest.mark.parametrize("name", CREATING_CALLS)
+async def test_a_creating_call_is_repeated_with_the_same_key(name: str) -> None:
+    call, answer, expected_key = CREATING_CALLS[name]
+    recorded_stripe = RecordedStripe(
+        httpx.ConnectError("invented"),
+        _build_error(409, "idempotency_key_in_use", "idempotency_error"),
+        httpx.Response(200, json=answer),
+    )
+
+    await call(recorded_stripe.adapter)
+
+    requests = recorded_stripe.requests
+    assert [request.headers.get("Idempotency-Key") for request in requests] == (
+        [expected_key] * 3
+    )
+    assert len({request.content for request in requests}) == 1
+
+
+@pytest.mark.parametrize("name", OTHER_CALLS)
+async def test_a_call_without_our_key_is_never_repeated(name: str) -> None:
+    recorded_stripe = RecordedStripe(_build_error(500), _build_list())
+
+    with pytest.raises(PaymentProviderUnavailableError):
+        await OTHER_CALLS[name](recorded_stripe.adapter)
+
+    assert len(recorded_stripe.requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("answer", "error_class"),
+    [
+        (httpx.ConnectError("invented"), PaymentProviderUnavailableError),
+        (httpx.ReadTimeout("invented"), PaymentProviderUnavailableError),
+        (_build_error(409, "lock_timeout"), PaymentProviderUnavailableError),
+        (_build_error(429, "rate_limit"), PaymentProviderUnavailableError),
+        (_build_error(500, None, "api_error"), PaymentProviderUnavailableError),
+        (_build_error(503, None, "api_error"), PaymentProviderUnavailableError),
+        (httpx.Response(200, text="no json"), PaymentProviderUnavailableError),
+        (httpx.Response(302), PaymentProviderUnavailableError),
+        (_build_error(401), PaymentAccountRefusedError),
+        (_build_error(403, "account_invalid"), PaymentAccountRefusedError),
+        (_build_error(404), PaymentObjectNotFoundError),
+        (_build_error(400, "resource_missing"), PaymentObjectNotFoundError),
+        (_build_error(400, "parameter_missing"), PaymentRequestRefusedError),
+        (_build_error(402, "card_declined", "card_error"), PaymentRequestRefusedError),
+        (_build_error(400, None, "idempotency_error"), PaymentRequestConflictError),
+    ],
+)
+async def test_each_problem_becomes_our_own_error(
+    answer: Answer, error_class: type[PaymentProviderError]
+) -> None:
+    recorded_stripe = RecordedStripe(answer)
+
+    with pytest.raises(PaymentProviderError) as error_information:
+        await recorded_stripe.adapter.find_price(PLAN_PRICE_ID)
+
+    assert type(error_information.value) is error_class
+
+
+@pytest.mark.parametrize("name", ALL_CALLS)
+async def test_no_log_and_no_error_shows_a_private_value(
+    name: str, caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    recorded_stripe = RecordedStripe(_build_error(400, "parameter_missing"))
+
+    with (
+        caplog.at_level(logging.DEBUG, logger="app"),
+        pytest.raises(PaymentRequestRefusedError) as error_information,
+    ):
+        await ALL_CALLS[name](recorded_stripe.adapter)
+
+    error = error_information.value
+    assert error.error_code == "parameter_missing"
+    assert error.provider_request_id == "req_Invented1"
+    # Nothing of the package hangs on our error, so no report can read it.
+    assert error.__cause__ is None
+    assert error.__context__ is None
+    (record,) = caplog.records
+    assert vars(record).get("provider_request_id") == "req_Invented1"
+    shown_text = "".join(
+        [
+            *traceback.format_exception(error),
+            repr(error),
+            *(str(value) for value in vars(record).values()),
+            *capsys.readouterr(),
+        ]
+    )
+    for private_value in (SECRET_KEY, EMAIL_ADDRESS, "Invented text", "cus_1"):
+        assert private_value not in shown_text
+
+
+async def test_a_strange_code_reaches_no_log(caplog: pytest.LogCaptureFixture) -> None:
+    answer = httpx.Response(
+        400,
+        headers={"Request-Id": EMAIL_ADDRESS},
+        json={"error": {"type": "invalid_request_error", "code": EMAIL_ADDRESS}},
+    )
+    recorded_stripe = RecordedStripe(answer)
+
+    with (
+        caplog.at_level(logging.DEBUG, logger="app"),
+        pytest.raises(PaymentRequestRefusedError) as error_information,
+    ):
+        await recorded_stripe.adapter.find_price(PLAN_PRICE_ID)
+
+    assert error_information.value.error_code is None
+    assert error_information.value.provider_request_id is None
+    (record,) = caplog.records
+    assert EMAIL_ADDRESS not in str(vars(record))
+
+
+def test_stripe_log_in_the_environment_prints_nothing() -> None:
+    # The package reads the variable at its import, so this needs a new process.
+    program = f"""
+import asyncio, httpx
+from uuid import uuid4
+from pydantic import SecretStr
+from app.integrations.payment.stripe_payment import StripePaymentAdapter
+answer = {{"id": "cus_1", "object": "customer", "email": "{EMAIL_ADDRESS}"}}
+transport = httpx.MockTransport(lambda request: httpx.Response(200, json=answer))
+adapter = StripePaymentAdapter(SecretStr("{SECRET_KEY}"), http_transport=transport)
+print(asyncio.run(adapter.create_customer(uuid4(), "{EMAIL_ADDRESS}")))
+"""
+    finished_process = subprocess.run(  # noqa: S603  (our own fixed program)
+        [sys.executable, "-c", program],
+        env=os.environ | {"STRIPE_LOG": "debug"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert finished_process.stdout.split() == ["cus_1"]
+    # Every log line of the package starts with `message=`. It can also print one
+    # fixed line at its import, which depends on who started the process.
+    assert "message=" not in finished_process.stderr
+    assert EMAIL_ADDRESS not in finished_process.stderr
+
+
+async def test_a_slow_answer_ends_at_the_time_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def answer_never(_request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(60)
+        raise AssertionError("the time limit did not work")
+
+    monkeypatch.setattr(stripe_http_client, "STRIPE_REQUEST_TIMEOUT_SECONDS", 0.05)
+    adapter = StripePaymentAdapter(
+        SecretStr(SECRET_KEY), http_transport=httpx.MockTransport(answer_never)
+    )
+
+    async with asyncio.timeout(5):
+        with pytest.raises(PaymentProviderUnavailableError):
+            await adapter.find_price(PLAN_PRICE_ID)
+
+
+async def test_a_very_long_answer_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(stripe_http_client, "MAXIMUM_ANSWER_LENGTH", 10)
+    recorded_stripe = RecordedStripe(_build_list())
+
+    with pytest.raises(PaymentProviderUnavailableError):
+        await recorded_stripe.adapter.find_price(PLAN_PRICE_ID)
+
+
+async def test_the_client_sends_only_to_the_stripe_api() -> None:
+    requests: list[httpx.Request] = []
+
+    def record_request(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return _build_list()
+
+    client = stripe_http_client.StripeHttpClient(httpx.MockTransport(record_request))
+
+    for address in ("http://api.stripe.com/v1/x", "https://files.stripe.com/v1/x"):
+        with pytest.raises(stripe.APIConnectionError):
+            await client.request_async("GET", address, {})
+
+    assert requests == []
+    await client.close_async()
+
+
+async def test_product_gets_our_own_id_and_the_plan_name() -> None:
+    recorded_stripe = RecordedStripe(
+        httpx.Response(200, json={"id": f"plan_{PLAN_ID}", "object": "product"})
+    )
+
+    product_id = await recorded_stripe.adapter.create_product(PLAN_ID, "Basic")
+
+    assert product_id == f"plan_{PLAN_ID}"
+    assert recorded_stripe.read_form() == {
+        "id": [product_id],
+        "name": ["Basic"],
+        "metadata[plan_id]": [str(PLAN_ID)],
+    }
+
+
+async def test_an_existing_product_is_used_again() -> None:
+    recorded_stripe = RecordedStripe(_build_error(400, "resource_already_exists"))
+
+    product_id = await recorded_stripe.adapter.create_product(PLAN_ID, "Basic")
+
+    assert product_id == f"plan_{PLAN_ID}"
+
+
+async def test_price_has_whole_cents_and_our_lookup_key() -> None:
+    recorded_stripe = RecordedStripe(httpx.Response(200, json=PRICE))
+
+    price = await recorded_stripe.adapter.create_monthly_price(
+        PLAN_PRICE_ID, product_id="plan_1", amount_cents=999, currency="EUR"
+    )
+
+    assert recorded_stripe.read_form() == {
+        "product": ["plan_1"],
+        "unit_amount": ["999"],
+        "currency": ["eur"],
+        "recurring[interval]": ["month"],
+        "recurring[interval_count]": ["1"],
+        "lookup_key": [f"plan_price_{PLAN_PRICE_ID}"],
+        "metadata[plan_price_id]": [str(PLAN_PRICE_ID)],
+    }
+    assert price.price_id == "price_1"
+    assert (price.amount_cents, price.currency) == (999, "EUR")
+    assert price.is_monthly
+    assert price.is_active
+
+
+@pytest.mark.parametrize(
+    "recurring",
+    [
+        None,
+        {"interval": "year", "interval_count": 1},
+        {"interval": "month", "interval_count": 3},
+    ],
+)
+async def test_a_price_with_another_interval_is_not_monthly(
+    recurring: dict[str, Any] | None,
+) -> None:
+    recorded_stripe = RecordedStripe(_build_list(PRICE | {"recurring": recurring}))
+
+    price = await recorded_stripe.adapter.find_price(PLAN_PRICE_ID)
+
+    assert price is not None
+    assert not price.is_monthly
+
+
+async def test_a_missing_price_is_none() -> None:
+    recorded_stripe = RecordedStripe(_build_list())
+
+    assert await recorded_stripe.adapter.find_price(PLAN_PRICE_ID) is None
+    (request,) = recorded_stripe.requests
+    assert list(request.url.params.values()) == [f"plan_price_{PLAN_PRICE_ID}", "1"]
+
+
+async def test_customer_gets_only_the_address_and_our_user_id() -> None:
+    recorded_stripe = RecordedStripe(
+        httpx.Response(200, json={"id": "cus_1", "object": "customer"})
+    )
+
+    customer_id = await recorded_stripe.adapter.create_customer(USER_ID, EMAIL_ADDRESS)
+
+    assert customer_id == "cus_1"
+    assert recorded_stripe.read_form() == {
+        "email": [EMAIL_ADDRESS],
+        "metadata[user_id]": [str(USER_ID)],
+    }
+
+
+@pytest.mark.parametrize(
+    ("items", "expected_id"),
+    [((), None), (({"id": "cus_1", "object": "customer"},), "cus_1")],
+)
+async def test_customer_is_found_by_our_user_id(
+    items: tuple[dict[str, Any], ...], expected_id: str | None
+) -> None:
+    recorded_stripe = RecordedStripe(_build_list(*items))
+
+    assert await recorded_stripe.adapter.find_customer(USER_ID) == expected_id
+    (request,) = recorded_stripe.requests
+    assert request.url.params["query"] == f"metadata['user_id']:'{USER_ID}'"
+
+
+async def test_checkout_has_no_trial_and_no_list_of_methods() -> None:
+    recorded_stripe = RecordedStripe(httpx.Response(200, json=SESSION))
+
+    session = await recorded_stripe.adapter.create_checkout_session(NEW_SESSION)
+
+    # The full body: a new field, for example a trial, makes this test fail.
+    assert recorded_stripe.read_form() == {
+        "mode": ["subscription"],
+        "customer": ["cus_1"],
+        "line_items[0][price]": ["price_1"],
+        "line_items[0][quantity]": ["1"],
+        "success_url": [RETURN_URL],
+        "cancel_url": [RETURN_URL],
+        "metadata[user_id]": [str(USER_ID)],
+        "metadata[plan_price_id]": [str(PLAN_PRICE_ID)],
+        "subscription_data[metadata][user_id]": [str(USER_ID)],
+        "subscription_data[metadata][plan_price_id]": [str(PLAN_PRICE_ID)],
+        "adaptive_pricing[enabled]": ["false"],
+    }
+    assert session.status == CheckoutSessionStatus.OPEN
+    assert session.plan_price_id == PLAN_PRICE_ID
+    assert session.expires_at == datetime.fromtimestamp(1_800_000_000, UTC)
+    assert session.payment_url == PAYMENT_URL
+    assert session.payment_method_types == ("card", "paypal")
+    assert PAYMENT_URL not in repr(session)
+
+
+async def test_sessions_keep_their_order_and_state() -> None:
+    complete = SESSION | {"id": "cs_test_2", "status": "complete", "url": None}
+    foreign = SESSION | {"id": "cs_test_0", "status": "expired", "metadata": None}
+    recorded_stripe = RecordedStripe(_build_list(complete, SESSION, foreign))
+
+    sessions = await recorded_stripe.adapter.list_checkout_sessions("cus_1")
+
+    assert [
+        (session.session_id, session.status, session.plan_price_id)
+        for session in sessions
+    ] == [
+        ("cs_test_2", CheckoutSessionStatus.COMPLETE, PLAN_PRICE_ID),
+        ("cs_test_1", CheckoutSessionStatus.OPEN, PLAN_PRICE_ID),
+        ("cs_test_0", CheckoutSessionStatus.EXPIRED, None),
+    ]
+    assert sessions[2].payment_url is None
+    (request,) = recorded_stripe.requests
+    assert request.url.params["customer"] == "cus_1"
+
+
+async def test_a_session_is_read_and_ended_by_its_id() -> None:
+    recorded_stripe = RecordedStripe(
+        httpx.Response(200, json=SESSION), httpx.Response(200, json=SESSION)
+    )
+
+    session = await recorded_stripe.adapter.get_checkout_session("cs_test_1")
+    await recorded_stripe.adapter.end_checkout_session("cs_test_1")
+
+    assert session.session_id == "cs_test_1"
+    assert [
+        (request.method, request.url.path) for request in recorded_stripe.requests
+    ] == [
+        ("GET", "/v1/checkout/sessions/cs_test_1"),
+        ("POST", "/v1/checkout/sessions/cs_test_1/expire"),
+    ]
+
+
+async def test_every_state_that_has_not_ended_counts_as_running() -> None:
+    statuses = [
+        "active",
+        "past_due",
+        "trialing",
+        "unpaid",
+        "paused",
+        "incomplete",
+        "a_new_state",
+        "canceled",
+        "incomplete_expired",
+    ]
+    recorded_stripe = RecordedStripe(
+        _build_list(
+            *(
+                {"id": f"sub_{status}", "object": "subscription", "status": status}
+                for status in statuses
+            )
+        )
+    )
+
+    subscriptions = await recorded_stripe.adapter.list_running_subscriptions("cus_1")
+
+    assert [subscription.status for subscription in subscriptions] == statuses[:7]
+    (request,) = recorded_stripe.requests
+    assert dict(request.url.params) == {"customer": "cus_1", "limit": "100"}
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        None,
+        "http://checkout.stripe.com/c/pay/1",
+        "https://checkout.stripe.com.example/c/pay/1",
+        "https://billing.stripe.com/p/session/1",
+        "https://checkout.stripe.com@example.com/c/pay/1",
+        "https://user@checkout.stripe.com/c/pay/1",
+        "https://checkout.stripe.com:8443/c/pay/1",
+        "https://checkout.stripe.com/c/\npay",
+        "javascript:alert(1)",
+    ],
+)
+async def test_a_wrong_checkout_link_is_refused(link: str | None) -> None:
+    recorded_stripe = RecordedStripe(httpx.Response(200, json=SESSION | {"url": link}))
+
+    with pytest.raises(PaymentProviderUnavailableError):
+        await recorded_stripe.adapter.create_checkout_session(NEW_SESSION)
+
+
+@pytest.mark.parametrize(
+    "link", ["https://checkout.stripe.com/1", "http://billing.stripe.com/1", None]
+)
+async def test_a_wrong_portal_link_is_refused(link: str | None) -> None:
+    recorded_stripe = RecordedStripe(
+        httpx.Response(200, json={"object": "billing_portal.session", "url": link})
+    )
+
+    with pytest.raises(PaymentProviderUnavailableError):
+        await recorded_stripe.adapter.create_portal_session(
+            "cus_1", return_url=RETURN_URL, click_id=CLICK_ID
+        )
+
+
+async def test_portal_gives_the_link_and_gets_our_way_back() -> None:
+    call, answer, _ = CREATING_CALLS["portal"]
+    recorded_stripe = RecordedStripe(httpx.Response(200, json=answer))
+
+    assert await call(recorded_stripe.adapter) == answer["url"]
+    assert recorded_stripe.read_form() == {
+        "customer": ["cus_1"],
+        "return_url": [RETURN_URL],
+    }
+
+
+@pytest.mark.parametrize(
+    "changed_values",
+    [{"id": None}, {"id": ""}, {"currency": None}, {"product": {"id": "plan_1"}}],
+)
+async def test_a_price_with_an_unknown_form_is_refused(
+    changed_values: dict[str, Any],
+) -> None:
+    recorded_stripe = RecordedStripe(_build_list(PRICE | changed_values))
+
+    with pytest.raises(PaymentProviderUnavailableError):
+        await recorded_stripe.adapter.find_price(PLAN_PRICE_ID)

@@ -97,6 +97,10 @@ os.environ["SUPABASE_PUBLISHABLE_KEY"] = TEST_SUPABASE_PUBLISHABLE_KEY
 # file would be used.
 os.environ["SENTRY_DSN"] = " "
 
+# The same for the key of Stripe: no test may ever call Stripe with the key of a
+# local `.env` file.
+os.environ["STRIPE_SECRET_KEY"] = " "  # noqa: S105  (it means "off")
+
 # These imports come after the settings above (APP_ENV must be set first).
 from app.core.config import load_settings  # noqa: E402
 from app.core.database import (  # noqa: E402

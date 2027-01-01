@@ -28,6 +28,7 @@ from app.core.error_reports import (
     warn_when_error_reports_are_off,
 )
 from app.integrations.email.mailjet import warn_when_email_is_off
+from app.integrations.payment.stripe_payment import warn_when_payments_are_off
 
 
 class _NamedTask(Protocol):
@@ -55,6 +56,8 @@ def _warn_once_in_main_process(**signal_arguments: object) -> None:
     warn_when_error_reports_are_off(get_settings())
     # The same kind of start warning. The worker sends all emails.
     warn_when_email_is_off(get_settings())
+    # The worker creates the prices.
+    warn_when_payments_are_off(get_settings())
 
 
 def _start_in_new_process(**signal_arguments: object) -> None:

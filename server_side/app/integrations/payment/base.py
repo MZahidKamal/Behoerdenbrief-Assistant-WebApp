@@ -1,0 +1,317 @@
+"""The interface for payments (ARCHITECTURE §8).
+
+The interface knows only our own ids, whole cents and the ids of the provider. It
+takes the email address of a user for one call and never a name, a date of birth
+or a postal address.
+
+Every call that creates something has an idempotency key made from our own ids. The
+provider keeps such a key for about a day. After that, a product has our own id, a
+price has our lookup key, and a customer has our user id, so each one is found
+again before a second one is created.
+"""
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import StrEnum
+from typing import Protocol, runtime_checkable
+from uuid import UUID
+
+from app.core.exceptions import TemporaryError
+
+
+class PaymentProviderError(Exception):
+    """Base class for all problems with the payment provider.
+
+    The text is always our own. It never holds the key, an address, a link or a
+    text of the provider.
+
+    Args:
+        message: Our own text.
+        error_code: The short code of the provider, already checked.
+        provider_request_id: The id of the request at the provider, already
+            checked. It helps to find the request in the dashboard.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        error_code: str | None = None,
+        provider_request_id: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.error_code = error_code
+        self.provider_request_id = provider_request_id
+
+
+class PaymentProviderUnavailableError(PaymentProviderError, TemporaryError):
+    """The provider cannot be reached, is busy or gave an answer that is broken.
+
+    Nobody knows whether the call had an effect. The same call with the same ids
+    is safe.
+    """
+
+
+class PaymentRequestRefusedError(PaymentProviderError):
+    """The provider refuses the values of this call. The same call fails again."""
+
+
+class PaymentAccountRefusedError(PaymentProviderError):
+    """The key is wrong, or our account may not do this. Every call fails."""
+
+
+class PaymentObjectNotFoundError(PaymentProviderError):
+    """The provider does not know an object that the call names."""
+
+
+class PaymentRequestConflictError(PaymentProviderError):
+    """The idempotency key was used before, with other values.
+
+    So another call with the same ids came first. The caller looks at what exists
+    now.
+    """
+
+
+class CheckoutSessionStatus(StrEnum):
+    """The state of a checkout session.
+
+    A session that is not open can never become open again.
+    """
+
+    OPEN = "open"
+    COMPLETE = "complete"
+    EXPIRED = "expired"
+
+
+@dataclass(frozen=True, kw_only=True)
+class ProviderPrice:
+    """One price that the provider knows.
+
+    Attributes:
+        price_id: The id of the price at the provider.
+        product_id: The id of its product at the provider.
+        amount_cents: The amount in whole cents, or `None` when the price has no
+            fixed amount.
+        currency: The currency in capital letters, for example `EUR`.
+        is_monthly: Whether the price is paid once in every month.
+        is_active: Whether the price can still be sold.
+    """
+
+    price_id: str
+    product_id: str
+    amount_cents: int | None
+    currency: str
+    is_monthly: bool
+    is_active: bool
+
+
+@dataclass(frozen=True, kw_only=True)
+class NewCheckoutSession:
+    """What a new checkout session needs.
+
+    Attributes:
+        user_id: The user who wants to pay.
+        customer_id: The id of this user at the provider.
+        plan_price_id: Our price.
+        provider_price_id: The id of the same price at the provider.
+        previous_session_id: The newest older session of this customer, or `None`.
+            It is a part of the idempotency key: each session has at most one
+            session that comes after it.
+        return_url: Where the user comes back to, after a payment or without one.
+    """
+
+    user_id: UUID
+    customer_id: str
+    plan_price_id: UUID
+    provider_price_id: str
+    previous_session_id: str | None
+    return_url: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class CheckoutSession:
+    """One checkout session of a customer.
+
+    Attributes:
+        session_id: The id of the session at the provider.
+        status: The state of the session.
+        plan_price_id: Our price, or `None` when the session is not from our app.
+        expires_at: When the session ends by itself.
+        payment_url: The checked link to the payment page. Only an open session
+            has one. Whoever has the link can see the address of the user.
+        payment_method_types: The kinds of payment that the provider offers.
+    """
+
+    session_id: str
+    status: CheckoutSessionStatus
+    plan_price_id: UUID | None
+    expires_at: datetime
+    payment_url: str | None = field(repr=False)
+    payment_method_types: tuple[str, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class RunningSubscription:
+    """One subscription that can still take money or give access.
+
+    Attributes:
+        subscription_id: The id of the subscription at the provider.
+        status: The state in the words of the provider.
+    """
+
+    subscription_id: str
+    status: str
+
+
+@runtime_checkable
+class PaymentAdapter(Protocol):
+    """Talks to the payment provider.
+
+    Every method can raise `PaymentProviderUnavailableError`,
+    `PaymentRequestRefusedError`, `PaymentAccountRefusedError` and
+    `PaymentObjectNotFoundError`. A method that creates something can also raise
+    `PaymentRequestConflictError`.
+    """
+
+    async def create_product(self, plan_id: UUID, name: str) -> str:
+        """Create the product of a plan, or do nothing when it exists.
+
+        Args:
+            plan_id: Our plan. The id of the product is made from it.
+            name: The name that the user sees on the payment page.
+
+        Returns:
+            The id of the product.
+        """
+        ...
+
+    async def find_price(self, plan_price_id: UUID) -> ProviderPrice | None:
+        """Find a price that an earlier call has created.
+
+        Args:
+            plan_price_id: Our price.
+
+        Returns:
+            The price, or `None` when the provider does not know it.
+        """
+        ...
+
+    async def create_monthly_price(
+        self, plan_price_id: UUID, *, product_id: str, amount_cents: int, currency: str
+    ) -> ProviderPrice:
+        """Create a price that is paid once in every month.
+
+        Args:
+            plan_price_id: Our price.
+            product_id: The product at the provider.
+            amount_cents: The amount in whole cents.
+            currency: The currency, for example `EUR`.
+
+        Returns:
+            The new price.
+        """
+        ...
+
+    async def find_customer(self, user_id: UUID) -> str | None:
+        """Find the customer that an earlier call has created.
+
+        A new customer can be missing here for some minutes. In this time the
+        idempotency key of `create_customer` prevents a second one.
+
+        Args:
+            user_id: Our user.
+
+        Returns:
+            The id of the customer, or `None`.
+        """
+        ...
+
+    async def create_customer(self, user_id: UUID, email_address: str) -> str:
+        """Create the customer of a user.
+
+        Args:
+            user_id: Our user. It is saved with the customer.
+            email_address: The address for the invoices.
+
+        Returns:
+            The id of the customer.
+        """
+        ...
+
+    async def list_checkout_sessions(self, customer_id: str) -> list[CheckoutSession]:
+        """List the newest checkout sessions of one customer, in any state.
+
+        Args:
+            customer_id: The customer at the provider.
+
+        Returns:
+            At most 100 sessions, the newest first.
+        """
+        ...
+
+    async def create_checkout_session(
+        self, new_session: NewCheckoutSession
+    ) -> CheckoutSession:
+        """Create the payment page for one monthly subscription, without a trial.
+
+        Args:
+            new_session: The user, the price and the way back.
+
+        Returns:
+            The open session with its link.
+        """
+        ...
+
+    async def get_checkout_session(self, session_id: str) -> CheckoutSession:
+        """Read one checkout session.
+
+        Args:
+            session_id: The session at the provider.
+
+        Returns:
+            The session as it is now.
+        """
+        ...
+
+    async def end_checkout_session(self, session_id: str) -> None:
+        """End an open checkout session, so nobody can pay it any more.
+
+        Args:
+            session_id: The session at the provider.
+
+        Raises:
+            PaymentRequestRefusedError: The session is not open any more.
+        """
+        ...
+
+    async def list_running_subscriptions(
+        self, customer_id: str
+    ) -> list[RunningSubscription]:
+        """List the subscriptions of one customer that have not ended.
+
+        A state that we do not know counts as running, and so does a first
+        payment that is still open.
+
+        Args:
+            customer_id: The customer at the provider.
+
+        Returns:
+            The subscriptions, in no fixed order.
+        """
+        ...
+
+    async def create_portal_session(
+        self, customer_id: str, *, return_url: str, click_id: UUID
+    ) -> str:
+        """Create a link to the page where a customer manages the subscription.
+
+        Args:
+            customer_id: The customer at the provider.
+            return_url: Where the user comes back to.
+            click_id: A new id for each click. The link lives only for a short
+                time, so an old one must never come back.
+
+        Returns:
+            The checked link.
+        """
+        ...

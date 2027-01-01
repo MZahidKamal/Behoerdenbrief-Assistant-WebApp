@@ -70,6 +70,11 @@ GOOGLE_HTTP_LOGGER_NAMES = ("httpx2", "httpcore2", "urllib3")
 # MCP server writes a line of its own for every unexpected error.
 MCP_LOGGER_NAME = "mcp"
 
+# The package of Stripe. At INFO it writes the text of every error and at DEBUG
+# whole answers, so an email address and the link to a payment page (SECURITY
+# §14). Our adapter writes a line of its own.
+STRIPE_LOGGER_NAME = "stripe"
+
 # Query parameters whose values no access line may show: the key of a letter
 # upload in `GET /letters` (SECURITY §12), and the search text of an admin in
 # `GET /admin/users`, which can be an email address (SECURITY §15).
@@ -452,6 +457,9 @@ def configure_logging(settings: Settings, *, log_stream: TextIO | None = None) -
 
     # The same for the MCP SDK. Its server answers the client in every case.
     logging.getLogger(MCP_LOGGER_NAME).setLevel(logging.CRITICAL)
+
+    # The same for Stripe.
+    logging.getLogger(STRIPE_LOGGER_NAME).setLevel(logging.CRITICAL)
 
     # The same for Google. urllib3 also warns with the address of a request, so
     # its limit is as high as the one of the Google packages.
