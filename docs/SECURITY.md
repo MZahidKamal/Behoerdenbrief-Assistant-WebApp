@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.96
+**Document Version:** 0.97
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -459,6 +459,7 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 - The browser sends only the id of a plan. Price, amount, customer and the way back come from our database and settings, so nobody can choose an amount or reach the customer of another user.
 - Stripe gets from us the email address and our user id, and nothing else about the person. Its page asks for the payment data and the name, and for the country or address when the method needs it.
 - A user must not pay twice: our rows and the subscriptions at Stripe are checked, and at most one payment page of a user is open. The gap that is left: MEMORY D-282.
+- A deleted account stops paying: a job ends its payment pages and every subscription at once, removes the saved payment methods and looks again after 2 hours (ARCHITECTURE §7.4). It changes only objects that have the user id of this account in their metadata, and it checks directly before each change that the account is still `deleted`. Anything else stays as it is and gives one ERROR with ids of Stripe only (MEMORY D-385).
 - A link of Stripe is given to the browser only when it is `https` and its host is exactly `checkout.stripe.com` or `billing.stripe.com`.
 - The adapter sends only to `api.stripe.com`, follows no redirect, uses no proxy of the environment and sends no telemetry. No log line, error or error report has the key, an address, a customer number, a link or a text of Stripe; only its short code and the id of the request.
 
@@ -528,12 +529,14 @@ A **data protection impact assessment (DPIA, Art. 35)** is required before launc
 | Cases, their reference numbers and contacts | Deleted with the last letter they come from (DATA_MODEL §5), or with the account |
 | Profile | Account deletion or 3-year inactivity deletion |
 | After account deletion: email, name, date of birth | Without an issued invoice: **90 days** after the day of the deletion. With one: **31 December of the 8th year after the year of the newest invoice**, but never less than these 90 days. A draft does not count; a void or uncollectible invoice does. The deletion saves the last day in `identity_data_retained_until` (Berlin days, MEMORY D-381). On the day after it, name, date of birth and email are deleted, the Supabase Auth user is removed, and only `identity_hash` remains for the duplicate check (a later registration of the same person gets no trial, DATA_MODEL §5); T-345 builds this job. **(Verify before the launch: may the email and the date of birth stay for the whole period of the invoices, MEMORY K-34)** |
+| After account deletion: cards and bank accounts at Stripe | Until the payments have ended, usually a few minutes. A direct debit that is on its way is waited for first; this can take some working days |
+| After account deletion: the customer at Stripe (email address and our user id) | As long as the email address stays here; then T-345 deletes it there too (MEMORY D-381, D-385) |
 | Transactions and token usage | Never deleted (billing and cost evidence, DATA_MODEL §5); they contain no letter content, only ids, dates and token counts |
 | Invoices | At least 8 years from the end of the year in which they were issued (§ 14b (1) UStG, § 147 (3) AO, checked on 2026-12-31); it can get longer while a tax assessment is open. No job deletes them |
 | Data exports | Files: 7 days, or until a newer export is ready, a letter or the account is deleted (MEMORY D-373). The row (status and times, no content) stays 90 days without its files; T-347 builds this deletion (MEMORY D-371) |
 | Places of files that must be deleted (`pending_file_deletions`) | At least 1 hour, and until the storage has deleted the file (§7) |
 | Permissions for a false identity match (`shared_identity_permissions`, only the email) | Until the next daily job after the use or after the end (14 days). An account deletion does not touch them, because they belong to an email before an account exists (MEMORY D-375) |
-| After account deletion: subscriptions, date of the deletion and of the disabled login | As long as the account row; it proves the deletion and the plan of the invoices. The last day of the identity data stays there too (T-344) |
+| After account deletion: subscriptions, date of the deletion, of the disabled login and of the end of the payments | As long as the account row; it proves the deletion and the plan of the invoices. The last day of the identity data stays there too (T-344) |
 | Logs and Sentry | 30 days |
 | Admin audit log | 2 years |
 | Stripe events | 1 year |
@@ -677,3 +680,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2027-01-01 | 0.94 | §14a: rules for sending emails; §6: the backup of the self-hosted production (T-270, T-314, MEMORY D-280, D-281) |
 | 2027-01-01 | 0.95 | §14: only a test key, what the browser and Stripe get, one open payment page, the check of the links, and what no log line has (T-302 to T-305, MEMORY D-282) |
 | 2027-01-02 | 0.96 | §14: the rules of the webhook and who gets a paid plan; §11: the limits of the webhook and of the repair for one user (T-307 to T-310, MEMORY D-283) |
+| 2027-01-02 | 0.97 | §14, §16.4: how the payments of a deleted account end, and how long cards, bank accounts and the customer stay at Stripe (T-338, MEMORY D-385) |

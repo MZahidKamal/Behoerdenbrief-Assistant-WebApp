@@ -1,9 +1,9 @@
 # Product Requirements Document (PRD)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.27
+**Document Version:** 0.29
 **Status:** Draft
-**Last updated:** 2026-12-31
+**Last updated:** 2027-01-02
 
 > This document answers **what** we are building and **why**.
 > Technical details live in other documents (see [Related Documents](#14-related-documents)).
@@ -170,7 +170,7 @@ All features below are in scope.
 | H-02 | View original uploaded images at any time |
 | H-03 | Data is kept long-term until the user deletes it |
 | H-04 | User can delete letter content (images, text, header versions, translation, explanation, chats, preview, drafts, versions); after a confirmation dialog it is deleted **permanently and immediately** (no recovery); the contact details and reference numbers that came from this letter are removed from its cases, and a case that no other uploaded letter supports is deleted (a composed letter never keeps a case alive; it keeps its own header versions and only loses its link to the case); the transaction record remains for billing |
-| H-05 | User can delete the account after entering the password again: all letters and their files are deleted permanently; the account is marked as deleted (deactivated) but not physically removed; email, name and date of birth remain for the duplicate check and reactivation, then only the identity hash remains. They remain for 90 days when the account never got an invoice, and otherwise until the end of the 8th year after the year of the newest invoice, but at least for these 90 days (SECURITY §16.4); transaction and invoice records remain |
+| H-05 | User can delete the account after entering the password again: all letters and their files are deleted permanently; the account is marked as deleted (deactivated) but not physically removed; email, name and date of birth remain for the duplicate check and reactivation, then only the identity hash remains. They remain for 90 days when the account never got an invoice, and otherwise until the end of the 8th year after the year of the newest invoice, but at least for these 90 days (SECURITY §16.4); transaction and invoice records remain. A paid subscription ends at once, and the app gives back nothing for the rest of the paid month; the user is told this before the deletion. Saved cards and bank accounts are removed at Stripe as soon as the payments have ended |
 | H-06 | **"Download my data":** the user can download all own data (profile, letters, header versions, translations, explanations, chats, versions, cases with contact history, transactions, invoice list) as a ZIP file; the file is available for 7 days |
 | H-07 | Accounts without login for **3 years** are deleted like H-05 after two warning emails (30 days and 7 days before) |
 
@@ -461,3 +461,4 @@ All project documents live in `docs/`:
 | 2026-12-20 | 0.26 | §14: DESIGN_HANDOFF.md is the handoff to the design team (MEMORY D-296) |
 | 2026-12-31 | 0.27 | H-05, A-10 and the risk list: how long the identity data of a deleted account stays (T-344, MEMORY D-381) |
 | 2026-12-31 | 0.28 | C-04: a letter from a case counts towards the letter limit (T-418, MEMORY D-384) |
+| 2027-01-02 | 0.29 | H-05: the paid subscription ends at once with the account, without an automatic refund (T-338, MEMORY D-385) |
