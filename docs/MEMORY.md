@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 3.10
+**Document Version:** 3.11
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -600,7 +600,8 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: ARCHITECTURE §7.6, §8, §11.1, §12.4; SECURITY §11, §14; API_DESIGN §4.8; DATA_MODEL §3.1, §3.8, §11; TASKS T-307 to T-313, T-338, T-363; MEMORY D-223, D-224, D-228, D-282, D-381, K-16, K-43
 
 #### D-284 · 2027-01-02 · T-469, T-470: planned jobs after a pause, and a scheduler that cannot stop unseen
-- Status: pending. The decisions are from the reviewer; "chosen in the work" marks the rest.
+- Status: accepted by the reviewer on 2027-01-02. The decisions are from the reviewer; "chosen in the work" marks the rest.
+- **Check by the reviewer:** 540 affected tests, 9 own mutations, and a real Beat that was frozen and ended by the check after 123 seconds; the next one wrote that it starts again. The reviewer did not run the full suite, and the restart by Docker was shown only on the local stack.
 - Why: on 2027-01-02 Beat ended alone with the error `locking protocol` of its schedule file, a SQLite file. The worker stayed up, so no planned job ran and nothing showed it.
 - **The cause, proven** (throw-away containers, same image): this error comes after about 10 seconds when another process holds all read locks of the file. **Not the cause:** a new start with the old file (20 times), a kill during a write (200 times), processes that only read the file, and removed side files. **Not proven:** who held the locks on that day. Without the file this error cannot come back.
 - Decision (reviewer), service: Beat is the service `beat` with the same image and settings, no port, one fixed name, `restart: unless-stopped`. The worker starts without `--beat`. Chosen in the work: `init: true`, so the health check can end Beat and the container ends with it.
@@ -4001,3 +4002,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2027-01-02 | 3.08 | D-283 accepted, with the three payments in the sandbox and the setting in the dashboard; K-16 done |
 | 2027-01-02 | 3.09 | D-385 (the payments of a deleted account; pending); D-371: the rare lost file moved to T-345 (T-338) |
 | 2027-01-02 | 3.10 | D-284 (planned jobs after a pause and the scheduler as its own service; pending, T-469, T-470); D-385 accepted; D-023, D-272, D-281 and D-283 show what D-284 changes; K-89 done |
+| 2027-01-02 | 3.11 | D-284 accepted, with the check by the reviewer (T-469, T-470) |

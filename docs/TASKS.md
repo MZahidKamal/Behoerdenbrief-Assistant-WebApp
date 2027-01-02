@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.75
+**Document Version:** 2.76
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -4101,6 +4101,7 @@ Total: 470 tasks.
   - Learn: Verifying a release
   - Note: **Will be written again before it starts** (developer, 2027-01-01, MEMORY D-280): a first start for about 5 to 10 invited people in place of a public launch, with Stripe in test mode. Before it can be reached from outside: T-468 (only invited people) and T-469 (planned jobs). Before letters of other people are used: a privacy page and an imprint exist (T-379), and MEMORY K-123 is answered
   - Note: The scheduler Beat is a service of its own in production too: exactly one, with a start after every end and the health check of ARCHITECTURE §12.3. Beat sends nothing to Sentry, so a Beat that starts again and again is seen only in the log (`Beat starts again`) and in the list of the containers. Decide here whether this needs an alert (MEMORY D-284)
+  - Note: In production every service of the app starts again by itself when it ends, also the worker. In the local `docker-compose.yml` the services `server`, `client` and `worker` do not have this rule (reviewer, 2027-01-02)
   - Note: Send one test error from the real server and look at it in Sentry: it must hold only the fields of SECURITY §15, no IP address and no place, and the short commit id as release (T-368, MEMORY D-380)
   - Note: To build before the launch: one `ERROR` line for each crawl round in which an unusually large share of the sources fails. Without it nobody gets a report when all web pages are gone at once (MEMORY K-138)
   - Note: To decide before the launch: a closed spend cap of Google gives HTTP 403, and the app ends the work for good. Is an alert needed that names this error, and is such work tried again later by itself (MEMORY K-139)
@@ -4445,3 +4446,4 @@ Total: 470 tasks.
 | 2027-01-02 | 2.73 | Notes in T-301 and T-310 (the check in the sandbox passed) and T-382 (the settings of Stripe before the live mode) (MEMORY D-283, K-16) |
 | 2027-01-02 | 2.74 | T-338 done (MEMORY D-385), with a corrected "Done when"; Notes in T-090 (what a reactivation empties), T-345 (the customer at Stripe, the moved point about a lost file), T-350 and T-379 (no refund) and T-382 (checks before the live mode) |
 | 2027-01-02 | 2.75 | T-469 done and T-470 new and done (one package, MEMORY D-284); Notes in T-321, T-342, T-343 and T-345 (every hour, everything that is due, no run is made up) and in T-378 (the scheduler is its own service) |
+| 2027-01-02 | 2.76 | Note in T-378 (in production every service of the app starts again by itself, also the worker) |
