@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.76
+**Document Version:** 1.77
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -1392,7 +1392,7 @@ Production runtime secrets (LLM keys, Stripe live keys, Mailjet, VAPID, Sentry, 
 
 ### 12.1 Prerequisites
 
-Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY D-117) and the firewall rule for its ports (README, MEMORY K-39), a Stripe account in test mode, Stripe CLI (only to forward webhooks locally; `winget install Stripe.StripeCLI`, then `stripe login` in the browser. So no key is typed or stored in a file of the repository. Its container cannot log in this way, MEMORY D-283).
+Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY D-117) and the firewall rule for its ports (README, MEMORY K-39), a Stripe account in test mode, Stripe CLI (only to forward webhooks locally; `winget install --id Stripe.StripeCli --exact`, then `stripe login` in the browser. Before the first login, allow the access once in the dashboard under "MCP and CLI access". So no key is typed or stored in a file of the repository. Its container cannot log in this way, MEMORY D-283).
 
 ### 12.2 Docker images
 
@@ -1495,6 +1495,8 @@ Database, Auth, Storage and Mailpit come from the local Supabase, started with `
     customer.subscription.paused,customer.subscription.resumed,invoice.finalized,
     invoice.updated,invoice.paid,invoice.payment_failed,invoice.voided,
     invoice.marked_uncollectible   (one line, no space after a comma)
+    Start it before you pay: events that come while no listener runs are not sent again by
+    themselves. The next event of this customer or the hourly repair then brings the state.
 12. Open:
      Frontend:          http://localhost:3000
      API docs:          http://localhost:8000/docs
@@ -1648,7 +1650,7 @@ pull request that changes this workflow, the test stack, the full-stack tests or
 - **Python version (checked):** Celery 5.7.0 lists Python 3.10–3.14, not 3.15, so the project uses Python 3.14 (MEMORY K-03). Check again when a Celery release lists 3.15.
 - **ClamAV:** built as two services, `clamav` and `clamav-updater` (§12.3, MEMORY D-214). Open is the hosting: both need the same volume, and on Render a disk belongs to one service only. The three choices are compared at the end of this section; the developer decides before T-374 (MEMORY K-98).
 - **WeasyPrint in Docker:** confirm the exact system packages required by the current WeasyPrint version on the chosen slim base image.
-- **Stripe payment methods:** the documentation allows PayPal and SEPA direct debit for subscriptions in Germany (MEMORY K-16). Confirm in the Stripe dashboard that our account gets both (T-301).
+- **Stripe payment methods:** the documentation allows PayPal and SEPA direct debit for subscriptions in Germany (MEMORY K-16), and both were paid in the sandbox on 2027-01-02. For the live mode, PayPal needs an approval, and a subscription must not be canceled after the last failed try (MEMORY D-283, T-382).
 - **Supabase MFA for admins:** confirm how the MFA assurance level (aal2) is read from the JWT in current Supabase docs.
 - **Push on iPhone/iPad:** web push on iOS works only for PWAs added to the home screen; confirm current iOS/Safari requirements.
 - **Save dialog:** confirm current browser support of the File System Access API (`showSaveFilePicker`).
@@ -1890,3 +1892,4 @@ Costs per use: Google models (MEMORY D-339); Stripe 1.5 % + 0.25 € for a stand
 | 2027-01-01 | 1.74 | §4.1, §4.3, §7.6, §8, §11.1, §12.2: payment adapter, the hourly job for prices and its command, how a payment page is opened, the check of the sandbox; §13: test mode everywhere for now (T-302 to T-305, MEMORY D-280, D-282) |
 | 2027-01-02 | 1.75 | §7.6, §8: the minute in the keys for Stripe and the second look after a new session; §12.2: the check of the payments runs inside the container (MEMORY D-282) |
 | 2027-01-02 | 1.76 | §4.3, §7.6, §8, §9.2, §11.1: the webhook, the states, the 7 days and the hourly repair; §12.1, §12.2, §12.4: the listener and the second check of the payments (T-307 to T-310, MEMORY D-283) |
+| 2027-01-02 | 1.77 | §12.1, §12.4: the right name of the Stripe CLI in winget, its access in the dashboard, and events without a listener; §13.5: SEPA and PayPal were paid in the sandbox (MEMORY D-283, K-16) |

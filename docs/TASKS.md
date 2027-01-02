@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.72
+**Document Version:** 2.73
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -3359,7 +3359,7 @@ Total: 469 tasks.
   - Read: ARCHITECTURE §7.6, §13.5; SECURITY §14
   - Learn: Stripe products, prices and the Customer Portal
   - Note: Partly done on 2027-01-01 in the sandbox: cards, Apple Pay, PayPal and SEPA direct debit are on, Link is off. The portal shows invoices and payment methods, cancels only at the end of the period and asks no survey; name and billing address can be changed, email and phone cannot; no change of plan or quantity, no pause
-  - Note: The key is in the local `.env` since 2027-01-02, and the payment page of the sandbox offers card, PayPal and SEPA direct debit for a monthly subscription. Open until a real test subscription with PayPal is paid (K-16). The approval of PayPal for the live mode is requested before a launch (usually up to five business days)
+  - Note: The key is in the local `.env` since 2027-01-02, and the payment page of the sandbox offers card, PayPal and SEPA direct debit for a monthly subscription. A test subscription was paid with each of them on 2027-01-02, so K-16 is done. The webhook secret was in the local `.env` only for this check; without it the checkout answers `503`, so it is needed again for T-311. The approval of PayPal for the live mode is requested before a launch (T-382)
 
 - [x] **T-302** · Payment adapter
   - Part: backend
@@ -3435,7 +3435,7 @@ Total: 469 tasks.
   - Read: ARCHITECTURE §7.6
   - Learn: Repairing missed events
   - Note: The plan called it `sync_subscription_status`. The hourly run and the run for one user use the same function as the webhook (MEMORY D-283)
-  - Note: The check with the sandbox is prepared: `scripts/check_stripe_payments.py` (ARCHITECTURE §12.2). Before it: in the dashboard, after the last failed try a subscription stays `past_due` or becomes `unpaid`, never canceled, and new tries for SEPA are on
+  - Note: The check with the sandbox (`scripts/check_stripe_payments.py`, ARCHITECTURE §12.2) passed on 2027-01-02, both parts. In the dashboard of the sandbox a subscription now stays overdue after the last failed try; new tries for SEPA are off for now (MEMORY D-283, T-382)
 
 - [ ] **T-311** · Frontend: choose a plan and pay
   - Part: frontend
@@ -4129,6 +4129,7 @@ Total: 469 tasks.
   - Learn: Releasing a product responsibly
   - Note: Set `LETTER_USAGE_LIMIT_UNITS` and `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL` from the measured cost of T-330 (T-466, MEMORY D-346). Check that a normal letter with all questions of the plan, each with one tool call, stays below the limit. First values with short invented letters: median 9,066 and largest 16,297 units for one question, so the limit of 1,500,000 fits all 20 questions there (MEMORY D-347). Later values: median 12,116 and largest 36,301 units, and all 20 questions still fit (MEMORY D-348)
   - Note: The reply chat goes live only when T-354 has passed; until then MEMORY K-126 blocks the launch (MEMORY D-348). Hiding the page is not enough: with previews and ready letters the chat can be used through the API. So before the launch either T-354 has passed, or the routes of the reply chat (question and retry) are closed in the API too; check it with a real request (MEMORY D-349)
+  - Note: Before the live mode of Stripe is switched on, in the dashboard of the live mode: after the last failed try choose "leave the subscription overdue", never "cancel the subscription"; decide whether new tries for SEPA are on; request the approval of PayPal for recurring payments, which usually takes up to five business days (MEMORY D-283, K-16)
   - Note: T-464 is done: a logout ends after at most 3 seconds (MEMORY D-355). T-467 is done: each request to Supabase Auth ends after 10 seconds, and a refresh that was cut off logs nobody out (MEMORY D-356)
   - Note: Before the launch, test on a real Supabase server: the refresh token directly before the active one still works after more than 10 seconds, and two requests with the same token at the same moment do not end the session. Use only a test account, and never print a token (MEMORY D-356)
   - Note: Before the launch, test `/mcp` behind the real proxy: `Host`, client address, body limit and time limit (MEMORY D-277)
@@ -4420,3 +4421,4 @@ Total: 469 tasks.
 | 2027-01-01 | 2.70 | T-269 and T-302 to T-305 done (MEMORY D-281, D-282, K-17); the signature check of the webhook moved from the "Done when" of T-302 to T-307; Notes in T-301 (stays open), T-307, T-308 (a second subscription, SEPA, the sentence of the email) and T-338 (Stripe) |
 | 2027-01-02 | 2.71 | Notes in T-301 (the payment methods on the page of the sandbox) and T-338 (a second customer at Stripe) (MEMORY D-282, K-16) |
 | 2027-01-02 | 2.72 | T-307 to T-310 done (MEMORY D-283), with the real task names in T-310; Notes in T-308 (the sentence of the trial email), T-310 (the check in the sandbox), T-311 to T-313, T-338 and T-363 |
+| 2027-01-02 | 2.73 | Notes in T-301 and T-310 (the check in the sandbox passed) and T-382 (the settings of Stripe before the live mode) (MEMORY D-283, K-16) |
