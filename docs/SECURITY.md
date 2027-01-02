@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.95
+**Document Version:** 0.96
 **Status:** Draft
-**Last updated:** 2027-01-01
+**Last updated:** 2027-01-02
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -373,6 +373,8 @@ Redis-backed, applied in `core/rate_limit.py`; the groups and their windows are 
 | Data export requests | 3 per day per user; only a really new export counts, not a request that gets the open one back (MEMORY D-371) |
 | MCP requests (`/mcp`) | 30 per minute and 1,000 per day per MCP access token |
 | Failed MCP token checks | 10 per 15 minutes per IP address: the value of the authentication limit above, but a counter of their own |
+| Stripe webhook | 600 per minute per IP address, a constant in the code; it replaces the general limit for exactly this path, so a burst of Stripe passes (MEMORY D-283) |
+| Repair of the payments of one user | 1 per minute per user, a constant in the code; over it the page is answered as usual and only no new repair starts (MEMORY D-283) |
 
 Values come from configuration (ARCHITECTURE §11) so they can be tuned without code changes. The window and the Redis-down rule of each limit are fixed in code.
 
@@ -404,6 +406,8 @@ Values come from configuration (ARCHITECTURE §11) so they can be tuned without 
 | Failed MCP token checks | client IP address | 15 minutes | fail closed (it stops people who guess tokens) |
 | MCP, per minute | id of the access token | 1 minute | fail closed (a search costs money) |
 | MCP, per day | id of the access token | 1 day (from 00:00 UTC) | fail closed (a search costs money) |
+| Stripe webhook | client IP address | 1 minute | fail open (the signature protects it; without Redis the work cannot be given away, so the answer is `503` and Stripe sends the event again) |
+| Repair of the payments of one user | user id | 1 minute | fail closed (no repair starts; the page itself is answered) |
 
 The general limits fail open, so an outage of Redis does not stop the whole API. Upload, chat and export fail closed: Redis is also the broker of the background tasks (ARCHITECTURE §8), and letter reading, previews, chat answers and exports are background tasks (ARCHITECTURE §1, §7.10), so they could not run during an outage anyway. A clear `503` comes before any row or file is written.
 
@@ -448,7 +452,9 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 
 - Payment pages are Stripe Checkout and Customer Portal; card and bank data never reach the app (PRD B-05).
 - The app stores only Stripe ids, payment method **type**, invoice data and links (DATA_MODEL §3.8).
-- Webhook endpoint: verifies the `Stripe-Signature` header with `STRIPE_WEBHOOK_SECRET`; rejects missing or invalid signatures with 400; processes each event id once (`stripe_events`); subscription status changes only through verified webhooks.
+- Webhook endpoint: verifies the `Stripe-Signature` header with `STRIPE_WEBHOOK_SECRET`; rejects missing, invalid and old signatures (over 300 seconds) and events of the live mode with one and the same 400; processes each event id once (`stripe_events`). The body has at most 256 KB and must arrive within 10 seconds. The content of an event is never used, saved or logged; only the customer number and the event id go to the worker.
+- A paid subscription changes only to the state that Stripe itself shows when the worker asks. The customer number, the user id and the price id in the metadata and the price must all fit our rows. What does not fit changes nothing and writes one ERROR with ids of Stripe only, so a foreign or unknown customer gives access to nobody (MEMORY D-283).
+- Without `STRIPE_WEBHOOK_SECRET` no payment page is opened, so nobody pays while nobody listens.
 - Only a key of the test mode is accepted, in every environment; every other value stops the start, and the message names only the variable. This rule changes before a public launch (MEMORY D-280, D-282). The key stands only in the settings of the server, never in the repository.
 - The browser sends only the id of a plan. Price, amount, customer and the way back come from our database and settings, so nobody can choose an amount or reach the customer of another user.
 - Stripe gets from us the email address and our user id, and nothing else about the person. Its page asks for the payment data and the name, and for the country or address when the method needs it.
@@ -670,3 +676,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2027-01-01 | 0.93 | §15: the expected failures of a task that give no error report (MEMORY K-135) |
 | 2027-01-01 | 0.94 | §14a: rules for sending emails; §6: the backup of the self-hosted production (T-270, T-314, MEMORY D-280, D-281) |
 | 2027-01-01 | 0.95 | §14: only a test key, what the browser and Stripe get, one open payment page, the check of the links, and what no log line has (T-302 to T-305, MEMORY D-282) |
+| 2027-01-02 | 0.96 | §14: the rules of the webhook and who gets a paid plan; §11: the limits of the webhook and of the repair for one user (T-307 to T-310, MEMORY D-283) |

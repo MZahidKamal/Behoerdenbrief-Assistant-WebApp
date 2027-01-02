@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.71
+**Document Version:** 2.72
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -3398,7 +3398,7 @@ Total: 469 tasks.
   - Read: API_DESIGN §4.8; PRD B-06
   - Learn: Showing documents from a provider
 
-- [ ] **T-307** · Webhook: signature and deduplication
+- [x] **T-307** · Webhook: signature and deduplication
   - Part: backend
   - Done when: `POST /billing/webhook` reads the raw body, verifies the signature, stores each event id once; `invalid_stripe_signature`; API tests
   - Depends on: T-302, T-203
@@ -3406,7 +3406,7 @@ Total: 469 tasks.
   - Learn: Webhook security and idempotency
   - Note: The setting `STRIPE_WEBHOOK_SECRET` and the check of the signature in `integrations/payment/` come with this task (T-302 left both out)
 
-- [ ] **T-308** · Webhook: subscription events
+- [x] **T-308** · Webhook: subscription events
   - Part: backend
   - Done when: Checkout completed and subscription updated or deleted change the local subscription (`active`, `past_due`, `canceled`) and the payment method type; trial ends on payment; tests
   - Depends on: T-307, T-304
@@ -3417,8 +3417,9 @@ Total: 469 tasks.
   - Note: Two running paid subscriptions of one user are still possible in rare cases (the gap in MEMORY D-282). Save both, write one `ERROR`, and decide with the developer which one is ended and whether the money goes back
   - Note: A SEPA subscription can be `active` at Stripe while its first payment is still on the way. Decide whether access starts only with `invoice.paid`. The metadata of each subscription has our `user_id` and `plan_price_id`; check both against our rows
   - Note: The email before the end of a trial says "If you do nothing, you will not be charged". Check this sentence again when payments exist, also for a user with an open invoice (MEMORY D-281)
+  - Note: All points are answered in MEMORY D-283. The sentence of the trial email is still true: a trial has no subscription at Stripe and never turns into a paid one, and who has a running paid subscription gets no such email
 
-- [ ] **T-309** · Webhook: invoice events
+- [x] **T-309** · Webhook: invoice events
   - Part: backend
   - Done when: Invoice events create and update `invoices`; tests
   - Depends on: T-308
@@ -3427,12 +3428,14 @@ Total: 469 tasks.
   - Note: The table refuses a negative amount and any status except `draft` without number or date, so check these values before saving. A trigger refuses every UPDATE that names `user_id` or `subscription_id`, also with the same value, so an upsert must not list these columns in its SET part. Decide three cases (Stripe documentation, read on 2026-12-25): Stripe deletes a draft, but our row can never be deleted; Stripe can set `paid` back to `open` when a payment is removed; a total below 0 (MEMORY D-223)
   - Note: When the account is already `deleted` and an invoice arrives, leaves `draft` or gets another `issued_at`, count `identity_data_retained_until` again with `IdentityDataRetention`, in the same transaction and under the lock of the account. The day only moves to a later one. `users` already imports `billing`, so plan the direction of this call first. A `purged` account has no identity data any more and stays as it is (MEMORY D-381)
 
-- [ ] **T-310** · Task `sync_subscription_status`
+- [x] **T-310** · Tasks `repair_payments` and `repair_payments_of_user`
   - Part: backend
   - Done when: Re-reads a subscription from Stripe when needed (e.g., missed event); task tests
   - Depends on: T-309
   - Read: ARCHITECTURE §7.6
   - Learn: Repairing missed events
+  - Note: The plan called it `sync_subscription_status`. The hourly run and the run for one user use the same function as the webhook (MEMORY D-283)
+  - Note: The check with the sandbox is prepared: `scripts/check_stripe_payments.py` (ARCHITECTURE §12.2). Before it: in the dashboard, after the last failed try a subscription stays `past_due` or becomes `unpaid`, never canceled, and new tries for SEPA are on
 
 - [ ] **T-311** · Frontend: choose a plan and pay
   - Part: frontend
@@ -3440,6 +3443,7 @@ Total: 469 tasks.
   - Depends on: T-210, T-304
   - Read: PRD B-03–B-04, B-07; SCREENS S-15
   - Learn: Payment user experience
+  - Note: `409 subscription_already_active` also comes for a user whose first direct debit failed: the old subscription still runs at Stripe. Then show the way to the portal, where the user pays. `503` also comes when the server has no webhook secret (MEMORY D-283)
 
 - [ ] **T-312** · Frontend: return from Checkout
   - Part: frontend
@@ -3448,6 +3452,7 @@ Total: 469 tasks.
   - Read: ARCHITECTURE §7.6; SCREENS S-15
   - Learn: Eventual consistency in the UI
   - Note: `usePollingQuery` polls only while a status is `queued`, `pending` or `processing`; a subscription status is none of these, so this task must decide how "still waiting for the webhook" maps to the hook (MEMORY D-147).
+  - Note: Each `GET /billing/subscription` starts a comparison with Stripe when it is needed, at most once a minute. So asking this route again is enough, also when the event was lost. Waiting for `is_trial: false` and `active` is the sign of success. With SEPA the access starts before the money has arrived (MEMORY D-283)
 
 - [ ] **T-313** · Frontend: manage subscription and invoices
   - Part: frontend
@@ -3456,6 +3461,7 @@ Total: 469 tasks.
   - Read: PRD B-05–B-06; SCREENS S-15
   - Learn: Linking to hosted pages
   - Note: The invoice list also has drafts, and they come first. A draft has no number, no date and often no link, so the row must work without them (MEMORY D-370)
+  - Note: New field `access_ends_at`: while it lies ahead, a monthly payment has failed and the user still has the full access, so the page says until when and offers the portal. `past_due` with `null`: the first payment failed, no access. `active` with `canceled_at`: canceled, runs until `current_period_end` (API_DESIGN §4.8, MEMORY D-283). The page already shows the badge of a failed payment and of a canceled plan that still runs; the end of the 7 days and the way to the portal are missing
 
 
 ### M16 Notifications
@@ -3693,6 +3699,7 @@ Total: 469 tasks.
   - Note: An upload can still run while the account is deleted. It saves its rows first and its files after them, and it checks the account only at its start. So this task must find a letter that appears after the deletion began, for example with a second look at the end (MEMORY D-225)
   - Note: As in T-234, read the `pdf_storage_path` of all reply documents of the account, drafts and versions, before the rows are gone, and delete these files in the bucket `replies`. A locked version cannot be deleted alone, only together with its letter. T-343 reuses this (MEMORY D-336)
   - Note: At Stripe, end every open checkout session of the user and every subscription that is not ended, also one that has no row here, because the webhook can be late. A request for a payment page that runs during the deletion can still open one, so look a second time at the end. Decide what happens to the customer at Stripe: it holds the email address. A user can have a second, unused customer there; our user id in the metadata finds both (MEMORY D-282)
+  - Note: Until this task, a deleted account with a subscription still pays. The webhook and the repair already save what happens to it, never open the account again and move `identity_data_retained_until` only to a later day. So end the subscription at Stripe and let them save the end. When the customer itself is deleted, the repair no longer finds it: take `stripe_customer_id` away or read the last state first (MEMORY D-283)
   - Note: The reminders go with their letters by the cascade, also sent and canceled ones; no own step is needed. Change the row of the user first and the letters after it (lock order, MEMORY D-228)
   - Note: Call `end_all_exports_of_user` (`users/data_export_service.py`) in the same transaction, after the letters are deleted: it ends every export, also a running one, and deletes the files after the commit. The rows of the files must stay until the daily job has run, so do not delete the row of the user or its exports here (MEMORY D-371)
   - Note: The cancelled Stripe subscription can bring a last invoice after the deletion, or change an old one. Then the last day of the identity data must move (T-309, MEMORY D-381)
@@ -3929,6 +3936,7 @@ Total: 469 tasks.
   - Depends on: T-361, T-313
   - Read: ARCHITECTURE §9.3
   - Learn: Testing payments end to end
+  - Note: CI needs no listener when the test signs its own event with an invented `STRIPE_WEBHOOK_SECRET`. But the worker then reads the customer at Stripe, so a real test subscription must exist there, or the payment adapter is a fake. Without an event the repair of the page finds the payment within about a minute. Decide K-43 here (MEMORY D-283)
 
 - [ ] **T-364** · E2E: read-only and letter deletion
   - Part: frontend
@@ -4411,3 +4419,4 @@ Total: 469 tasks.
 | 2027-01-01 | 2.69 | T-270 and T-314 done (MEMORY D-281), with a new "Done when" of T-314 and T-270 without T-269; new tasks T-468 (only invited people can register) and T-469 (planned jobs on a host that is off at times), 469 tasks; Notes in T-269, T-271, T-315, T-321, T-342 and, for the new plan of production, in T-374 to T-379 (MEMORY D-280) |
 | 2027-01-01 | 2.70 | T-269 and T-302 to T-305 done (MEMORY D-281, D-282, K-17); the signature check of the webhook moved from the "Done when" of T-302 to T-307; Notes in T-301 (stays open), T-307, T-308 (a second subscription, SEPA, the sentence of the email) and T-338 (Stripe) |
 | 2027-01-02 | 2.71 | Notes in T-301 (the payment methods on the page of the sandbox) and T-338 (a second customer at Stripe) (MEMORY D-282, K-16) |
+| 2027-01-02 | 2.72 | T-307 to T-310 done (MEMORY D-283), with the real task names in T-310; Notes in T-308 (the sentence of the trial email), T-310 (the check in the sandbox), T-311 to T-313, T-338 and T-363 |

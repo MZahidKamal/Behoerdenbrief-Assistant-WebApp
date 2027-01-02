@@ -1,9 +1,9 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.65
+**Document Version:** 0.66
 **Status:** Draft
-**Last updated:** 2027-01-01
+**Last updated:** 2027-01-02
 
 > This document answers **what is stored in the database and how**.
 > Product rules: PRD.md · Flows, layers and configuration: ARCHITECTURE.md · Encryption method, keys and GDPR: SECURITY.md · Chunking and embedding model: RAG.md
@@ -237,6 +237,7 @@ One row per account. `id` equals the Supabase Auth user id (`auth.users.id`).
 | `account_status` | text | no | `registered`, `verified`, `active`, `deleted`, `purged` (identity data removed; only `identity_hash` and ids remain); no default |
 | `role` | text | no | `user`, `admin` (default `user`; changed only by the developer command) |
 | `stripe_customer_id` | text | yes | Stripe customer; unique |
+| `payment_state_saved_at` | timestamptz | yes | When our payment rows were last compared with Stripe. An answer of Stripe is saved only when this value is still the one from before the question, so an older answer never wins; it also orders the hourly repair. Only with `stripe_customer_id` (MEMORY D-283) |
 | `reminder_email_enabled` | boolean | no | Default `true` |
 | `reminder_push_enabled` | boolean | no | Default `false` |
 | `reminder_days_before_deadline` | integer[] | no | Default `{7,3,1}`; at least one value, no `NULL` value, each value between 1 and 60 |
@@ -824,7 +825,8 @@ Trial and paid periods of a user. The trial and each paid subscription are separ
 | `payment_method_type` | text | yes | `visa`, `mastercard`, `paypal`, `sepa_debit`, `other` (type only; `other` for every type that is not in this list); `NULL` for the trial |
 | `current_period_start` | timestamptz | no | |
 | `current_period_end` | timestamptz | no | Trial end or paid period end; after the start |
-| `canceled_at` | timestamptz | yes | Set for every `canceled` row; a row that is not canceled yet can also have it; `NULL` for the trial |
+| `canceled_at` | timestamptz | yes | Set for every `canceled` row; a row that is not canceled yet can also have it and then runs until `current_period_end`; `NULL` for the trial |
+| `past_due_since` | timestamptz | yes | When we first saw that a payment failed; only for `past_due`. `NULL` in a `past_due` row: this subscription never had a paid invoice, so there is no access. Another failed try keeps the value, a payment clears it (MEMORY D-283) |
 | `trial_ending_email_sent_at` | timestamptz | yes | Trial only; set after the provider has accepted the email; prevents a second trial-ending email |
 | `trial_ending_email_next_attempt_at` | timestamptz | yes | Trial only; before this time no run tries the email. A run that works on the trial sets it to 50 minutes later, a refused email to the end of the trial. `NULL`: can be tried (MEMORY D-281) |
 | `created_at`, `updated_at` | timestamptz | no | |
@@ -1097,12 +1099,13 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Price change creates a new `plan_prices` row; existing subscriptions keep their price (AD-11) | `billing.service`; the shared trigger function `reject_update()` rejects every `UPDATE` of `plan_id`, `price_amount_cents` or `currency`; only `is_current`, `stripe_price_id` and `stripe_sync_status` can change |
 | A trial and a paid subscription are separate rows; each kind has its own statuses and columns (T-203) | `CHECK`s on `subscriptions` (§3.8). The database does not check that `is_trial` fits `plans.plan_type`: `billing.service` |
 | A trial never turns into a paid row, and a subscription never moves to another user, so nobody gets a second trial (B-01). An invoice keeps its user and its subscription. A plan keeps its type (API_DESIGN §5.5) | The shared trigger function `reject_update()` rejects every `UPDATE` that names `user_id` or `is_trial` of `subscriptions`, `user_id` or `subscription_id` of `invoices`, or `plan_type` of `plans`; the other columns can change. It also rejects the old value, so an upsert must not list these columns in its `SET` part (MEMORY D-223) |
-| Two paid subscriptions that run at the same time are not stopped by the database, because a webhook of Stripe must never fail on them | `billing.service` prevents them (T-304) and handles them with a warning in the log (T-308) |
+| Two paid subscriptions that run at the same time are not stopped by the database, because a webhook of Stripe must never fail on them | `billing.service` prevents them (T-304). When they happen all the same, both are saved with one `ERROR`, and the developer ends one by hand (MEMORY D-283) |
 | A paid plan can be subscribed to only when its current price is `synced` with Stripe | `billing.service` |
 | Encrypted values are written with the current key version; older versions stay readable until the re-encryption task has converted them | Encryption helper in `core/`; `reencrypt_with_current_key` task (ARCHITECTURE §4.3) |
-| An account is usable with a paid row that is `active`, or with a trial that is `trialing` and whose `current_period_end` is after now. Everything else is read-only, also `past_due` (B-09). So a trial ends on time, also when the daily job is late | `billing.service` (`get_current_subscription`), the only place with this rule |
+| An account is usable with a paid row that is `active`, or with a trial that is `trialing` and whose `current_period_end` is after now, or with a `past_due` row until 7 days after `past_due_since` (MEMORY D-283). Everything else is read-only (B-09). So a trial ends on time, also when the daily job is late | `billing.service` (`get_current_subscription`), the only place with this rule |
 | A paid `active` row is not checked against `current_period_end`: a late webhook of Stripe must not lock out a paying user | `billing.service` |
-| Several usable rows: the current one is the paid row before the trial, then the latest `current_period_end`, then the greatest `id` | `billing.service` |
+| `past_due_since` only in a `past_due` row; `payment_state_saved_at` only with a `stripe_customer_id` | `CHECK` |
+| Several usable rows: the current one is the paid row before the trial, then `active` before `past_due`, then the latest `current_period_end`, then the greatest `id` | `billing.service` |
 | Monthly limit counts transactions with `transaction_status` `started` or `completed` by `started_at` in the current calendar month (Europe/Berlin), per authority or in total depending on `plans.limit_scope` (B-07, B-08); `failed` transactions are not counted. The total limit is checked at upload; the per-authority limit is checked after the authority is recognised and again when the user changes it, counting by `transactions.authority_id` | `transactions.service`; index §7 |
 | All transactions of the month count, also those of the trial before a payment. A `composed_letter` counts like an `uploaded_letter`, because its AI work costs the same; its authority is known at once, so both kinds of limit are checked in the transaction that saves it (T-418, MEMORY D-384). The per-authority check leaves out the checked transaction itself and uses the month of its own `started_at`: a letter from 31 January that is read on 1 February belongs to January (T-207) | `transactions.service` |
 | Two uploads at once never share the last free place: each check takes a lock per user until the end of the database transaction, and the caller creates or changes the transaction row in the same one (T-207) | Advisory lock of Postgres in `transactions.repository`; it blocks no other work of the user |
@@ -1162,7 +1165,7 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | A deleted account can be reactivated without a new trial (A-10); this empties `identity_data_retained_until` (T-090) | `users.service`; trial index above; CHECK (§3.1) |
 | Admin views never read encrypted letter, header, translation, explanation, preview, chat, reply, case or contact columns (AD-10) | The `admin` feature reads through the services of the feature that owns the table (ARCHITECTURE §4.2). These services have their own read functions for admins, with an explicit list of columns; API tests |
 | Admin user overview shows customer number, email and name (AD-08) | `admin` feature (name decrypted only for this view) |
-| Stripe events are processed once | `stripe_events.id` primary key |
+| Stripe events are processed once | `stripe_events.id` primary key; the row is written in the same transaction as the change, so an event counts only when its work is done |
 | One authority never has the same `source_url` twice, because a double source gives double chunks in the search; two authorities can have the same page (T-167) | Unique index on `(authority_id, source_url)`. The ASCII form (§3.3) keeps one page from being saved in two spellings; the knowledge service brings the address into this form before it saves (API_DESIGN §5.3) |
 | A chunk always belongs to the authority of its source, because the search filters only by the authority of the chunk (T-168) | Foreign key over both columns (§4) |
 | A chunk is never changed, only deleted and written again (T-168) | The shared trigger function `reject_update()` rejects every `UPDATE` |
@@ -1339,10 +1342,10 @@ Only these transitions are allowed; services reject all others.
 | `reply_documents.email_delivery_status` | `NULL → queued` ("Email me" or first "send again"); `queued → sent`; `queued → failed`; `failed → queued` and `sent → queued` ("send again", API_DESIGN §4.6) |
 | `knowledge_sources.indexing_status` | `pending → processing → indexed`; `pending → failed`; `processing → failed`; `indexed → pending` and `failed → pending` (edit or re-crawl) |
 | `transactions.transaction_status` | `started → completed` (no way back); `started → failed` (letter failed with a retryable error, or its files could not be stored and the upload removed the letter); `failed → started` (retry, or authority changed by the user). A letter that the user deletes changes nothing here, also during its upload: the status stays, only `letter_id` becomes `NULL`, and it keeps counting for the month, or deleting would be a way around the limit (decision of the reviewer, 2026-12-25, T-216) |
-| `subscriptions.subscription_status` | Trial: `trialing → expired`. Paid, following Stripe events: a paid subscription is a new row and starts as `active`; `active → past_due → active`; `active → canceled`; `past_due → canceled` |
+| `subscriptions.subscription_status` | Trial: `trialing → expired`. Paid, following the state at Stripe: a paid subscription is a new row and starts as `active`; `active → past_due → active`; `active → canceled`; `past_due → canceled`. `unpaid` and `paused` at Stripe are `past_due` here; `incomplete` and `incomplete_expired` create no row (ARCHITECTURE §7.6, MEMORY D-283) |
 | `plan_prices.stripe_sync_status` | `pending → synced`; `pending → failed → pending`. `failed → pending` only by a person, with `create_missing_stripe_prices --retry-failed`, never by the hourly job (MEMORY D-282) |
 | `reminders.reminder_status` | `scheduled → sent`; `scheduled → canceled`, both only by the daily job (T-321); `sent` and `canceled` are final. New days or a new deadline delete scheduled rows and add new ones (§5) |
-| `invoices.invoice_status` | Follows Stripe: `draft → open → paid`; `open → uncollectible → paid`; `open → void`; `uncollectible → void`. A draft never becomes `void`: Stripe can only delete it (MEMORY D-223) |
+| `invoices.invoice_status` | Follows Stripe: `draft → open → paid`; `open → uncollectible → paid`; `open → void`; `uncollectible → void`. A draft never becomes `void`: Stripe can only delete it (MEMORY D-223), and never one of a subscription. `paid → open` also follows Stripe. An invoice with a total below 0 is not saved (MEMORY D-283) |
 
 **Background work: start count and lock** (RULES §4.4, MEMORY D-273)
 
@@ -1461,3 +1464,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2027-01-01 | 0.63 | §12: 63 web pages and 84 sources, with § 48 SGB V and § 161 SGB III; a change of the file is enough only until the first seed (T-193, MEMORY D-391) |
 | 2027-01-01 | 0.64 | §3.8: `subscriptions.trial_ending_email_next_attempt_at` (T-314, MEMORY D-281) |
 | 2027-01-01 | 0.65 | §11: a failed price gets a new chance only by a person (T-303, MEMORY D-282) |
+| 2027-01-02 | 0.66 | §3.1: `users.payment_state_saved_at`; §3.8: `subscriptions.past_due_since`; §5: 7 days of access after a failed payment; §11: the states of Stripe (T-307 to T-310, MEMORY D-283) |

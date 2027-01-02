@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.75
+**Document Version:** 1.76
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -357,7 +357,7 @@ The `file_deletion/` feature imports no other feature, so each of them can hand 
 | `letters` | Uploaded and composed letters, pages, extracted text, recognised authority and its change by the user (explanation created again), unsupported-authority result, letter header versions (extracted, confirmed, corrected; PRD E-11, E-12), Bengali translation with marked reference numbers (E-13), explanation, letter chat (E-14), deadline (AI value and user correction), permanent deletion; tool `get_letter_details` (own letter only) | `process_letter` (starts with the malware scan) |
 | `replies` | Bengali reply preview, reply chat messages (with per-letter limit), the single current draft (German letter + PDF), locked versions (v1, v2, …), sent status, email delivery; tool `update_reply_preview` (own letter only) | `create_reply_preview`, `answer_chat_message` (both chats of a letter), `generate_german_letter`, `send_reply_letter_email` |
 | `transactions` | Transaction records, token usage (including chat and every tool-calling round), tool-call log without content (`llm_tool_calls`, 1 year), monthly limit checks (calendar month): the total limit at upload, the per-authority limit after the authority is recognised | `purge_old_tool_calls` (Beat, 1 year) |
-| `billing` | Plans (admin-managed, incl. chat message limit), trial start after profile completion, trial end (read-only), subscriptions, Stripe prices (new price for new subscribers on price change), invoices, payment method type, Stripe webhook handling | `sync_subscription_status`, `create_missing_stripe_prices` (Beat, every hour, and on demand), `send_trial_ending_emails` (Beat, every hour from 08:00 to 20:00), `expire_trials` (Beat) |
+| `billing` | Plans (admin-managed, incl. chat message limit), trial start after profile completion, trial end (read-only), subscriptions, Stripe prices (new price for new subscribers on price change), invoices, payment method type, Stripe webhook handling | `process_stripe_event`, `repair_payments_of_user`, `repair_payments` (Beat, every hour at minute 20), `create_missing_stripe_prices` (Beat, every hour, and on demand), `send_trial_ending_emails` (Beat, every hour from 08:00 to 20:00), `expire_trials` (Beat) |
 | `notifications` | Deadline reminders, push subscriptions per device, email and push delivery | `send_due_reminders` (Beat) |
 | `admin` | Read-only views: transaction list (ID, authority, tokens, date), user overview (customer number, email, name, transaction and download counts, subscription status), billing overview (invoices, payment status, payment method type), aggregated statistics including knowledge-ingestion AI cost; admin audit log (every admin action, AD-13). Never any letter content or chat (PRD AD-06 to AD-10) | `purge_old_audit_logs` (Beat, 2 years) |
 | `mcp_access` | MCP access tokens per partner: create (shown once, stored only as a hash, optional expiry date), revoke, last use; token check for `mcp_server` | — |
@@ -780,13 +780,37 @@ Subscribe:
   → no running subscription at Stripe
   → this open session again, or backend creates Stripe Checkout session
   → after a creation the open sessions are listed again; only the oldest one stays
+  → the running subscriptions at Stripe are read again; with one, no link is given
   → user pays on Stripe (methods: settings of the dashboard) → redirected back to
     /subscription without any result
-  → Stripe webhook (checkout completed, invoice paid, subscription updated/deleted,
-    payment failed) → signature verified → billing.service updates subscription,
-    invoices and payment method type → read-only mode ends
   No database transaction is open during a call to Stripe. All calls of one click have
   30 seconds together, then the answer is 503
+  Without STRIPE_WEBHOOK_SECRET the checkout answers 503: nobody pays while nobody listens
+
+From Stripe to us (MEMORY D-283):
+  POST /api/v1/billing/webhook → signature over the raw bytes → customer number and event id
+    to the worker → 200. Work lost: 503, and Stripe sends the event again
+  → task process_stripe_event → all subscriptions and invoices of this customer are read at
+    Stripe, without an open transaction
+  → one short transaction: account locked → another worker has saved since the question:
+    the answer is thrown away and Stripe is asked again → rows changed, trial expired,
+    event saved in stripe_events
+  The content of an event is never used, saved or logged. Order and copies do not matter
+
+  State at Stripe                  Our state       Access
+  active                           active          yes, also while a SEPA payment is on the way
+  past_due, unpaid, paused         past_due        7 days from past_due_since, only with a
+                                                   paid invoice of this subscription
+  canceled                         canceled        no
+  incomplete, incomplete_expired   no row          no
+  trialing, unknown                not changed     not changed, one ERROR
+
+Repair (the same function):
+  Celery Beat (every hour, minute 20) → repair_payments → at most 200 accounts with a
+    customer number, the longest waiting first: a running subscription in every run, the
+    others every 6 hours. It stops after 3 temporary problems in a row or a refused key
+  GET /billing/subscription → repair_payments_of_user, only without a paid plan and at most
+    once a minute for each user, so a user who comes back from Stripe waits only a moment
 
 Manage:
   User opens "manage subscription" → backend creates Stripe Customer Portal session
@@ -835,7 +859,7 @@ The data export (MEMORY D-371):
 - No file stays behind: the row in `data_export_files` is committed before its file is stored. A run that fails deletes its own files; the next start first deletes the files of the start before; `delete_expired_data_exports` (daily at 05:00) deletes the files of exports that are over, and of failed or ended ones after 1 hour. When the storage is down, it goes on the next day.
 - The last transaction locks the exported letters and then the exports. A letter that was deleted meanwhile makes the work start again, and an export that was ended meanwhile does not become `ready`.
 
-Webhooks are the single source of truth for subscription status; redirects alone never activate a subscription. Webhook processing is idempotent (each Stripe event handled once).
+The state at Stripe is the single source of truth for a paid subscription. A webhook or the hourly repair only says when to read it; a redirect alone never activates a subscription. Each Stripe event is handled once.
 
 ### 7.7 Authentication and admin access
 
@@ -1084,7 +1108,7 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 | Have I Been Pwned (Pwned Passwords range API) | Leaked-password check at registration and password change; only the first 5 characters of the SHA-1 hash are sent (SECURITY §4.1, MEMORY D-170) |
 | Supabase Storage | Letter pages, reply PDFs, source PDFs, data exports; four private buckets (SECURITY §7, MEMORY D-212) |
 | Redis (Render Key Value) | Celery broker, rate limiting. Task results are ignored: nothing reads them, and no error text gets into Redis (MEMORY D-273) |
-| Stripe | Checkout, Customer Portal, prices, subscriptions, invoices, webhooks. API version fixed in our code; at most 10 seconds for each try; a call is repeated (at most 2 times) only with an idempotency key. The key has our ids and the current minute, because Stripe repeats also an answer `500` for about a day (MEMORY D-282) |
+| Stripe | Checkout, Customer Portal, prices, subscriptions, invoices, webhooks. API version fixed in our code; at most 10 seconds for each try; a call is repeated (at most 2 times) only with an idempotency key. The key has our ids and the current minute, because Stripe repeats also an answer `500` for about a day (MEMORY D-282). Webhooks: in live mode Stripe repeats an event for up to 3 days, in a sandbox 3 times in a few hours, so the repair of §7.6 finds what was lost (MEMORY D-283) |
 | Mailjet | Reminder emails, reply PDFs ("Email me"), trial-end emails, Supabase Auth emails (SMTP) |
 | Web Push services (browser vendors) | Delivering push notifications to installed PWAs |
 | Official websites | Crawled knowledge sources; only public pages, after the robots.txt check, without cookies or login data (SECURITY §12, MEMORY D-221) |
@@ -1171,7 +1195,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
   - `send_due_reminders`: only letters on the user's reminder days; corrected deadline used; email and push sent according to settings; invalid push subscriptions removed; no duplicates.
   - `expire_trials`: only ended trials become `expired`, a second run changes nothing, the log holds only the number (T-208).
   - `send_trial_ending_emails`: correct users selected, at each border of the time; each user gets one email, also with two runs at once; a late run never overwrites a newer one; each result of the sender; no lock is held during the call (T-314).
-  - `sync_subscription_status`: local subscription matches Stripe state.
+  - `process_stripe_event`, `repair_payments`: our rows match the state at Stripe.
   - `delete_pending_files`: all stored files removed, once more after 1 hour; the rows stay on storage errors. After the deletion of an account that has everything, no text, file or path is left, and a second account is compared row by row. Every table is on the list of deleted or kept tables.
   - `disable_logins_of_deleted_accounts`: outage, missing user, one failure beside others, a reactivation at the same time.
   - Failure paths: an LLM time limit goes directly to the fallback, a busy provider gets a second try first (RAG §8.1); permanent error sets status `failed` with an error code.
@@ -1325,7 +1349,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `CRAWLER_USER_AGENT` | User agent sent when crawling (`Behoerdenbrief-Assistant/1.0`; optional). It starts with the product name, which is compared with the groups in robots.txt |
 | `CRAWLER_TIMEOUT_SECONDS` | Time for one request of the crawler with name lookup and redirects, without the pauses (20; optional, above 0). The limit for a whole crawl is a constant, 10 minutes (MEMORY D-221) |
 | `STRIPE_SECRET_KEY` | Secret key of Stripe. Optional: without it payments are off, both payment routes answer `503`, and production writes one warning at the start. Only a key of the test mode is accepted (`sk_test_` or `rk_test_`), in every environment; every other value stops the start. This changes before a public launch (MEMORY D-280, D-282) |
-| `STRIPE_WEBHOOK_SECRET` | Webhook signature verification (comes with T-307) |
+| `STRIPE_WEBHOOK_SECRET` | Checks the signature of each event of Stripe. Optional, only the form `whsec_…`; every other value stops the start. Without it the webhook and the checkout answer `503`, the portal stays open, and production writes one warning when `STRIPE_SECRET_KEY` is set (MEMORY D-283) |
 | `VAPID_PUBLIC_KEY` | Web Push public key. All three `VAPID_…` settings are set or none; without them push is off. A half set, a broken key or a pair that does not fit stops the start |
 | `VAPID_PRIVATE_KEY` | Web Push private key; both keys come from `create_vapid_keys` (§12.2) |
 | `VAPID_SUBJECT` | Contact for the push services: `mailto:…` or `https://…` |
@@ -1368,7 +1392,7 @@ Production runtime secrets (LLM keys, Stripe live keys, Mailjet, VAPID, Sentry, 
 
 ### 12.1 Prerequisites
 
-Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY D-117) and the firewall rule for its ports (README, MEMORY K-39), a Stripe account in test mode, Stripe CLI (to forward webhooks locally).
+Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY D-117) and the firewall rule for its ports (README, MEMORY K-39), a Stripe account in test mode, Stripe CLI (only to forward webhooks locally; `winget install Stripe.StripeCLI`, then `stripe login` in the browser. So no key is typed or stored in a file of the repository. Its container cannot log in this way, MEMORY D-283).
 
 ### 12.2 Docker images
 
@@ -1400,6 +1424,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Test email | `python -m app.command_line send_test_email` checks the Mailjet settings with one fixed text. It asks for the recipient in the terminal. Nothing is sent without `--really-send` (sandbox of Mailjet; it does not check everything, for example not the sender address) |
 | Prices in Stripe | `python -m app.command_line create_missing_stripe_prices` does the hourly job now and prints only counts. `--retry-failed` first gives every failed price a new chance; repair the reason before |
 | Check of the payments | Only inside the container of the server, because the address of the database works only there. The image has no scripts, so copy them first: `docker compose exec -T server mkdir -p /tmp/payment`, then `docker compose cp server_side/scripts server:/tmp/payment/`, then `docker compose exec -T -e PYTHONPATH=/tmp/payment:/app server python -m scripts.check_stripe_sandbox`. It runs the real steps once in the sandbox of Stripe for one invented local user (`@example.test`): prices twice, one payment page, which payment methods it offers, its end, and the portal. It pays nothing, prints only our own words, counts, and yes or no, and accepts only a test key in development |
+| Check of the payments in our rows | `python -m scripts.check_stripe_payments follow` or `pay`, in the container of the server as above. `follow` needs nobody: a test clock of Stripe lets the months pass. Stop the worker and the listener before it, because they would save the same customer with the real time. `pay` needs a person, a terminal and the listener of §12.4; it prints the link of each payment page only in this terminal (MEMORY D-283) |
 | Local MCP server | `python -m app.command_line run_mcp_server_local` (§7.12). An MCP client starts it; by hand it only waits for messages. Exit code 1 in production and when a setting is wrong. A search with the real embedding model costs money |
 | OpenAPI export | `python -m app.command_line export_openapi_schema` (writes `client_side/lib/api/openapi.json` for type generation, RULES §5) |
 
@@ -1462,7 +1487,14 @@ Database, Auth, Storage and Mailpit come from the local Supabase, started with `
    (TK, plans, prices, re-crawl interval, TK URL sources; the worker then crawls the sources)
 10. Register in the app, then make yourself admin: docker compose exec server python -m app.command_line promote_user_to_admin --email <email>
    → set up 2FA
-11. Forward Stripe webhooks: stripe listen --forward-to localhost:8000/api/v1/billing/webhook
+11. Forward Stripe webhooks, in an own terminal without a log file. The command prints the
+    webhook secret: put it into server_side/.env as STRIPE_WEBHOOK_SECRET, then create the
+    server and worker containers again. The secret stays the same after a restart:
+    stripe listen --forward-to localhost:8000/api/v1/billing/webhook --events
+    customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,
+    customer.subscription.paused,customer.subscription.resumed,invoice.finalized,
+    invoice.updated,invoice.paid,invoice.payment_failed,invoice.voided,
+    invoice.marked_uncollectible   (one line, no space after a comma)
 12. Open:
      Frontend:          http://localhost:3000
      API docs:          http://localhost:8000/docs
@@ -1857,3 +1889,4 @@ Costs per use: Google models (MEMORY D-339); Stripe 1.5 % + 0.25 € for a stand
 | 2027-01-01 | 1.73 | §4.1, §8, §11.1, §12.2: email adapter and the command `send_test_email`; §4.3, §7.6, §9.2: `send_trial_ending_emails` runs every hour (T-270, T-314, MEMORY D-281); §13: production for a few invited people on a host of the developer (MEMORY D-280) |
 | 2027-01-01 | 1.74 | §4.1, §4.3, §7.6, §8, §11.1, §12.2: payment adapter, the hourly job for prices and its command, how a payment page is opened, the check of the sandbox; §13: test mode everywhere for now (T-302 to T-305, MEMORY D-280, D-282) |
 | 2027-01-02 | 1.75 | §7.6, §8: the minute in the keys for Stripe and the second look after a new session; §12.2: the check of the payments runs inside the container (MEMORY D-282) |
+| 2027-01-02 | 1.76 | §4.3, §7.6, §8, §9.2, §11.1: the webhook, the states, the 7 days and the hourly repair; §12.1, §12.2, §12.4: the listener and the second check of the payments (T-307 to T-310, MEMORY D-283) |
