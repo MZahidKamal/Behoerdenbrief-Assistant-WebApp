@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 3.06
+**Document Version:** 3.07
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -574,7 +574,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: ARCHITECTURE §4.3, §7.6, §8, §11.1, §12.2; SECURITY §14; API_DESIGN §4.8; DATA_MODEL §3.8, §11; TASKS T-301 to T-308, T-338; MEMORY D-031, D-223, D-280, K-16
 
 #### D-283 · 2027-01-02 · T-307 to T-310: payments, the direction from Stripe to us
-- Status: pending, waits for the reviewer. Source of the three decisions below: the developer, 2027-01-02. "Chosen in the work" marks the rest. The check in the sandbox is prepared and has not run.
+- Status: pending, waits for the reviewer. Source of the three decisions below: the developer, 2027-01-02. "Chosen in the work" marks the rest. The part `follow` of the check in the sandbox passed in its first run on 2027-01-02. The part `pay` (card, SEPA and PayPal by hand) has not run.
 - **Decision 1:** after a failed monthly payment the user keeps the full access for 7 days, then the account is read-only. A later payment opens it again at once.
 - **Decision 2:** with SEPA the access starts at once, also while the first payment is on the way. When this first payment fails, the access ends at once, without the 7 days.
 - **Decision 3:** two running paid subscriptions of one user are both saved, with one `ERROR`. The developer ends one and gives the money back by hand in the dashboard. The app ends nothing and pays nothing back.
@@ -591,7 +591,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Deleted account: the rows are saved, the account stays deleted, and `identity_data_retained_until` only moves to a later day (D-381).
 - Repair: every hour at minute 20, at most 200 accounts, the longest waiting first. A running subscription is compared in every run, the others every 6 hours. Reading the subscription page starts the same repair for one user without a paid plan, at most once a minute.
 - Listener on the computer of the developer, chosen in the work: the Stripe CLI, installed with winget, with a login in the browser. It keeps its login in the store of Windows, so no key is typed. Its container does not support this login and would need the key in its environment. The CLI is no dependency of the app.
-- **Known limits:** the newest 100 subscriptions and 100 invoices of a customer are read. A user whose first direct debit failed gets `409` at the checkout and pays through the portal. Between the failure at Stripe and our first look can be up to an hour, so the 7 days can end up to an hour later.
+- **Known limits:** the newest 100 subscriptions and 100 invoices of a customer are read. A user whose first direct debit failed gets `409` at the checkout and pays through the portal. Between the failure at Stripe and our first look can be up to an hour, so the 7 days can end up to an hour later. A subscription that we first see as `past_due`, although it was paid before, gets no row and no access; it writes one `ERROR`, and it gets its row when it is `active` again (accepted by the reviewer, 2027-01-02).
 - Reason: events can be lost, come twice or in the wrong order, and a host that is off at times gets them late. So the state at Stripe counts, never the content of an event.
 - Alternatives (all not chosen): Q1: to save the values of the event; or to compare the time of the events; Q2: to open the checkout without a webhook secret and wait for the hourly repair; Q3: the repair only once a day.
 - Details: ARCHITECTURE §7.6, §8, §11.1, §12.4; SECURITY §11, §14; API_DESIGN §4.8; DATA_MODEL §3.1, §3.8, §11; TASKS T-307 to T-313, T-338, T-363; MEMORY D-223, D-224, D-228, D-282, D-381, K-16, K-43
@@ -3957,3 +3957,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2027-01-02 | 3.04 | D-282: an answer `500` blocks an action only until the next minute, the customer list in place of the search, which gaps are left, and the passed check of the sandbox; K-16: the payment methods on the page |
 | 2027-01-02 | 3.05 | D-282 confirmed by the reviewer |
 | 2027-01-02 | 3.06 | D-283 (payments, the direction from Stripe to us; pending); D-282: no page while another payment runs; D-224: 7 days of access after a failed payment; K-43: the backend tests need no secret (T-307 to T-310) |
+| 2027-01-02 | 3.07 | D-283: the part `follow` of the sandbox check passed; a subscription that we first see as `past_due` is a known limit |
