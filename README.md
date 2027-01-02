@@ -173,10 +173,11 @@ The web app container checks the files every second, so a saved change
 appears after 1–2 seconds (MEMORY D-126). After a change in
 `client_side/package.json`, start with `docker compose up --build -V`.
 
-The background worker (Celery with Beat) starts with the other services and
-has no address; `docker compose logs worker` shows what it does. It does not
-reload changed code. After a change of backend code, run
-`docker compose restart worker` (MEMORY D-272).
+The background worker (Celery) and the scheduler (Celery Beat) start with the
+other services and have no address. `docker compose logs worker beat` shows what
+they do. They do not reload changed code. After a change of backend code, run
+`docker compose restart worker beat` (MEMORY D-272). When the scheduler ends or
+hangs, Docker starts it again by itself (MEMORY D-284).
 
 After a pull that brings a new migration, run
 `docker compose exec server alembic upgrade head`. No service does this by
@@ -207,7 +208,7 @@ for the worker. With a slow connection the first start can take some minutes.
 Until then scans are "unavailable", and everything else works. `clamav` needs
 about 1 GB of memory all the time, and `clamav-updater` up to 850 MB while it
 tests new signatures. Give Docker enough memory, or start without the scanner:
-`docker compose up redis server worker client`.
+`docker compose up redis server worker beat client`.
 
 ### Full-stack tests
 

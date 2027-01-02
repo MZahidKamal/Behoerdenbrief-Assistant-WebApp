@@ -368,7 +368,7 @@ async def list_exports_to_clean(
     """List the exports whose files must go away, the oldest first.
 
     Args:
-        database_session: The session of the daily job.
+        database_session: The session of the hourly job.
         now: The time that decides whether a ready export is over.
         file_rows_kept_for: How long an ended export was not changed, before its
             rows may go away. Before that, a worker could still store a file.
@@ -408,7 +408,7 @@ async def set_ready_export_expired(
     """Expire one ready export whose files are gone. Its end time stays.
 
     Args:
-        database_session: The session of the daily job.
+        database_session: The session of the hourly job.
         data_export_id: The export. In another status it is not changed.
     """
     await database_session.execute(

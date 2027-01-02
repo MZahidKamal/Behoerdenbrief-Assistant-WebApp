@@ -998,6 +998,46 @@ async def test_repair_looks_at_running_subscriptions_more_often(
     assert await state.repair_due_users() == (2, 0)
 
 
+@pytest.mark.parametrize(
+    ("pause", "checked_count"), [(timedelta(hours=1), 1), (timedelta(days=3), 2)]
+)
+async def test_first_repair_after_a_pause_checks_everybody_who_is_due(
+    state: PaymentState, pause: timedelta, checked_count: int
+) -> None:
+    running = await state.add_customer("cus_running")
+    await state.add_customer("cus_without")
+    state.set_subscription(running)
+    assert await state.repair_due_users() == (2, 0)
+
+    state.clock.move_forward(pause)
+
+    assert await state.repair_due_users() == (checked_count, 0)
+
+
+async def test_repair_that_ended_in_the_middle_goes_on_in_the_next_run(
+    state: PaymentState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for number in range(3):
+        await state.add_customer(f"cus_{number}")
+    asked_customers: list[str] = []
+    original = state.stripe.list_subscriptions
+
+    async def end_at_second_customer(customer_id: str) -> object:
+        asked_customers.append(customer_id)
+        if len(asked_customers) == 2:
+            raise RuntimeError("The run ends here.")
+        return await original(customer_id)
+
+    monkeypatch.setattr(state.stripe, "list_subscriptions", end_at_second_customer)
+    with pytest.raises(RuntimeError, match="The run ends here"):
+        await state.repair_due_users()
+
+    # The first one is done, and the other two are still due.
+    assert await state.repair_due_users() == (2, 0)
+    assert len(asked_customers) == 4
+    assert asked_customers[0] not in asked_customers[2:]
+
+
 async def test_repair_starts_with_the_longest_waiting_and_has_a_limit(
     state: PaymentState, monkeypatch: pytest.MonkeyPatch
 ) -> None:

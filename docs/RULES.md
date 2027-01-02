@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.50
+**Document Version:** 0.51
 **Status:** Draft
-**Last updated:** 2027-01-01
+**Last updated:** 2027-01-02
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -255,13 +255,14 @@ Layer responsibilities and the cross-feature rule: **ARCHITECTURE §5**. In addi
   2. the column `updated_at` with its trigger in the table, named in the `BackgroundWorkKind`;
   3. **one task per status column**: two tasks on the same column would both find the same stuck row, and the wrong one could be sent.
 - What a service function does outside our database cannot be rolled back. When the worker dies after an email or a paid call but before the commit, the next start does it again. Such a call gets a fixed key per piece of work, if the provider offers one, so the provider can refuse the second one.
+- A planned job runs every hour or more often and takes everything that is due, because the host can be off and Beat never makes up a missed run. When it may act only at some hours, it checks the hour itself. It gets a minute that no other job has, an `expires` shorter than the time to its next run, a row in the table of ARCHITECTURE §7.10, and tests for a pause of one hour, of three days and for a run that ended in the middle (MEMORY D-284).
 - A task receives only ids, never whole objects or personal data, as arguments (arguments are stored in Redis).
 - A task returns nothing or only ids, never personal data: Celery writes the return value to its log line (MEMORY D-272). Results and errors are not stored in Redis (D-273); the frontend reads the status from the database.
 
 ### 4.5 Dates and times
 
 - Every `datetime` is **timezone-aware UTC** (`datetime.now(UTC)`); naive datetimes are not allowed (Ruff's datetime rules are on).
-- Europe/Berlin is used only to find a calendar day or month: monthly limits, deadlines and reminder days (DATA_MODEL §1). The conversion happens in one helper module, not spread over the code. The Beat schedule also uses Europe/Berlin, so a daily job keeps its local time in summer and winter; no daily job is planned between 02:00 and 03:00, because this hour is missing or comes twice when the clock changes (MEMORY D-272).
+- Europe/Berlin is used only to find a calendar day or month: monthly limits, deadlines and reminder days (DATA_MODEL §1). The conversion happens in one helper module, not spread over the code. The Beat schedule also uses Europe/Berlin, so a job for some hours of the day keeps its local time in summer and winter; no job is planned for one fixed time (§4.4), and never for one between 02:00 and 03:00, because this hour is missing or comes twice when the clock changes (MEMORY D-272, D-284).
 - Dates without time (deadlines, letter date, `sent_on`) use `date`.
 
 ### 4.6 Type checking
@@ -501,3 +502,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-30 | 0.48 | §1.5: `npm run test:full-stack` (T-358, MEMORY D-166) |
 | 2026-12-31 | 0.49 | §10.3: Allure for the Playwright tests: labels from one table, `test.step` as step, what the public results may hold (T-359, MEMORY D-167) |
 | 2027-01-01 | 0.50 | §7, §8: an expected failure is a `WARNING`, every other final failure stays an `ERROR` (MEMORY K-135) |
+| 2027-01-02 | 0.51 | §4.4, §4.5: a planned job runs every hour or more often and takes everything that is due (T-469, MEMORY D-284) |

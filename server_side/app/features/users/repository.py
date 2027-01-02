@@ -323,7 +323,7 @@ async def delete_ended_shared_identity_permissions(
     """Delete the permissions that are used or over.
 
     Args:
-        database_session: The session of the daily job.
+        database_session: The session of the hourly job.
         now: The current time.
 
     Returns:

@@ -89,7 +89,7 @@ KEPT_TABLES: Final = {
     "subscriptions": "The history of the plan, for the invoices.",
     "invoices": "The law says how long they stay.",
     "data_exports": "Only the state. The export has ended.",
-    "data_export_files": "Until the daily job has deleted the files once more.",
+    "data_export_files": "Until the hourly job has deleted the files once more.",
     "pending_file_deletions": "Until the files are gone, for at least one hour.",
     "reactivation_codes": "Only a deleted account has one, so none exists yet.",
     "admin_audit_logs": "Actions of the admins must stay provable.",
@@ -107,7 +107,7 @@ TABLES_WITHOUT_A_USER: Final = {
     "seed_records": "Which entries of our own seed file came in once.",
     "mcp_access_tokens": "Access of partners, made only by admins.",
     "shared_identity_permissions": (
-        "For an email before the account exists. The daily job deletes it."
+        "For an email before the account exists. The hourly job deletes it."
     ),
 }
 
@@ -541,6 +541,36 @@ def test_one_problem_does_not_hold_up_the_accounts_after_it(
         unknown_user_id,
     ]
     assert _read_disabled_logins(world) == {second_user_id, unknown_user_id}
+
+
+@story("MEMORY D-284")
+def test_a_run_that_ended_in_the_middle_is_done_by_the_next_run(
+    world: DataExportWorld,
+    login_service: FakeAuthenticationAdapter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The second login is disabled, but the account does not say so yet."""
+    user_ids = [_save_deleted_account(world, days_ago=days) for days in (3, 2, 1)]
+    for user_id in user_ids:
+        _add_login(login_service, user_id)
+    disable_user = login_service.disable_user
+
+    async def end_at_second_login(user_id: UUID) -> None:
+        await disable_user(user_id)
+        if user_id == user_ids[1]:
+            raise RuntimeError("The run ends here.")
+
+    with monkeypatch.context() as broken_run:
+        broken_run.setattr(login_service, "disable_user", end_at_second_login)
+        with pytest.raises(RuntimeError, match="The run ends here"):
+            users_tasks.disable_logins_of_deleted_accounts.apply(throw=True)
+    assert user_ids[1] not in _read_disabled_logins(world)
+    assert login_service.users[user_ids[2]].is_enabled
+
+    users_tasks.disable_logins_of_deleted_accounts.apply(throw=True)
+
+    assert _read_disabled_logins(world) == set(user_ids)
+    assert not [one for one in user_ids if login_service.users[one].is_enabled]
 
 
 @story(LOGIN_STORY)

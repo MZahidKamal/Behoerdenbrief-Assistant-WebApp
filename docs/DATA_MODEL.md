@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.67
+**Document Version:** 0.68
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -1106,7 +1106,7 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Two paid subscriptions that run at the same time are not stopped by the database, because a webhook of Stripe must never fail on them | `billing.service` prevents them (T-304). When they happen all the same, both are saved with one `ERROR`, and the developer ends one by hand (MEMORY D-283) |
 | A paid plan can be subscribed to only when its current price is `synced` with Stripe | `billing.service` |
 | Encrypted values are written with the current key version; older versions stay readable until the re-encryption task has converted them | Encryption helper in `core/`; `reencrypt_with_current_key` task (ARCHITECTURE §4.3) |
-| An account is usable with a paid row that is `active`, or with a trial that is `trialing` and whose `current_period_end` is after now, or with a `past_due` row until 7 days after `past_due_since` (MEMORY D-283). Everything else is read-only (B-09). So a trial ends on time, also when the daily job is late | `billing.service` (`get_current_subscription`), the only place with this rule |
+| An account is usable with a paid row that is `active`, or with a trial that is `trialing` and whose `current_period_end` is after now, or with a `past_due` row until 7 days after `past_due_since` (MEMORY D-283). Everything else is read-only (B-09). So a trial ends on time, also when the hourly job is late | `billing.service` (`get_current_subscription`), the only place with this rule |
 | A paid `active` row is not checked against `current_period_end`: a late webhook of Stripe must not lock out a paying user | `billing.service` |
 | `past_due_since` only in a `past_due` row; `payment_state_saved_at` only with a `stripe_customer_id` | `CHECK` |
 | Several usable rows: the current one is the paid row before the trial, then `active` before `past_due`, then the latest `current_period_end`, then the greatest `id` | `billing.service` |
@@ -1472,3 +1472,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2027-01-01 | 0.65 | §11: a failed price gets a new chance only by a person (T-303, MEMORY D-282) |
 | 2027-01-02 | 0.66 | §3.1: `users.payment_state_saved_at`; §3.8: `subscriptions.past_due_since`; §5: 7 days of access after a failed payment; §11: the states of Stripe (T-307 to T-310, MEMORY D-283) |
 | 2027-01-02 | 0.67 | §3.1, §7: `users.payments_ended_at` and `users.payment_end_next_attempt_at` with their CHECKs and the index of the job; §5: a deleted account stops paying, and what a reactivation empties (T-338, MEMORY D-385) |
+| 2027-01-02 | 0.68 | §5: the job that expires trials runs every hour (T-469, MEMORY D-284) |

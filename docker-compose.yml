@@ -9,9 +9,9 @@
 #                --no-deps leaves the other services running)
 # Only Redis:    docker compose up -d redis
 # Without the malware scanner (it needs about 1 GB of memory):
-#                docker compose up redis server worker client
+#                docker compose up redis server worker beat client
 # After a change of backend code (Celery does not reload it):
-#                docker compose restart worker
+#                docker compose restart worker beat
 # Stop all:      docker compose down        (keeps the data volume)
 
 # A fixed project name, so containers, network and volume always get the
@@ -107,23 +107,16 @@ services:
   # or waits for it.
   worker:
     build: ./server_side
-    # A fixed name can exist only once, so `--scale worker=2` is refused. There
-    # must be exactly one worker: Beat runs inside it, and a second Beat would
-    # send every planned task twice.
     container_name: bbaw_worker_container
-    # `--beat`: also run Beat, which sends the planned tasks.
+    # Without `--beat`: Beat is a service of its own, see below.
     # `--concurrency=2`: two processes; the default is one per CPU core.
-    # `--schedule-filename`: Beat writes this file, and the container user
-    # cannot write in /app. The file is lost with the container.
     # The level of the log lines comes from LOG_LEVEL, as in the API.
     command:
       - celery
       - -A
       - app.worker.celery_app
       - worker
-      - --beat
       - --concurrency=2
-      - --schedule-filename=/tmp/celerybeat-schedule
     # Settings, host name and code folder: the same as in `server`.
     env_file: server_side/.env
     extra_hosts:
@@ -141,6 +134,39 @@ services:
     networks:
       - default
       - malware_scan
+
+  # Beat sends the planned tasks to the worker (MEMORY D-284). The same image as
+  # the API with another command, and no port. It writes no schedule file.
+  beat:
+    build: ./server_side
+    # A fixed name can exist only once, so `--scale beat=2` is refused. A second
+    # Beat would send every planned task twice.
+    container_name: bbaw_beat_container
+    # A tiny init process runs as process 1 and ends together with Beat. Then the
+    # container ends too, and Docker starts it again.
+    init: true
+    restart: unless-stopped
+    command:
+      - celery
+      - -A
+      - app.worker.celery_app
+      - beat
+    # Settings, host name and code folder: the same as in `server`.
+    env_file: server_side/.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./server_side/app:/app/app:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # Beat renews a sign of life at least every 30 seconds. When it is older
+      # than 2 minutes, this check ends Beat, so Docker starts it again.
+      test: ["CMD", "python", "-m", "app.worker.beat_sign_of_life"]
+      interval: 30s
+      timeout: 10s
+      retries: 1
 
   # The malware scanner ClamAV, built from server_side/clamav (MEMORY D-214).
   # It reads hostile files, so it gets no settings, no secret and no right that

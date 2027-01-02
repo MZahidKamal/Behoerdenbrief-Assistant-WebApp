@@ -134,7 +134,7 @@ async def get_shown_subscription_statuses(
 
     Returns:
         The status of each user; `None` for a user who never had a subscription.
-        A trial whose time is over is `expired`, also before the daily job.
+        A trial whose time is over is `expired`, also before the hourly job.
     """
     subscriptions_by_user: dict[UUID, list[UserSubscription]] = defaultdict(list)
     for subscription in await repository.list_subscriptions_of_users(
@@ -273,7 +273,7 @@ def _choose_shown_status(
     ) or _choose_last_ending_subscription(subscriptions)
     if shown_subscription is None:
         return None
-    # A trial that is not usable has ended: only the daily job is late.
+    # A trial that is not usable has ended: only the hourly job is late.
     if shown_subscription.subscription_status == SubscriptionStatus.TRIALING:
         return SubscriptionStatus.EXPIRED
     return SubscriptionStatus(shown_subscription.subscription_status)
@@ -284,7 +284,7 @@ def _is_usable(
 ) -> bool:
     if subscription.is_trial:
         # The time counts, not only the status: the job that sets `expired`
-        # runs once a day and can be late.
+        # runs once an hour and can be late.
         return (
             subscription.subscription_status == SubscriptionStatus.TRIALING
             and subscription.current_period_end > now

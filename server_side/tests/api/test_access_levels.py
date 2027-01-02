@@ -283,7 +283,7 @@ async def test_plan_user_level_allows_an_account_with_a_running_plan(
     "subscriptions",
     [
         pytest.param([], id="no row"),
-        # The daily job has not run yet, but the trial is over.
+        # The hourly job has not run yet, but the trial is over.
         pytest.param([("trialing", timedelta(0))], id="trial at its end"),
         pytest.param([("trialing", -ONE_MOMENT)], id="trial after its end"),
         pytest.param([("expired", timedelta(days=-9))], id="expired"),

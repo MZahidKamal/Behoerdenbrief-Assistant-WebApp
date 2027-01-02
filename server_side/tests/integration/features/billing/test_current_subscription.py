@@ -47,7 +47,7 @@ async def _add_subscription(
     [
         pytest.param("trialing", NOW + timedelta(days=1), False, id="trial runs"),
         pytest.param("trialing", NOW + ONE_MOMENT, False, id="moment before the end"),
-        # The daily job has not run yet, but the trial is over.
+        # The hourly job has not run yet, but the trial is over.
         pytest.param("trialing", NOW, True, id="exactly at the end"),
         pytest.param("trialing", NOW - ONE_MOMENT, True, id="moment after the end"),
         pytest.param("expired", NOW + timedelta(days=1), True, id="expired trial"),

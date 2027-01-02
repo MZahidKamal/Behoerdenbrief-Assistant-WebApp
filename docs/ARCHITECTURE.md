@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.78
+**Document Version:** 1.79
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -30,8 +30,8 @@
                     │ rate limit │     │          │
                     └──────┬─────┘     │          │
                     ┌──────▼──────────────────┐   │
-                    │ Celery worker + Beat    │   │   Render background worker (EU),
-                    │ (one process, -B)       │   │   exactly one instance
+                    │ Celery worker           │   │   Render background workers (EU);
+                    │ Beat: own container     │   │   exactly one Beat
                     └──┬──────┬──────┬────────┘   │
                        │      │      │            │
          ┌─────────────▼┐ ┌───▼────┐ ┌▼─────────┐ ┌▼───────────────────┐
@@ -95,7 +95,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Vector column type | pgvector (Python), `pgvector==0.5.1` | The type `vector` for the SQLAlchemy models; MIT licence, needs no other package (T-168, MEMORY D-218) |
 | Migrations | Alembic | Versioned schema changes |
 | Background jobs | Celery | Reliable task queue for long LLM, crawling, PDF and email work |
-| Scheduler | Celery Beat (embedded in the worker with `-B`) | Periodic jobs: reminders, re-crawls, trial-end emails |
+| Scheduler | Celery Beat (a container of its own, MEMORY D-284) | Periodic jobs: reminders, re-crawls, trial-end emails |
 | Broker / results | Redis | One service for broker, task results and rate limiting |
 | Redis client | redis (redis-py, asyncio API) | Rate limiting and one-time download tokens |
 | Rate limiting | Redis-backed limiter | Per-user and per-IP limits using existing Redis |
@@ -348,16 +348,16 @@ The `file_deletion/` feature imports no other feature, so each of them can hand 
 
 | Feature | Owns | Celery tasks |
 |---|---|---|
-| `users` | Registration with normalised duplicate check (first name + last name + date of birth), profile and profile completion, reminder preferences (email/push on/off, reminder days, default 7/3/1), soft account deletion and reactivation, admin role, data export (H-06), inactivity deletion (H-07), identity data purge after invoice retention | `disable_logins_of_deleted_accounts` (Beat, every 10 minutes), `export_user_data`, `send_inactivity_warnings` (Beat), `delete_inactive_accounts` (Beat), `purge_expired_identity_data` (Beat), `delete_expired_data_exports` (Beat, daily, 05:00 Berlin) |
+| `users` | Registration with normalised duplicate check (first name + last name + date of birth), profile and profile completion, reminder preferences (email/push on/off, reminder days, default 7/3/1), soft account deletion and reactivation, admin role, data export (H-06), inactivity deletion (H-07), identity data purge after invoice retention | `disable_logins_of_deleted_accounts` (Beat, every 10 minutes), `export_user_data`, `send_inactivity_warnings` (Beat), `delete_inactive_accounts` (Beat), `purge_expired_identity_data` (Beat), `delete_expired_data_exports` (Beat, hourly) |
 | `authorities` | Authority records, active flag, other names for recognition; tools `list_authorities`, `get_authority_details` (also on MCP) | — |
 | `downloads` | One endpoint: a one-time download token gives one decrypted file. The feature that creates the token checks the ownership first | — |
 | `file_deletion` | The places of files whose rows are deleted (`pending_file_deletions`), until the storage has deleted them (§7.4) | `delete_pending_files` (after each deletion, and Beat, hourly) |
 | `cases` | Cases (Vorgänge) per user and authority, found by the HMAC of a reference number (SECURITY §5.6); their reference numbers and contact history, rebuilt from every confirmed header version; the dashboard lookup (PRD C-01–C-05) | — (runs inside the request that confirms or corrects a header) |
-| `knowledge` | Knowledge sources (PDF, text, URL), crawling, chunks, embeddings, retrieval (`search_knowledge`: vector and full-text search, fusion, weak rule; it records no tokens, its caller does), one global re-crawl interval (admin setting); tool `search_official_sources` (also on MCP); authority catalog for the MCP resource | `index_knowledge_source` (all types of sources), `recrawl_due_sources` (Beat, hourly), `delete_unused_source_files` (Beat, daily, 04:30 Berlin) |
+| `knowledge` | Knowledge sources (PDF, text, URL), crawling, chunks, embeddings, retrieval (`search_knowledge`: vector and full-text search, fusion, weak rule; it records no tokens, its caller does), one global re-crawl interval (admin setting); tool `search_official_sources` (also on MCP); authority catalog for the MCP resource | `index_knowledge_source` (all types of sources), `recrawl_due_sources` (Beat, hourly), `delete_unused_source_files` (Beat, hourly) |
 | `letters` | Uploaded and composed letters, pages, extracted text, recognised authority and its change by the user (explanation created again), unsupported-authority result, letter header versions (extracted, confirmed, corrected; PRD E-11, E-12), Bengali translation with marked reference numbers (E-13), explanation, letter chat (E-14), deadline (AI value and user correction), permanent deletion; tool `get_letter_details` (own letter only) | `process_letter` (starts with the malware scan) |
 | `replies` | Bengali reply preview, reply chat messages (with per-letter limit), the single current draft (German letter + PDF), locked versions (v1, v2, …), sent status, email delivery; tool `update_reply_preview` (own letter only) | `create_reply_preview`, `answer_chat_message` (both chats of a letter), `generate_german_letter`, `send_reply_letter_email` |
 | `transactions` | Transaction records, token usage (including chat and every tool-calling round), tool-call log without content (`llm_tool_calls`, 1 year), monthly limit checks (calendar month): the total limit at upload, the per-authority limit after the authority is recognised | `purge_old_tool_calls` (Beat, 1 year) |
-| `billing` | Plans (admin-managed, incl. chat message limit), trial start after profile completion, trial end (read-only), subscriptions, Stripe prices (new price for new subscribers on price change), invoices, payment method type, Stripe webhook handling | `process_stripe_event`, `repair_payments_of_user`, `repair_payments` (Beat, every hour at minute 20), `end_payments_of_deleted_accounts` (Beat, every 10 minutes, and after each deletion of an account), `create_missing_stripe_prices` (Beat, every hour, and on demand), `send_trial_ending_emails` (Beat, every hour from 08:00 to 20:00), `expire_trials` (Beat) |
+| `billing` | Plans (admin-managed, incl. chat message limit), trial start after profile completion, trial end (read-only), subscriptions, Stripe prices (new price for new subscribers on price change), invoices, payment method type, Stripe webhook handling | `process_stripe_event`, `repair_payments_of_user`, `repair_payments` (Beat, every hour), `end_payments_of_deleted_accounts` (Beat, every 10 minutes, and after each deletion of an account), `create_missing_stripe_prices` (Beat, every hour, and on demand), `send_trial_ending_emails` (Beat, every hour from 08:00 to 20:00), `expire_trials` (Beat) |
 | `notifications` | Deadline reminders, push subscriptions per device, email and push delivery | `send_due_reminders` (Beat) |
 | `admin` | Read-only views: transaction list (ID, authority, tokens, date), user overview (customer number, email, name, transaction and download counts, subscription status), billing overview (invoices, payment status, payment method type), aggregated statistics including knowledge-ingestion AI cost; admin audit log (every admin action, AD-13). Never any letter content or chat (PRD AD-06 to AD-10) | `purge_old_audit_logs` (Beat, 2 years) |
 | `mcp_access` | MCP access tokens per partner: create (shown once, stored only as a hash, optional expiry date), revoke, last use; token check for `mcp_server` | — |
@@ -654,7 +654,7 @@ Edit:         Admin changes title or text, replaces PDF or changes URL → old c
 Delete:       Admin confirms → source and all its chunks deleted immediately, in every status
               → after the commit: stored file deleted, with one try
 
-Clean files:  Celery Beat (daily) → delete_unused_source_files
+Clean files:  Celery Beat (hourly) → delete_unused_source_files
               → list all files of the bucket sources → then read the paths of all rows
               → too many files without a row? → delete nothing, one ERROR line
               → files without a row, older than 24 hours → ask the database again → delete
@@ -670,7 +670,7 @@ The admin routes save the source, its chunks and the audit entry in one transact
 
 One task and one `BackgroundWorkKind` serve all types, because they share the status column (RULES §4.4, MEMORY D-274, D-330). No row lock is held during a crawl, a scan, an extraction or an embedding. A source can be deleted or changed while the worker reads it. So the worker locks the row again before it saves, and compares the file path, the address or the text, the title, the authority and `content_hash` with what it has read. When anything is different, it saves nothing. Also an error of old content is never written on a changed source.
 
-There is no task for each deleted file. One daily job covers every way in which a file can stay without a row: a failed delete, a failed commit and an upload that the storage saved too late. Its safety rules are in SECURITY §7 (MEMORY D-331).
+There is no task for each deleted file. One hourly job covers every way in which a file can stay without a row: a failed delete, a failed commit and an upload that the storage saved too late. Its safety rules are in SECURITY §7 (MEMORY D-331).
 
 Extraction, cleaning and chunking run in a thread, one document after the other. The way of each document, and what happens to a linked PDF that cannot be used, is in RAG §4.
 
@@ -750,9 +750,9 @@ Next look:
 ### 7.5 Deadline reminders (email and push)
 
 ```
-Celery Beat (daily) → send_due_reminders
+Celery Beat (hourly, the job checks the hour itself) → send_due_reminders
 → takes the scheduled rows of `reminders` with remind_on up to today, also older ones, because the
-  worker can be down for a day. The rows were written when the deadline or the reminder days changed
+  host can be off for days (7.10). The rows were written when the deadline or the reminder days changed
   (7.1; default 7, 3 and 1 days before the deadline)
 → checks the deadline (user-corrected value if present, otherwise AI value) and the two switches again:
   a deadline that is over → canceled; several due rows of one letter → one is sent, the others canceled
@@ -791,7 +791,7 @@ Trial:
     (running trial that ends in the next 3 days, no email yet, no paid subscription,
     active account) → for each user: claim in a short transaction → send without a
     transaction → save the result (MEMORY D-281)
-  Celery Beat (daily, 04:00 Berlin) → expire_trials → trialing → expired
+  Celery Beat (every hour) → expire_trials → trialing → expired
   Read-only: billing.service checks the end of the trial at each request, so an account
     is read-only on time, also when expire_trials is late
   Read-only means: no new letters; history, PDFs and reminders stay available
@@ -836,7 +836,7 @@ From Stripe to us (MEMORY D-283):
   trialing, unknown                not changed     not changed, one ERROR
 
 Repair (the same function):
-  Celery Beat (every hour, minute 20) → repair_payments → at most 200 accounts with a
+  Celery Beat (every hour, minute 19) → repair_payments → at most 200 accounts with a
     customer number, the longest waiting first: a running subscription in every run, the
     others every 6 hours. It stops after 3 temporary problems in a row or a refused key
   GET /billing/subscription → repair_payments_of_user, only without a paid plan and at most
@@ -871,9 +871,9 @@ Plan price change (admin):
 Data export: user requests → enqueue export_user_data → one or more ZIP files built (each at
              most 40 MiB), encrypted, stored in the exports bucket → user downloads each part
              with a one-time token → deleted after 7 days
-Inactivity:  Beat (daily) → send_inactivity_warnings (30 and 7 days before 3 years without login)
+Inactivity:  Beat (hourly) → send_inactivity_warnings (30 and 7 days before 3 years without login)
              → delete_inactive_accounts → same as account deletion (7.4)
-Retention:   Beat (daily) → purge_expired_identity_data (on the day after
+Retention:   Beat (hourly) → purge_expired_identity_data (on the day after
              identity_data_retained_until, which the deletion has saved, 7.4: delete
              email, name, date of birth; keep identity_hash), purge_old_audit_logs (2 years),
              delete_expired_data_exports (first it deletes the used and ended permissions of
@@ -883,11 +883,32 @@ Deletion:    Beat (hourly) → delete_pending_files; Beat (every 10 minutes)
              (all three: 7.4)
 ```
 
+**All planned jobs** (`BEAT_SCHEDULE` in `app/worker/celery_app.py`, MEMORY D-284). The host can be off at any time, and Beat never makes up a missed run. So every job takes everything that is due, and no job has one fixed time of the day. Times are minutes of each hour, Berlin time.
+
+| Job | When | What is due | After a pause | Two runs at once |
+|---|---|---|---|---|
+| `restart_stuck_background_work` | every 5 minutes | Open work that nobody changed for 15 minutes | The oldest 100 of each kind first, the rest 5 minutes later | Safe: each row goes to one run |
+| `disable_logins_of_deleted_accounts` | 2, 12, 22, … | Deleted accounts whose login is not disabled yet | 20 accounts per run | Safe: a locked account is left out |
+| `end_payments_of_deleted_accounts` | 7, 17, 27, … | Deleted accounts whose next look is due | 50 accounts per run | Safe: an account is taken for 5 minutes |
+| `expire_trials` | 1 | Trials whose end has passed | All in one step. The access has ended on time anyway (§7.6) | Safe: the second run finds nothing |
+| `send_trial_ending_emails` | 8, from 08:00 to 20:59 | Running trials that end in the next 3 days, without an email | 10 emails per run. A trial that ended during the pause gets no email | Safe: a trial is taken for 50 minutes |
+| `create_missing_stripe_prices` | 14 | Prices with the status `pending` | All | Safe: Stripe is asked first, and the keys are the same |
+| `repair_payments` | 19 | Accounts not compared for 50 minutes, without a subscription 6 hours | 200 accounts per run, the longest waiting first | Safe: an older answer is thrown away. It costs double calls |
+| `delete_pending_files` | 41 | Files whose rows are deleted | All | Safe: a missing file is a success |
+| `delete_expired_data_exports` | 46 | Exports whose time is over; rests of ended ones after 1 hour; used and ended permissions | All | Safe: a missing file is a success |
+| `delete_unused_source_files` | 51 | Files without a source, older than 24 hours | All. With too many, nothing is deleted and one `ERROR` is written in every run until a person has looked (SECURITY §7) | Safe: a missing file is a success |
+| `recrawl_due_sources` | 56 | Web pages whose next crawl is due | 5 pages per run, the longest waiting first | Safe: each page goes to one run |
+
+- A run that ends in the middle does no harm: what was not finished is still due in the next run.
+- No two jobs have the same minute, because the worker has two processes and letters need them too. `repair_payments` can take 22 minutes, so no other hourly job starts in this time.
+- A new job follows the same rules. A job that may act only at some hours checks the hour itself, because a run can wait in the queue.
+- How Beat is watched: §12.3.
+
 The data export (MEMORY D-371):
 
 - `users/data_export_service.py` starts, lists and ends exports and never imports `letters`, so the deletion of a letter can call `end_all_exports_of_user`. `users/data_export_build_service.py` builds the files; only `users/tasks.py` imports it. Each feature gives its own data through its `export_service.py`, field by field.
 - The work reads letter by letter and holds at most one part and one source file. One letter stays in one part when it fits.
-- No file stays behind: the row in `data_export_files` is committed before its file is stored. A run that fails deletes its own files; the next start first deletes the files of the start before; `delete_expired_data_exports` (daily at 05:00) deletes the files of exports that are over, and of failed or ended ones after 1 hour. When the storage is down, it goes on the next day.
+- No file stays behind: the row in `data_export_files` is committed before its file is stored. A run that fails deletes its own files; the next start first deletes the files of the start before; `delete_expired_data_exports` (hourly) deletes the files of exports that are over, and of failed or ended ones after 1 hour. When the storage is down, the next run goes on.
 - The last transaction locks the exported letters and then the exports. A letter that was deleted meanwhile makes the work start again, and an export that was ended meanwhile does not become `ready`.
 
 The state at Stripe is the single source of truth for a paid subscription. A webhook or the hourly repair only says when to read it; a redirect alone never activates a subscription. Each Stripe event is handled once.
@@ -1442,7 +1463,9 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Role | Command |
 |---|---|
 | API | `uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-proxy-headers` (with `--reload` only in local development). The flag stops Uvicorn from reading `X-Forwarded-For` itself; the API reads it with `TRUSTED_PROXY_COUNT` (SECURITY §11, MEMORY D-181). `docker-compose.yml` starts the API with the same flag. |
-| Worker + Beat | `celery -A app.worker.celery_app worker --beat --concurrency=2 --schedule-filename=/tmp/celerybeat-schedule`, locally and in production. Two processes, because the default is one per CPU core; the schedule file of Beat is in `/tmp`, because the container user cannot write to `/app`; `LOG_LEVEL` sets the level of the log lines (MEMORY D-272) |
+| Worker | `celery -A app.worker.celery_app worker --concurrency=2`, locally and in production. Two processes, because the default is one per CPU core; `LOG_LEVEL` sets the level of the log lines (MEMORY D-272) |
+| Beat | `celery -A app.worker.celery_app beat`, a container of its own, locally and in production. Its scheduler is set in the app and keeps the plan only in memory, so the command names no file (MEMORY D-284) |
+| Health check of Beat | `python -m app.worker.beat_sign_of_life`, started by Docker every 30 seconds inside the container of Beat. It ends Beat when its last sign of life is older than 2 minutes (§12.3) |
 | Migrations | `alembic upgrade head` |
 | Seed data | `python -m app.command_line seed_initial_data` (DATA_MODEL §12) |
 | Missing trials | `python -m app.command_line start_missing_trials` (complete accounts without a trial get one; §7.6) |
@@ -1457,7 +1480,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Prices in Stripe | `python -m app.command_line create_missing_stripe_prices` does the hourly job now and prints only counts. `--retry-failed` first gives every failed price a new chance; repair the reason before |
 | Check of the payments | Only inside the container of the server, because the address of the database works only there. The image has no scripts, so copy them first: `docker compose exec -T server mkdir -p /tmp/payment`, then `docker compose cp server_side/scripts server:/tmp/payment/`, then `docker compose exec -T -e PYTHONPATH=/tmp/payment:/app server python -m scripts.check_stripe_sandbox`. It runs the real steps once in the sandbox of Stripe for one invented local user (`@example.test`): prices twice, one payment page, which payment methods it offers, its end, and the portal. It pays nothing, prints only our own words, counts, and yes or no, and accepts only a test key in development |
 | Check of the payments in our rows | `python -m scripts.check_stripe_payments follow` or `pay`, in the container of the server as above. `follow` needs nobody: a test clock of Stripe lets the months pass. Stop the worker and the listener before it, because they would save the same customer with the real time. `pay` needs a person, a terminal and the listener of §12.4; it prints the link of each payment page only in this terminal (MEMORY D-283) |
-| Check of the payments of a deleted account | `python -m scripts.check_stripe_account_deletion`, in the container of the server as above. It needs nobody and takes up to ten minutes, because a direct debit of the sandbox needs some minutes. Do not start it shortly before minute 20, when `repair_payments` runs. It works only with its own three invented accounts (MEMORY D-385) |
+| Check of the payments of a deleted account | `python -m scripts.check_stripe_account_deletion`, in the container of the server as above. It needs nobody and takes up to ten minutes, because a direct debit of the sandbox needs some minutes. Do not start it shortly before minute 19, when `repair_payments` runs. It works only with its own three invented accounts (MEMORY D-385) |
 | Local MCP server | `python -m app.command_line run_mcp_server_local` (§7.12). An MCP client starts it; by hand it only waits for messages. Exit code 1 in production and when a setting is wrong. A search with the real embedding model costs money |
 | OpenAPI export | `python -m app.command_line export_openapi_schema` (writes `client_side/lib/api/openapi.json` for type generation, RULES §5) |
 
@@ -1480,16 +1503,24 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 |---|---|---|---|---|
 | `redis` | Official `redis` image | default | 6379 | Healthcheck with `redis-cli ping` |
 | `server` | `./server_side` | API with `--reload` | 8000 | `env_file: server_side/.env`; source code mounted as volume for auto-reload; `server_side/seed` mounted read-only at `/app/seed`, so a seed command in the container reads the current files; `depends_on: redis (healthy)`; healthcheck on `/health` |
-| `worker` | `./server_side` (same image) | The command of §12.2 (Beat embedded, two processes) | — | `env_file: server_side/.env`; source mounted read-only, no reload: after a change of backend code `docker compose restart worker`; `depends_on: redis (healthy)`; exactly one instance: the fixed `container_name` refuses `--scale worker=2`; `stop_grace_period: 30s`; no healthcheck, because nothing waits for it (MEMORY D-272) |
+| `worker` | `./server_side` (same image) | The command of §12.2 (two processes) | — | `env_file: server_side/.env`; source mounted read-only, no reload: after a change of backend code `docker compose restart worker beat`; `depends_on: redis (healthy)`; a fixed `container_name`; `stop_grace_period: 30s`; no healthcheck, because nothing waits for it (MEMORY D-272) |
+| `beat` | `./server_side` (same image) | The Beat command of §12.2 | — | Settings, mount and `depends_on` as for `worker`. Exactly one instance: the fixed `container_name` refuses `--scale beat=2`. `init: true` and `restart: unless-stopped`: when Beat ends, its container ends and Docker starts it again. Healthcheck over the sign of life (below) |
 | `client` | `./client_side` | `npm run dev` | 3000 | `env_file: client_side/.env.local`; `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS: "1000"` (file polling, MEMORY D-126); port only on `127.0.0.1`; source mounted; `node_modules` and `.next` kept in the container (anonymous volumes); `init: true`; `depends_on: server (healthy)`; healthcheck on `/` with `node` |
 | `clamav` | `./server_side/clamav` | `start-clamd.sh` | — | Scans files for the worker on port 3310, which is not published. Only in the network `malware_scan`; volume `clamav_signatures` read-only; `/tmp` in memory; limit 2 GiB; healthcheck with our `check-clamd.sh` |
 | `clamav-updater` | `./server_side/clamav` (same image) | `freshclam --daemon --foreground --stdout` | — | Checks for new signatures 24 times a day. Only in the network `malware_signature_download`; volume `clamav_signatures` writable; limit 1 GiB; the health check of the image is off, because it asks `clamd` |
+
+How Beat is watched (MEMORY D-284):
+
+- Beat looks at its plan at least every 30 seconds. Before each look it writes a sign of life: a small file in `/tmp` of its container.
+- Docker runs the health check every 30 seconds. Is the sign older than 2 minutes, the check ends Beat with SIGKILL, and Docker starts the container again. A new Beat gets the same 2 minutes for its first sign.
+- So a Beat that ends is back after some seconds, and a Beat that hangs after about 2 to 3 minutes. The first line after such a start is the warning `Beat starts again`.
+- When Redis is away for longer than 2 minutes, Beat is started again too. A run whose time passes in between is skipped, and the next run takes what is due (§7.10).
 
 Networks (MEMORY D-214): every service is in the default network, except the two scanner services.
 
 | Network | Services | Internet |
 |---|---|---|
-| default | `redis`, `server`, `worker`, `client` | yes |
+| default | `redis`, `server`, `worker`, `beat`, `client` | yes |
 | `malware_scan` | `worker`, `clamav` | no (`internal: true`) |
 | `malware_signature_download` | `clamav-updater` | yes |
 
@@ -1556,7 +1587,8 @@ Database, Auth, Storage and Mailpit come from the local Supabase, started with `
 |---|---|---|---|---|
 | Frontend (PWA) | Netlify | Global CDN (no user data stored) | `client_side/` | Netlify Next.js build |
 | API | Render web service (Docker) | Any EU region; API, worker and Key Value in one Render region (MEMORY D-054) | `server_side/Dockerfile` | Uvicorn (§12.2); health check path `/health`; `/docs` and `/openapi.json` disabled in production |
-| Worker + Beat | Render background worker (same Docker image) | Same Render region as the API | `server_side/Dockerfile` | The worker command of §12.2; **exactly one instance** (Beat must not run twice). A planned run whose time passes during a deploy is skipped (MEMORY D-272, K-89) |
+| Worker | Render background worker (same Docker image) | Same Render region as the API | `server_side/Dockerfile` | The worker command of §12.2 |
+| Beat | A second Render background worker (same Docker image) | Same Render region as the API | `server_side/Dockerfile` | The Beat command of §12.2; **exactly one instance** (Beat must not run twice). It needs the watch of §12.3: a start after every end and the health check. A planned run whose time passes during a deploy is skipped, and the next run takes what is due (MEMORY D-284, K-89) |
 | Redis | Render Key Value | Same Render region as the API | Managed | — |
 | Database, Auth, Storage | Supabase (production project, Free plan, no built-in backups) | Any EU region; the existing project is in `eu-west-1` (MEMORY D-054) | Managed | — |
 | Payments | Stripe (test mode everywhere for now, MEMORY D-280; live mode in production only with a public launch) | — | Managed | — |
@@ -1675,7 +1707,7 @@ pull request that changes this workflow, the test stack, the full-stack tests or
 
 - `GET /health` returns 200 when the API is running (used by Render and Docker healthchecks). It exposes no data.
 - Database backups: nobody makes them for us, neither on a host of our own (MEMORY D-280) nor on the Supabase Free plan. Our own encrypted backup of the database and of the letter files, outside the host, is planned in T-374, before the first real user (§13.5).
-- Errors from frontend, API and worker go to Sentry, without personal data except the account id (SECURITY §15). The API starts its reports when the server starts (not in `create_app`), the worker in each child process. Commands and the local MCP server send none. Beat, the main process of the worker, and a child that is killed send none either (MEMORY D-380).
+- Errors from frontend, API and worker go to Sentry, without personal data except the account id (SECURITY §15). The API starts its reports when the server starts (not in `create_app`), the worker in each child process. Commands and the local MCP server send none. Beat (a container of its own, §12.3), the main process of the worker, and a child that is killed send none either (MEMORY D-380).
 
 ### 13.5 Notes and open checks
 
@@ -1927,3 +1959,4 @@ Costs per use: Google models (MEMORY D-339); Stripe 1.5 % + 0.25 € for a stand
 | 2027-01-02 | 1.76 | §4.3, §7.6, §8, §9.2, §11.1: the webhook, the states, the 7 days and the hourly repair; §12.1, §12.2, §12.4: the listener and the second check of the payments (T-307 to T-310, MEMORY D-283) |
 | 2027-01-02 | 1.77 | §12.1, §12.4: the right name of the Stripe CLI in winget, its access in the dashboard, and events without a listener; §13.5: SEPA and PayPal were paid in the sandbox (MEMORY D-283, K-16) |
 | 2027-01-02 | 1.78 | §4.3, §7.4, §7.10, §9.2, §12.2: the payments of a deleted account end, with a second look after 2 hours and a check in the sandbox (T-338, MEMORY D-385) |
+| 2027-01-02 | 1.79 | §7.10: a table of all planned jobs, which now all run every hour or more often; §1, §3, §12.2, §12.3, §13.1: Beat is a service of its own, without a schedule file and with a sign of life; §4.3, §7.3, §7.5, §7.6: the same (T-469, T-470, MEMORY D-284) |

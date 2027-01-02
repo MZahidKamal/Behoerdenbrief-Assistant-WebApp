@@ -155,6 +155,33 @@ async def test_second_look_after_the_waiting_time_closes(state: PaymentState) ->
     assert state.stripe.calls == []
 
 
+@pytest.mark.parametrize(
+    ("pause", "ended_count"), [(timedelta(hours=1), 0), (timedelta(days=3), 1)]
+)
+async def test_first_run_after_a_pause_takes_old_and_new_accounts(
+    state: PaymentState, pause: timedelta, ended_count: int
+) -> None:
+    allure.dynamic.story("MEMORY D-284")
+    first = await add_deleted_customer(state, "cus_first")
+    _add_everything(state, first)
+    assert await _run(state) == (0, 1, 0)
+    state.stripe.changes.clear()
+    # This account is deleted right after the last run.
+    second = await add_deleted_customer(state, "cus_second")
+    _add_everything(state, second)
+
+    state.clock.move_forward(pause)
+
+    # The second look at the first account is due after the waiting time.
+    assert await _run(state) == (ended_count, 1, 0)
+    assert [object_id for _, object_id in state.stripe.changes] == [
+        "cs_second",
+        "sub_second",
+        "pm_second",
+    ]
+    assert await _run(state) == (0, 0, 0)
+
+
 async def test_account_without_anything_waits_too(state: PaymentState) -> None:
     customer = await add_deleted_customer(state)
 

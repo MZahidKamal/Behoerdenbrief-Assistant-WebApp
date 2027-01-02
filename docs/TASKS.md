@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.74
+**Document Version:** 2.76
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -38,7 +38,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
 | M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402, T-432, T-463, T-464, T-467, T-468 (54) | Register, verify, log in, profile; manual reference numbers removed |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
-| M07 Background Worker | T-120 – T-127, T-389, T-469 (10) | Celery worker with event-loop thread, Beat, retries |
+| M07 Background Worker | T-120 – T-127, T-389, T-469, T-470 (11) | Celery worker with event-loop thread, Beat, retries |
 | M08 Files | T-128 – T-140 (13) | Storage, upload checks, malware scan, one-time downloads |
 | M09 LLM Integration | T-141 – T-166, T-465 (27) | Model adapters, fallback, prompts, token accounting, tool calling (registry, loop, tool-call log) |
 | M10 Knowledge Ingestion and Retrieval | T-167 – T-201 (35) | Admin adds sources; chunks, embeddings, hybrid search, search tool, seed sources of all launch authorities |
@@ -55,7 +55,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394, T-459 (6) | Landing page, legal pages, legal checks, launch checklist, private repository |
 
-Total: 469 tasks.
+Total: 470 tasks.
 
 ## 3. Tasks
 
@@ -1524,13 +1524,22 @@ Total: 469 tasks.
   - Learn: Recovering background work that was never started or never finished
   - Note: Done on 2026-12-23. The job `restart_stuck_background_work` (`app/worker/maintenance_tasks.py`) runs every 5 minutes and replaces the sample task `ping`. No setting, no new column and no restart counter: `updated_at`, the lock and the start count are enough. A later feature takes part when its `tasks.py` is in `TASK_MODULES` and its kind names `updated_at`, with one task per status column (RULES §4.4). Checked with a killed worker in Docker. Decisions in MEMORY D-274.
 
-- [ ] **T-469** · Planned jobs on a host that is off at times
+- [x] **T-469** · Planned jobs on a host that is off at times
   - Part: backend
   - Done when: Every daily and weekly job in `BEAT_SCHEDULE` is checked for a host that is off at the planned time, also for several days; deletions, retention, reminders and re-crawls are caught up soon after the start, never twice and never at a bad time; a table in ARCHITECTURE says for each job what happens; tests with a manual clock
   - Depends on: T-314
   - Read: ARCHITECTURE §4.3, §7.6, §13; RULES §4.4, §4.5; MEMORY D-272, D-280, D-281, K-89
   - Learn: Jobs that do not depend on one moment
   - Note: Production runs on a host that can be switched off at times (MEMORY D-280). The way of T-314 is the example: run every hour, do only what is due, and check the hour inside the job, because Beat can send a missed run at once after a start. Jobs that are built later (T-321, T-342, T-343, T-345) follow it from the start. Must be done before the first real user
+  - Note: Done on 2027-01-02 in one package with T-470. The three jobs with a fixed hour (`expire_trials`, `delete_unused_source_files`, `delete_expired_data_exports`) run every hour, and no two jobs share a minute. Every job already took everything that is due; only the clock of `expire_trials` changed. Beat never makes up a missed run any more. The table is in ARCHITECTURE §7.10, the rule for new jobs in RULES §4.4. Decisions in MEMORY D-284
+
+- [x] **T-470** · A scheduler that cannot stop unseen
+  - Part: backend
+  - Done when: Beat is a service of its own, exactly one, and Docker starts it again whenever it ends; it writes no schedule file; a Beat that lives but does nothing is found by a health check over a sign of life and ended; tests for a fresh, an old and a missing sign; checked on the local stack with a killed process
+  - Depends on: T-125, T-389
+  - Read: ARCHITECTURE §7.10, §12.2, §12.3; MEMORY D-272, D-284
+  - Learn: Watching a process that should never stop
+  - Note: Done on 2027-01-02. On this day Beat ended alone with the error `locking protocol` of its schedule file, while the worker stayed up, so no planned job ran and nothing showed it. `app/worker/beat_scheduler.py` keeps the plan in memory and renews the sign; `app/worker/beat_sign_of_life.py` is the health check. Decisions, the check and what is not proven about the cause in MEMORY D-284
 
 
 ### M08 Files
@@ -3532,6 +3541,7 @@ Total: 469 tasks.
   - Note: Decided by the reviewer: the status is set to `sent` after the provider has accepted the message, because a missed deadline is worse than a second message. To keep second messages rare: each reminder has its own short transaction; the row is claimed, so two workers never send it together; no lock is held while the provider is called; an idempotency key made from the reminder id is passed on where the provider supports one. Email and push are separate: when one of them was accepted, a retry never sends that one again. This task decides how this is stored; a new column is allowed (MEMORY D-228)
   - Note: The settings page `/notifications` (S-14) exists since T-322, so users already choose their days and the email switch. No reminder is sent before this task, also not by email (MEMORY D-354)
   - Note: How to use the adapter: `create_web_push_sender(settings, clock)` gives the sender, or `None` when the server has no VAPID keys; then skip push and send only the email. Call `send_message` for each row of `push_subscriptions` of the user, with a generic text, a time to live and an urgency. Delete the row only after `SUBSCRIPTION_GONE`. After `TEMPORARY_PROBLEM` try again later, and wait for `retry_after` when it is there. After `REFUSED` keep the row and do not repeat. After `ACCEPTED` set `last_successful_push_at`; this also counts as a use for the limit of 10 browsers. Never hold a lock or a transaction during the call, and never log the address. With a new VAPID key pair the services answer `REFUSED` for every old row, not "gone" (MEMORY D-377)
+  - Note: "Daily in Beat" means: every hour, at a minute that no other job has, and the job checks itself that it is not night. Beat never makes up a missed run. Tests for a pause of an hour, of three days and for a run that ended in the middle (RULES §4.4, MEMORY D-284)
   - Note: The browser asks for its subscription in the list after one day. So never delete a row for another reason than `SUBSCRIPTION_GONE`, the limit of 10 browsers or a wish of the user: a missing row turns push off on this device (MEMORY D-379)
   - Note: The sender never raises an error for a broken address or key of one subscription; it gives `REFUSED`. The job must still handle each reminder on its own, so an unexpected error in one reminder never stops the others. A test proves this with a sender that raises. This task also adds a step to the job `docker` of the CI that imports the real sender in the built image: today nothing imports `http_ece` at the start, so a missing package would not be seen (MEMORY D-377)
   - Note: Use the hourly way of T-314, not one fixed time of the day, because the host can be off at times: run every hour, check the hour in the job, claim each reminder directly before the call, and save the result only with the own claim (`billing/trial_ending_email_service.py`, MEMORY D-280, D-281). The text of the reminder email is written in this task
@@ -3743,6 +3753,7 @@ Total: 469 tasks.
   - Read: ARCHITECTURE §7.10; PRD H-07
   - Learn: Time-based jobs
   - Note: The texts of the two warnings are written in this task, in Bengali and English; T-314 built only the email before the end of the trial. Use its hourly way, because the host can be off at times. An account is deleted only when its warnings were really sent in time (MEMORY D-280, D-281)
+  - Note: Every hour, and the job checks itself that it is not night. Beat never makes up a missed run, so a warning whose day has passed is sent late and never left out (RULES §4.4, MEMORY D-284)
 
 - [ ] **T-343** · Task `delete_inactive_accounts`
   - Part: backend
@@ -3750,6 +3761,7 @@ Total: 469 tasks.
   - Depends on: T-342, T-338
   - Read: ARCHITECTURE §7.10; PRD H-07
   - Learn: Reusing deletion logic
+  - Note: Every hour, and every account that is due, not only those of today. Beat never makes up a missed run. A pause of the host must never shorten the time between a warning and the deletion (RULES §4.4, MEMORY D-284)
 
 - [x] **T-344** **[Check K-34]** · Invoice retention period
   - Part: other
@@ -3767,6 +3779,7 @@ Total: 469 tasks.
   - Learn: Pseudonymisation
   - Note: An empty `identity_data_retained_until` never means "purge now": skip these accounts. `login_disabled_at` may keep its value on a `purged` account (MEMORY D-373)
   - Note: `identity_data_retained_until` is the last day on which the data stays, as a Berlin day: purge from the next Berlin day on, never on the day itself. Under the lock of the account, count the day again with `IdentityDataRetention` and the newest invoice, because an invoice can have arrived after the deletion. Is the new day later, save it and do not purge (MEMORY D-381)
+  - Note: Every hour, and every account whose last day has passed, not only those of yesterday. Beat never makes up a missed run (RULES §4.4, MEMORY D-284)
   - Note: Before the first purge on the live system, ask the question of K-34: may email and date of birth stay for the whole period of the invoices?
   - Note: Delete the customer at Stripe too, because it holds the email address. Purge an account only when `payments_ended_at` is filled. Look for all its customers as T-338 does (`users.stripe_customer_id`, the list by email and the search for our user id), before the email is deleted here: a user can have a second, unused one. Delete only a customer with our user id in its metadata; one that is already gone is a success. First check in the documentation of Stripe what stays there after the deletion, for example the invoices, and take `stripe_customer_id` away, or the repair no longer finds the customer (MEMORY D-283, D-385)
   - Note: Moved from T-338: a file of an export could be lost when the row of the user goes away while the worker stores it. Today nothing deletes a row of `users`, also not a deletion of the account. This task keeps the row too (`purged`), so build something only when it ever deletes rows of `users` or `data_export_files` (MEMORY D-371, D-385)
@@ -4087,6 +4100,8 @@ Total: 469 tasks.
   - Read: PRD §11
   - Learn: Verifying a release
   - Note: **Will be written again before it starts** (developer, 2027-01-01, MEMORY D-280): a first start for about 5 to 10 invited people in place of a public launch, with Stripe in test mode. Before it can be reached from outside: T-468 (only invited people) and T-469 (planned jobs). Before letters of other people are used: a privacy page and an imprint exist (T-379), and MEMORY K-123 is answered
+  - Note: The scheduler Beat is a service of its own in production too: exactly one, with a start after every end and the health check of ARCHITECTURE §12.3. Beat sends nothing to Sentry, so a Beat that starts again and again is seen only in the log (`Beat starts again`) and in the list of the containers. Decide here whether this needs an alert (MEMORY D-284)
+  - Note: In production every service of the app starts again by itself when it ends, also the worker. In the local `docker-compose.yml` the services `server`, `client` and `worker` do not have this rule (reviewer, 2027-01-02)
   - Note: Send one test error from the real server and look at it in Sentry: it must hold only the fields of SECURITY §15, no IP address and no place, and the short commit id as release (T-368, MEMORY D-380)
   - Note: To build before the launch: one `ERROR` line for each crawl round in which an unusually large share of the sources fails. Without it nobody gets a report when all web pages are gone at once (MEMORY K-138)
   - Note: To decide before the launch: a closed spend cap of Google gives HTTP 403, and the app ends the work for good. Is an alert needed that names this error, and is such work tried again later by itself (MEMORY K-139)
@@ -4430,3 +4445,5 @@ Total: 469 tasks.
 | 2027-01-02 | 2.72 | T-307 to T-310 done (MEMORY D-283), with the real task names in T-310; Notes in T-308 (the sentence of the trial email), T-310 (the check in the sandbox), T-311 to T-313, T-338 and T-363 |
 | 2027-01-02 | 2.73 | Notes in T-301 and T-310 (the check in the sandbox passed) and T-382 (the settings of Stripe before the live mode) (MEMORY D-283, K-16) |
 | 2027-01-02 | 2.74 | T-338 done (MEMORY D-385), with a corrected "Done when"; Notes in T-090 (what a reactivation empties), T-345 (the customer at Stripe, the moved point about a lost file), T-350 and T-379 (no refund) and T-382 (checks before the live mode) |
+| 2027-01-02 | 2.75 | T-469 done and T-470 new and done (one package, MEMORY D-284); Notes in T-321, T-342, T-343 and T-345 (every hour, everything that is due, no run is made up) and in T-378 (the scheduler is its own service) |
+| 2027-01-02 | 2.76 | Note in T-378 (in production every service of the app starts again by itself, also the worker) |

@@ -327,6 +327,54 @@ def test_missed_run_sends_nothing_at_night(
     assert (world.read_values(trial.id) == (None, None)) is not is_sending_time
 
 
+# After a pause (MEMORY D-284).
+
+
+@pytest.mark.parametrize(
+    ("pause", "expected_hours"),
+    [(timedelta(hours=1), [2, 73]), (timedelta(days=3), [73, 74, 144])],
+)
+def test_first_run_after_a_pause_reminds_only_trials_that_still_run(
+    world: World, pause: timedelta, expected_hours: list[int]
+) -> None:
+    allure.dynamic.story("MEMORY D-284")
+    # The hours from the last run to the end of each trial. After three days, the
+    # trial of the hour 2 has ended, and a notice would come too late.
+    trials = {
+        hours: _add_trial(world, ends_at=NOW + timedelta(hours=hours))
+        for hours in (2, 73, 74, 144, 145)
+    }
+    world.clock.move_forward(pause)
+
+    world.run()
+    world.run()
+
+    assert _list_recipients(world.sender) == [
+        trials[hours].email for hours in expected_hours
+    ]
+
+
+def test_trial_of_a_run_that_ended_in_the_middle_is_taken_again(world: World) -> None:
+    allure.dynamic.story("MEMORY D-284")
+    first_trial = _add_trial(world, ends_at=TOMORROW)
+    second_trial = _add_trial(world, ends_at=TOMORROW + timedelta(hours=1))
+
+    async def end_the_run() -> None:
+        raise RuntimeError("The run ends here.")
+
+    world.sender.during_call = end_the_run
+    with pytest.raises(RuntimeError, match="The run ends here"):
+        world.run()
+
+    # The next planned run comes one hour later.
+    world.clock.move_forward(timedelta(hours=1))
+    next_run = world.run()
+
+    assert next_run == TrialEndingEmailRun(sent_count=2)
+    for trial in (first_trial, second_trial):
+        assert world.read_values(trial.id) == (NOW + timedelta(hours=1), None)
+
+
 # The results of the sender.
 
 

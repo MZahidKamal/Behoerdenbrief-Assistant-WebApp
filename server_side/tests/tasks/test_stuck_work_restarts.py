@@ -227,6 +227,27 @@ def test_job_leaves_work_alone_while_another_run_does_it(
     assert sent_ids == [abandoned_id]
 
 
+def test_first_job_after_a_pause_sends_old_and_new_stuck_work(
+    example_work_database: SecretStr, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story("MEMORY D-284")
+
+    # Arrange: stuck since three days, since an hour and since a minute.
+    three_days, one_hour = 3 * 24 * 60, 60
+    work_ids = add_old_example_works(
+        example_work_database, three_days, one_hour, STUCK_AGE_MINUTES
+    )
+
+    # Act
+    with register_example_task(celery_app, _save_result) as task:
+        sent_ids = _record_sent_ids(monkeypatch, task)
+        restart_stuck_background_work()
+        restart_stuck_background_work()
+
+    # Assert: each one once, and the oldest first.
+    assert sent_ids == list(work_ids)
+
+
 def test_second_job_right_after_the_first_sends_nothing(
     example_work_database: SecretStr, monkeypatch: pytest.MonkeyPatch
 ) -> None:
