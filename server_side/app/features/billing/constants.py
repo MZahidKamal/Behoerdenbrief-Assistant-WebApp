@@ -15,11 +15,12 @@ TRIAL_DURATION_MAX_DAYS = 365
 # (decision of 2027-01-02, DATA_MODEL §5).
 ACCESS_AFTER_FAILED_PAYMENT = timedelta(days=7)
 
-# The full names of the tasks in `tasks.py`. The API sends the first two, and it
-# cannot import that module.
+# The full names of the tasks in `tasks.py`. The API sends all of them except
+# `repair_payments`, and it cannot import that module.
 PROCESS_STRIPE_EVENT_TASK_NAME = "app.features.billing.tasks.process_stripe_event"
 REPAIR_PAYMENTS_OF_USER_TASK_NAME = "app.features.billing.tasks.repair_payments_of_user"
 REPAIR_PAYMENTS_TASK_NAME = "app.features.billing.tasks.repair_payments"
+END_PAYMENTS_TASK_NAME = "app.features.billing.tasks.end_payments_of_deleted_accounts"
 
 
 class BillingErrorCode(StrEnum):

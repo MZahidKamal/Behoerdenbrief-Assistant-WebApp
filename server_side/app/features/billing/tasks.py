@@ -16,12 +16,18 @@ from app.core.database import is_lost_database_connection
 from app.core.date_and_time import Clock, SystemClock
 from app.core.exceptions import TemporaryError
 from app.core.identity_data_retention import IdentityDataRetention
-from app.features.billing import payment_state_service, service
+from app.features.billing import (
+    payment_end_service,
+    payment_state_service,
+    service,
+)
 from app.features.billing.constants import (
+    END_PAYMENTS_TASK_NAME,
     PROCESS_STRIPE_EVENT_TASK_NAME,
     REPAIR_PAYMENTS_OF_USER_TASK_NAME,
     REPAIR_PAYMENTS_TASK_NAME,
 )
+from app.features.billing.payment_end_service import PaymentEndRun
 from app.features.billing.payment_state_service import RepairResult
 from app.features.billing.stripe_price_service import (
     StripePriceRun,
@@ -81,6 +87,11 @@ PAYMENT_RETRY_DELAYS_SECONDS = (10.0, 60.0, 5 * 60.0)
 # users before, and the next one goes on with the others.
 REPAIR_PAYMENTS_TIMEOUT_SECONDS = 20 * 60.0
 REPAIR_PAYMENTS_TIME_LIMIT_SECONDS = 22 * 60
+
+# Shorter than the 10 minutes between two runs. Each account is saved alone, so the
+# next run goes on with the others.
+END_PAYMENTS_TIMEOUT_SECONDS = 8 * 60.0
+END_PAYMENTS_TIME_LIMIT_SECONDS = 9 * 60
 
 logger = logging.getLogger(__name__)
 
@@ -323,6 +334,57 @@ def repair_payments() -> None:
         extra={
             "checked_count": result.checked_count,
             "failed_count": result.failed_count,
+        },
+    )
+
+
+@celery_app.task(
+    name=END_PAYMENTS_TASK_NAME,
+    shared=False,
+    time_limit=END_PAYMENTS_TIME_LIMIT_SECONDS,
+)
+def end_payments_of_deleted_accounts() -> None:
+    """End the subscriptions of deleted accounts and remove their payment methods.
+
+    The deletion of an account sends this task, and Beat sends it too. So a lost
+    task does no harm. Two runs at once never work on the same account.
+    """
+    settings = get_settings()
+    clock = build_clock()
+    payment_adapter = build_payment_adapter(settings)
+
+    async def close_accounts(_database_session: AsyncSession) -> int:
+        # The session of `run_async` stays unused, so it holds no connection.
+        return await payment_end_service.close_accounts_without_customer(
+            get_worker_session_factory(), clock=clock
+        )
+
+    if payment_adapter is None:
+        # INFO: production gets one warning at the start of the worker.
+        closed_count = run_async(
+            close_accounts, timeout_seconds=END_PAYMENTS_TIMEOUT_SECONDS
+        )
+        logger.info(
+            "No payments were ended at Stripe: payments are off",
+            extra={"ended_count": closed_count},
+        )
+        return
+
+    async def end_payments(_database_session: AsyncSession) -> PaymentEndRun:
+        return await payment_end_service.end_payments_of_deleted_accounts(
+            get_worker_session_factory(),
+            payment_adapter,
+            identity_data_retention=IdentityDataRetention.from_settings(settings),
+            clock=clock,
+        )
+
+    run = run_async(end_payments, timeout_seconds=END_PAYMENTS_TIMEOUT_SECONDS)
+    logger.info(
+        "Payments of deleted accounts were handled",
+        extra={
+            "ended_count": run.ended_count,
+            "waiting_count": run.waiting_count,
+            "failed_count": run.failed_count,
         },
     )
 

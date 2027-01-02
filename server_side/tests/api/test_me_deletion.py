@@ -57,6 +57,7 @@ OUTAGE_STORY = "ARCHITECTURE §7.10"
 ME_PATH = "/api/v1/me"
 CONFIRMATION = {"confirmation": "delete_my_account"}
 DELETE_FILES_TASK_NAME = "app.features.file_deletion.tasks.delete_pending_files"
+END_PAYMENTS_TASK_NAME = "app.features.billing.tasks.end_payments_of_deleted_accounts"
 
 # 90 days after the Berlin day of `NOW`, 2026-12-05.
 LAST_DAY_WITHOUT_INVOICE = date(2027, 3, 5)
@@ -191,7 +192,10 @@ async def test_delete_account_removes_letters_and_address(
         (raw_token, SessionRevocationScope.ALL_SESSIONS)
     ]
     assert not fake_authentication_adapter.users[user_id].is_enabled
-    assert task_sender.sent_tasks == [(DELETE_FILES_TASK_NAME, None)]
+    assert task_sender.sent_tasks == [
+        (DELETE_FILES_TASK_NAME, None),
+        (END_PAYMENTS_TASK_NAME, None),
+    ]
 
 
 async def _read_user_columns(engine: AsyncEngine, user_id: UUID) -> dict[str, object]:

@@ -477,6 +477,89 @@ async def test_account_deleted_during_the_request_gets_no_page(
     assert (await payment_test.read_user()).stripe_customer_id is None
 
 
+def _delete_account_during(payment_test: PaymentTest, call_name: str) -> None:
+    """Let another request delete the account in the middle of this call."""
+
+    async def delete_account(name: str) -> None:
+        if name == call_name:
+            async with create_session_factory(payment_test.engine).begin() as session:
+                await users_repository.set_account_deleted(
+                    session,
+                    payment_test.user_id,
+                    NOW,
+                    identity_data_retained_until=date(2027, 12, 5),
+                )
+
+    payment_test.stripe.during_call = delete_account
+
+
+@pytest.mark.parametrize(
+    ("has_open_page", "call_name"),
+    [(False, "create_checkout_session"), (True, "list_running_subscriptions")],
+    ids=["new-page", "page-of-before"],
+)
+async def test_page_of_an_account_deleted_meanwhile_is_ended(
+    has_open_page: bool, call_name: str, payment_test: PaymentTest
+) -> None:
+    allure.dynamic.story(ONE_PAYMENT_STORY)
+    plan_id = await payment_test.add_plan()
+    await payment_test.save_customer()
+    if has_open_page:
+        await payment_test.checkout(plan_id)
+    _delete_account_during(payment_test, call_name)
+
+    response = await payment_test.checkout(plan_id)
+
+    _assert_problem(response, AccountDeletedError.status, AccountDeletedError.code)
+    assert len(payment_test.stripe.new_sessions) == 1
+    assert payment_test.stripe.list_open_sessions() == []
+
+
+async def test_paid_page_of_a_deleted_account_gives_no_link(
+    payment_test: PaymentTest,
+) -> None:
+    allure.dynamic.story(ONE_PAYMENT_STORY)
+    plan_id = await payment_test.add_plan()
+    await payment_test.save_customer()
+    await payment_test.checkout(plan_id)
+    (session,) = payment_test.stripe.list_open_sessions()
+    _delete_account_during(payment_test, "list_running_subscriptions")
+    delete_account = payment_test.stripe.during_call
+    assert delete_account is not None
+
+    async def delete_account_and_pay(name: str) -> None:
+        await delete_account(name)
+        if name == "end_checkout_session":
+            payment_test.stripe.set_session_status(
+                session.session_id, CheckoutSessionStatus.COMPLETE
+            )
+
+    payment_test.stripe.during_call = delete_account_and_pay
+
+    response = await payment_test.checkout(plan_id)
+
+    # The job finds the new subscription.
+    _assert_problem(response, AccountDeletedError.status, AccountDeletedError.code)
+
+
+async def test_page_that_cannot_be_ended_gives_a_deleted_account_no_link(
+    payment_test: PaymentTest,
+) -> None:
+    allure.dynamic.story(ONE_PAYMENT_STORY)
+    plan_id = await payment_test.add_plan()
+    await payment_test.save_customer()
+    _delete_account_during(payment_test, "create_checkout_session")
+    payment_test.stripe.problems["end_checkout_session"] = [
+        PaymentProviderUnavailableError("Invented.")
+    ]
+
+    response = await payment_test.checkout(plan_id)
+
+    # The page is still open, but nobody knows its link. The job ends it.
+    _assert_problem(response, 503, "service_unavailable")
+    assert len(payment_test.stripe.list_open_sessions()) == 1
+
+
 async def test_account_without_an_address_is_a_server_error(
     payment_test: PaymentTest,
 ) -> None:

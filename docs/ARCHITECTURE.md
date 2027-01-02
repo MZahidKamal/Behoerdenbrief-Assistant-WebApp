@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.77
+**Document Version:** 1.78
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -357,7 +357,7 @@ The `file_deletion/` feature imports no other feature, so each of them can hand 
 | `letters` | Uploaded and composed letters, pages, extracted text, recognised authority and its change by the user (explanation created again), unsupported-authority result, letter header versions (extracted, confirmed, corrected; PRD E-11, E-12), Bengali translation with marked reference numbers (E-13), explanation, letter chat (E-14), deadline (AI value and user correction), permanent deletion; tool `get_letter_details` (own letter only) | `process_letter` (starts with the malware scan) |
 | `replies` | Bengali reply preview, reply chat messages (with per-letter limit), the single current draft (German letter + PDF), locked versions (v1, v2, …), sent status, email delivery; tool `update_reply_preview` (own letter only) | `create_reply_preview`, `answer_chat_message` (both chats of a letter), `generate_german_letter`, `send_reply_letter_email` |
 | `transactions` | Transaction records, token usage (including chat and every tool-calling round), tool-call log without content (`llm_tool_calls`, 1 year), monthly limit checks (calendar month): the total limit at upload, the per-authority limit after the authority is recognised | `purge_old_tool_calls` (Beat, 1 year) |
-| `billing` | Plans (admin-managed, incl. chat message limit), trial start after profile completion, trial end (read-only), subscriptions, Stripe prices (new price for new subscribers on price change), invoices, payment method type, Stripe webhook handling | `process_stripe_event`, `repair_payments_of_user`, `repair_payments` (Beat, every hour at minute 20), `create_missing_stripe_prices` (Beat, every hour, and on demand), `send_trial_ending_emails` (Beat, every hour from 08:00 to 20:00), `expire_trials` (Beat) |
+| `billing` | Plans (admin-managed, incl. chat message limit), trial start after profile completion, trial end (read-only), subscriptions, Stripe prices (new price for new subscribers on price change), invoices, payment method type, Stripe webhook handling | `process_stripe_event`, `repair_payments_of_user`, `repair_payments` (Beat, every hour at minute 20), `end_payments_of_deleted_accounts` (Beat, every 10 minutes, and after each deletion of an account), `create_missing_stripe_prices` (Beat, every hour, and on demand), `send_trial_ending_emails` (Beat, every hour from 08:00 to 20:00), `expire_trials` (Beat) |
 | `notifications` | Deadline reminders, push subscriptions per device, email and push delivery | `send_due_reminders` (Beat) |
 | `admin` | Read-only views: transaction list (ID, authority, tokens, date), user overview (customer number, email, name, transaction and download counts, subscription status), billing overview (invoices, payment status, payment method type), aggregated statistics including knowledge-ingestion AI cost; admin audit log (every admin action, AD-13). Never any letter content or chat (PRD AD-06 to AD-10) | `purge_old_audit_logs` (Beat, 2 years) |
 | `mcp_access` | MCP access tokens per partner: create (shown once, stored only as a hash, optional expiry date), revoke, last use; token check for `mcp_server` | — |
@@ -701,11 +701,39 @@ Account: user confirms account deletion
     all letters deleted as above, all data exports ended
     all cases deleted after the letters (cases.service; the row of the user stays,
     so no cascade does it)
-    push subscriptions deleted; Stripe subscription cancelled (planned, T-338)
+    push subscriptions deleted
 → transaction and invoice records stay (PRD H-05)
 → after the commit: end all sessions, disable the Supabase Auth user and save
-  users.login_disabled_at, send delete_pending_files, delete the files of the exports
+  users.login_disabled_at, send delete_pending_files, send
+  end_payments_of_deleted_accounts, delete the files of the exports
+
+Payments of a deleted account (billing.payment_end_service, MEMORY D-385):
+  sent after each deletion, and Celery Beat (every 10 minutes)
+  → end_payments_of_deleted_accounts → at most 50 accounts that are due
+One look at one account:
+  take it (users.payment_end_next_attempt_at, now + 5 minutes)
+  → find all its customers at Stripe: the saved one, and every one with our user id
+  → end every open payment page → save our rows (repair_user, 7.6)
+  → cancel every subscription that has not ended: at once, no last invoice, no credit
+  → no payment on its way: remove every saved payment method
+  → save our rows again
+Next look:
+  less than 2 hours after the deletion     at 2 hours
+  something was done in this look          in 10 minutes
+  a direct debit is on its way             in 6 hours
+  temporary problem                        in 10 minutes
+  refused, or an object of somebody else   in 24 hours, one ERROR
+  nothing of all this                      none: users.payments_ended_at is filled
 ```
+
+- The deletion never waits for Stripe. A lost task does no harm, and accounts that were deleted before this rule are due at once.
+- Why 2 hours: a request for a payment page that was already running ends after 30 seconds. A link to the portal can be opened for 5 minutes and then works for about one hour after the last click, and nobody can end it. A payment page lives for 24 hours, but the first look ends it. The payment page service also checks the account again before it gives a link, and ends the page of a deleted account.
+- Directly before each change, a look checks that the account is still `deleted` and still belongs to this run. The check comes after the list that the change is based on. So a subscription that somebody starts after a reactivation is never canceled.
+- Only objects with our user id in their metadata are changed. A payment method stays while its customer has a running subscription of somebody else.
+- No transaction is open during a call to Stripe. A refused key gives one `ERROR` and stops the run; so do 3 temporary problems in a row, as a `WARNING` each.
+- Without a key, an account that never had a customer number is closed, because it never got a payment page. An account with a number waits.
+- The customer stays at Stripe until the identity data is purged (T-345).
+- `python -m scripts.check_stripe_account_deletion` proves the flow in the sandbox with a card and with a SEPA direct debit, without a person.
 
 - Everything that saves new data of a user calls `keep_account_open` first in its transaction. So an upload, a new export or a new address either is saved before the deletion, which then deletes it, or it ends with `403 account_deleted` (MEMORY D-373).
 - `delete_pending_files` runs after each deletion and every hour. A row goes away only after the storage has deleted its file. A row is kept for at least 1 hour and its file is deleted once more then, because an upload that was still running can store it late. A missing file is no error. A failed upload hands over its files too. The change to a new encryption key hands over its old files with a waiting time of 1 hour (`not_before`), and the job leaves them alone until then (SECURITY §5.3).
@@ -715,7 +743,9 @@ Account: user confirms account deletion
 | Redis | `DELETE /me` answers `503` before any change, because its rate limit needs Redis (SECURITY §11). `DELETE /letters/{letter_id}` works. A task that cannot be sent is replaced by the next hourly run |
 | Storage | The deletion is done and answers `204`. The rows stay, and each hourly run tries again. The files of exports are tried again by `delete_expired_data_exports` |
 | Supabase Auth | The deletion is done and answers `204`; the API refuses the account at every request. `disable_logins_of_deleted_accounts` tries every 10 minutes while `login_disabled_at` is empty. Ending the sessions cannot be repeated, because the token of the user is not saved; a disabled user gets no new token, so the last one ends within 1 hour |
+| Stripe | The deletion is done and answers `204`. `end_payments_of_deleted_accounts` tries every 10 minutes while `payments_ended_at` is empty |
 | Worker dies between the file and the row | The row stays, and the next run deletes the file again |
+| Worker dies while it ends payments | After 5 minutes another run may take the account. Everything that has ended already counts as a success |
 
 ### 7.5 Deadline reminders (email and push)
 
@@ -849,7 +879,8 @@ Retention:   Beat (daily) → purge_expired_identity_data (on the day after
              delete_expired_data_exports (first it deletes the used and ended permissions of
              allow_shared_identity, 7.8), delete old Stripe events (1 year)
 Deletion:    Beat (hourly) → delete_pending_files; Beat (every 10 minutes)
-             → disable_logins_of_deleted_accounts (both: 7.4)
+             → disable_logins_of_deleted_accounts, end_payments_of_deleted_accounts
+             (all three: 7.4)
 ```
 
 The data export (MEMORY D-371):
@@ -1196,6 +1227,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
   - `expire_trials`: only ended trials become `expired`, a second run changes nothing, the log holds only the number (T-208).
   - `send_trial_ending_emails`: correct users selected, at each border of the time; each user gets one email, also with two runs at once; a late run never overwrites a newer one; each result of the sender; no lock is held during the call (T-314).
   - `process_stripe_event`, `repair_payments`: our rows match the state at Stripe.
+  - `end_payments_of_deleted_accounts`: every state of a subscription, a page or a customer that appears late, objects of somebody else, two workers at once, a reactivation in the middle, a direct debit on its way.
   - `delete_pending_files`: all stored files removed, once more after 1 hour; the rows stay on storage errors. After the deletion of an account that has everything, no text, file or path is left, and a second account is compared row by row. Every table is on the list of deleted or kept tables.
   - `disable_logins_of_deleted_accounts`: outage, missing user, one failure beside others, a reactivation at the same time.
   - Failure paths: an LLM time limit goes directly to the fallback, a busy provider gets a second try first (RAG §8.1); permanent error sets status `failed` with an error code.
@@ -1425,6 +1457,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Prices in Stripe | `python -m app.command_line create_missing_stripe_prices` does the hourly job now and prints only counts. `--retry-failed` first gives every failed price a new chance; repair the reason before |
 | Check of the payments | Only inside the container of the server, because the address of the database works only there. The image has no scripts, so copy them first: `docker compose exec -T server mkdir -p /tmp/payment`, then `docker compose cp server_side/scripts server:/tmp/payment/`, then `docker compose exec -T -e PYTHONPATH=/tmp/payment:/app server python -m scripts.check_stripe_sandbox`. It runs the real steps once in the sandbox of Stripe for one invented local user (`@example.test`): prices twice, one payment page, which payment methods it offers, its end, and the portal. It pays nothing, prints only our own words, counts, and yes or no, and accepts only a test key in development |
 | Check of the payments in our rows | `python -m scripts.check_stripe_payments follow` or `pay`, in the container of the server as above. `follow` needs nobody: a test clock of Stripe lets the months pass. Stop the worker and the listener before it, because they would save the same customer with the real time. `pay` needs a person, a terminal and the listener of §12.4; it prints the link of each payment page only in this terminal (MEMORY D-283) |
+| Check of the payments of a deleted account | `python -m scripts.check_stripe_account_deletion`, in the container of the server as above. It needs nobody and takes up to ten minutes, because a direct debit of the sandbox needs some minutes. Do not start it shortly before minute 20, when `repair_payments` runs. It works only with its own three invented accounts (MEMORY D-385) |
 | Local MCP server | `python -m app.command_line run_mcp_server_local` (§7.12). An MCP client starts it; by hand it only waits for messages. Exit code 1 in production and when a setting is wrong. A search with the real embedding model costs money |
 | OpenAPI export | `python -m app.command_line export_openapi_schema` (writes `client_side/lib/api/openapi.json` for type generation, RULES §5) |
 
@@ -1893,3 +1926,4 @@ Costs per use: Google models (MEMORY D-339); Stripe 1.5 % + 0.25 € for a stand
 | 2027-01-02 | 1.75 | §7.6, §8: the minute in the keys for Stripe and the second look after a new session; §12.2: the check of the payments runs inside the container (MEMORY D-282) |
 | 2027-01-02 | 1.76 | §4.3, §7.6, §8, §9.2, §11.1: the webhook, the states, the 7 days and the hourly repair; §12.1, §12.2, §12.4: the listener and the second check of the payments (T-307 to T-310, MEMORY D-283) |
 | 2027-01-02 | 1.77 | §12.1, §12.4: the right name of the Stripe CLI in winget, its access in the dashboard, and events without a listener; §13.5: SEPA and PayPal were paid in the sandbox (MEMORY D-283, K-16) |
+| 2027-01-02 | 1.78 | §4.3, §7.4, §7.10, §9.2, §12.2: the payments of a deleted account end, with a second look after 2 hours and a check in the sandbox (T-338, MEMORY D-385) |

@@ -29,6 +29,7 @@ from app.core.security import (
     VerifiedAccessToken,
 )
 from app.features.billing import invoice_service
+from app.features.billing.constants import END_PAYMENTS_TASK_NAME
 from app.features.cases import service as cases_service
 from app.features.file_deletion import service as file_deletion_service
 from app.features.letters import service as letters_service
@@ -79,7 +80,8 @@ async def delete_account(
         session_factory: Gives the session that saves the disabled login.
         authentication_adapter: Ends the sessions and disables the login.
         storage_adapter: Deletes the files of the data exports.
-        task_sender: Sends the task that deletes the files of the letters.
+        task_sender: Sends the two tasks that delete the files of the letters and
+            end the payments.
         identity_data_retention: How long the identity data stays.
         clock: Gives the moment of the deletion.
 
@@ -138,6 +140,11 @@ async def delete_account(
         ),
     )
     file_deletion_service.send_deletion_after_commit(database_session, task_sender)
+    # Only the task: this request never waits for Stripe. When the queue is down,
+    # the next planned run of the job does the work.
+    run_after_commit(
+        database_session, lambda: task_sender.send_task(END_PAYMENTS_TASK_NAME)
+    )
     await data_export_service.end_all_exports_of_user(
         database_session,
         user_id=user_id,

@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 3.08
+**Document Version:** 3.09
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -1346,7 +1346,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (reviewer), deletion (PRD H-04): `end_all_exports_of_user` for T-234 and T-338. Chosen in the work: it also ends exports that are waiting or running. The last transaction of the task locks the letters, then the exports; a missing letter makes the work start again.
 - Chosen in the work: the newest letters are built first and the last built part becomes part 1, because only then the number of parts for the `README.txt` is known. Only part 1 has it.
 - Chosen in the work: 1,700 seconds as time limit, inside the 30 minutes; the list shows at most 30 exports; `DATA_EXPORT_RETENTION_DAYS` has the default 7 in the code.
-- Known limit: an account row is deleted while a file is being stored and the worker is killed before its clean-up. Then the rows are gone and nobody finds this one file. T-338 must handle it.
+- Known limit: an account row is deleted while a file is being stored and the worker is killed before its clean-up. Then the rows are gone and nobody finds this one file. Nothing deletes a row of `users` today, so this cannot happen; the point moved from T-338 to T-345 (D-385).
 - Known limits, both open until the launch: the measurement had no network (K-128); a large export needs much space in the storage (K-129).
 - Decision (reviewer), row: the row of an export stays 90 days without its files; T-347 builds this deletion.
 - Decision (developer), `README.txt`: the Bengali text is approved; the app name stays in Latin letters.
@@ -1574,6 +1574,27 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: the AI work of a composed letter costs the same; a double click must not cost two letters.
 - Alternatives (all not chosen): key of the other kind: `429`, or `422` on the header; lock order: the limit before the cases; repeated key with another case: `409`; date line of a composed letter: follow the header; colon: two of them.
 - Details: `features/letters/composed_letter_service.py`, `features/replies/reply_header_service.py`; `test_composed_letters.py`, `test_composed_letter_races.py`, `test_reply_header.py`, `test_reply_header_service.py`; API_DESIGN §4.5, §4.6; DATA_MODEL §3.4, §3.5, §5; RAG §7.6; TASKS T-219, T-227, T-260, T-264, T-274, T-281, T-419, T-422; MEMORY D-224, D-227, D-228, D-255, D-383, K-70
+
+#### D-385 · 2027-01-02 · T-338: the payments of a deleted account
+- Status: pending. The first two decisions are from the developer; "reviewer" and "chosen in the work" mark the others.
+- Decision (developer), end: the subscription ends at once with the account. The app gives back nothing for the rest of the paid month, and the user is told this before the deletion. The developer can refund by hand in the dashboard.
+- Decision (developer), data at Stripe: saved cards and bank accounts go as soon as the payments have ended. The customer with its email address stays as long as the email stays here (D-381); T-345 deletes it.
+- Decision (reviewer), flow: `DELETE /me` never waits for Stripe. A task starts after the commit, and a job every 10 minutes repeats it. `users.payments_ended_at` is filled only when everything is done. Accounts that were deleted before are due at once.
+- Decision (reviewer), one account: end the payment pages; cancel every subscription that has not ended, in every state, at once, without credit and without a last invoice; remove the payment methods; bring our rows to the state at Stripe with `repair_user`. What is already over or not found is a success.
+- Decision (reviewer), safety: no transaction is open during a call; only objects with our user id in their metadata are changed; the account is checked directly before each change. Anything else changes nothing and gives one ERROR with ids of Stripe only.
+- Decision (reviewer), payments off: an account that never had a customer number is done, one with a number waits.
+- Chosen in the work, second column: `users.payment_end_next_attempt_at` is the claim of a run and the time of the next look in one. Its exact value proves that the account still belongs to this run, so a reactivation or a second worker stops it.
+- Chosen in the work, waiting time 2 hours: a running request ends after 30 seconds. A link to the portal can be opened for 5 minutes and then works for about 1 hour after the last activity, and it cannot be ended. A payment page lives for 24 hours, but the look ends it.
+- Chosen in the work, when it is done: only a look that starts at least 2 hours after the deletion and finds nothing to do fills the column. The look that did the work never does.
+- Chosen in the work, customers: the saved number, the list by email and the search for our user id find also a second customer and one whose number was never saved (D-282). All are cleaned and none is deleted.
+- Chosen in the work, our rows are saved before and after the cancellation: a paid plan that we did not know yet still gets its row and its invoice, and with it the right last day of the identity data.
+- Chosen in the work, payment on its way: the removal of the payment methods waits for it. In the sandbox the removal did not disturb a direct debit, but the documentation of Stripe does not promise this.
+- Chosen in the work, payment page: `payment_page_service` checks the account again before it gives a link, and ends the page of a deleted account (`403 account_deleted`).
+- Proven in the sandbox (2027-01-02): an open invoice is not charged again, 21 days later it still had one try and was open, although a good card was saved. A draft of a new month stays a draft. An `incomplete` subscription becomes `incomplete_expired`, and its invoice is void. A SEPA payment on its way ends as it would have without the cancellation, paid or failed.
+- Known limits: a user can still pay an open invoice by hand with an old link. A bank can take a direct debit back weeks later; then nothing is charged again. Each list reads only the newest 100 objects.
+- Reason: a deleted account must not go on paying, and a problem at Stripe must not stop a deletion.
+- Alternatives (all not chosen): second column: only `payments_ended_at`, or a marker in Redis; waiting time: 1 minute, or 24 hours; end: fill the column in the look that did the work; payment methods: remove them at once; our rows: save them only after the cancellation; second customer: delete it now; refused or foreign objects: try every 10 minutes.
+- Details: `billing/payment_end_service.py`, `billing/tasks.py`, `users/payment_account_repository.py`, `integrations/payment/`, migration `e7a2c9d4b615`, `scripts/check_stripe_account_deletion.py`; `test_payment_end_service.py`, `test_payment_end_task.py`, `test_payment_end_columns.py`, `test_billing_payment_pages.py`; ARCHITECTURE §4.3, §7.4, §7.10, §9.2, §12.2; SECURITY §14, §16.4; DATA_MODEL §3.1, §5, §7; API_DESIGN §4.3, §4.8; PRD H-05; TASKS T-090, T-338, T-345, T-350, T-379, T-382; MEMORY D-228, D-281, D-282, D-283, D-371, D-373, D-381
 
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349, D-390 – D-409)
 
@@ -3961,3 +3982,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2027-01-02 | 3.06 | D-283 (payments, the direction from Stripe to us; pending); D-282: no page while another payment runs; D-224: 7 days of access after a failed payment; K-43: the backend tests need no secret (T-307 to T-310) |
 | 2027-01-02 | 3.07 | D-283: the part `follow` of the sandbox check passed; a subscription that we first see as `past_due` is a known limit |
 | 2027-01-02 | 3.08 | D-283 accepted, with the three payments in the sandbox and the setting in the dashboard; K-16 done |
+| 2027-01-02 | 3.09 | D-385 (the payments of a deleted account; pending); D-371: the rare lost file moved to T-345 (T-338) |

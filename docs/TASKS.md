@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.73
+**Document Version:** 2.74
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -1131,6 +1131,7 @@ Total: 469 tasks.
   - Note: From T-337 (MEMORY D-373). In one transaction: lock the row of the user with `lock_account(…, is_shared=False)`, enable the user in Supabase Auth first, then set `verified` and empty `login_disabled_at` (a CHECK refuses an open account with a value there). The lock stays until the commit, so the job `disable_logins_of_deleted_accounts` skips this row and can never disable the user again. Sessions that could not be ended at the deletion must end here too. A trial that was running can be used until its old end; no new trial (PRD A-10).
   - Note: Empty `identity_data_retained_until` in the same UPDATE that sets `verified`. A CHECK refuses the date on an account that is not `deleted` or `purged`, so a forgotten column ends in an error and not in a later purge (MEMORY D-381)
   - Note: From T-397 (MEMORY D-375). The code opens only the account of the email it was sent to. Test it with two deleted accounts that have the same `identity_hash`: each code opens only its own account, and `identity_distinguisher` stays
+  - Note: From T-338 (MEMORY D-385). Empty `payments_ended_at` and `payment_end_next_attempt_at` in the same UPDATE that sets `verified`; a CHECK refuses both on an open account. This UPDATE also stops a run of `end_payments_of_deleted_accounts` that works at this moment: it checks the account directly before each change at Stripe. At most the one call that is already on its way still happens, and it only touches something that was listed while the account was deleted. So nothing that the user starts after the reactivation is ended. Test a reactivation in the middle of a run. The old subscription and the saved payment methods do not come back; the user subscribes again
 
 - [x] **T-091** · `GET /me`
   - Part: backend
@@ -3690,9 +3691,9 @@ Total: 469 tasks.
   - Learn: Re-authentication for dangerous actions
   - Note: Done on 2026-12-29 together with T-234 and the possible parts of T-338 (MEMORY D-373). One transaction locks the user, marks the account, deletes the address and all letters and ends the exports. After the commit, the sessions end and the login is disabled; the job `disable_logins_of_deleted_accounts` repeats the second part every 10 minutes. New column `users.login_disabled_at`. `test_every_table_is_deleted_or_kept_for_a_reason` fails for a new table that nobody has thought about
 
-- [ ] **T-338** · Account deletion clean-up
+- [x] **T-338** · Account deletion clean-up
   - Part: backend
-  - Done when: Letters (with header versions, translations and chats), cases, files, push subscriptions and address deleted; Stripe subscription canceled; `delete_account_files`; task tests
+  - Done when: Letters (with header versions, translations and chats), cases, files, push subscriptions and address deleted; payment pages and subscriptions at Stripe ended, saved payment methods removed; task tests and a check in the sandbox
   - Depends on: T-337, T-234, T-308, T-320
   - Read: ARCHITECTURE §7.4
   - Learn: Deleting data across features
@@ -3706,6 +3707,7 @@ Total: 469 tasks.
   - Note: This task must handle one rare case: the row of the account is deleted while the worker stores a file of an export, and the worker is killed before its clean-up. Then the rows go by the cascade, and nobody finds this file (MEMORY D-371)
   - Note: **This task must be finished before payments go live.** T-337 already deletes the letters, their files, the reminders and the address, and ends the exports (MEMORY D-373). Still open here: cancel the Stripe subscription (T-308), or a deleted account would go on paying. The push subscriptions and the cases are done: T-320 and T-410 delete them in the same transaction (MEMORY D-377, D-382). Since T-413 the test names `user_authority_cases` with the tables that also become empty when every letter is deleted (MEMORY D-383). Do the database part inside the transaction of `delete_account`, and call Stripe after the commit with a job that repeats it, like the login. The task `delete_account_files` is not needed: `delete_pending_files` does its work
   - Note: The Note about a second look at the end is answered: the upload locks the account and ends with `403 account_deleted`. Everything new that saves rows of a user calls `keep_account_open` first in its transaction. The row of the user is never deleted by T-337, so the rare case of the Note above cannot happen there (MEMORY D-373)
+  - Note: Done on 2027-01-02 (MEMORY D-385). `billing/payment_end_service.py` and the job `end_payments_of_deleted_accounts` end the payments after the commit; new columns `users.payments_ended_at` and `users.payment_end_next_attempt_at`. The local worker container must be restarted once, because it does not load new tasks by itself. The rare lost file of an export moved to T-345: nothing in the app deletes a row of `users`, so the rows of the export files stay, and the daily job finds every file
 
 - [x] **T-339** · Data export: table and endpoints
   - Part: backend
@@ -3766,6 +3768,8 @@ Total: 469 tasks.
   - Note: An empty `identity_data_retained_until` never means "purge now": skip these accounts. `login_disabled_at` may keep its value on a `purged` account (MEMORY D-373)
   - Note: `identity_data_retained_until` is the last day on which the data stays, as a Berlin day: purge from the next Berlin day on, never on the day itself. Under the lock of the account, count the day again with `IdentityDataRetention` and the newest invoice, because an invoice can have arrived after the deletion. Is the new day later, save it and do not purge (MEMORY D-381)
   - Note: Before the first purge on the live system, ask the question of K-34: may email and date of birth stay for the whole period of the invoices?
+  - Note: Delete the customer at Stripe too, because it holds the email address. Purge an account only when `payments_ended_at` is filled. Look for all its customers as T-338 does (`users.stripe_customer_id`, the list by email and the search for our user id), before the email is deleted here: a user can have a second, unused one. Delete only a customer with our user id in its metadata; one that is already gone is a success. First check in the documentation of Stripe what stays there after the deletion, for example the invoices, and take `stripe_customer_id` away, or the repair no longer finds the customer (MEMORY D-283, D-385)
+  - Note: Moved from T-338: a file of an export could be lost when the row of the user goes away while the worker stores it. Today nothing deletes a row of `users`, also not a deletion of the account. This task keeps the row too (`purged`), so build something only when it ever deletes rows of `users` or `data_export_files` (MEMORY D-371, D-385)
 
 - [ ] **T-346** · Registration after purge
   - Part: backend
@@ -3809,6 +3813,7 @@ Total: 469 tasks.
   - Learn: Dangerous actions in the UI
   - Note: The route exists since T-337. Body exactly `{ "confirmation": "delete_my_account" }`. `403 recent_login_required`: ask for the password again; a login through the reset link does not count. `403 forbidden` for an admin: do not show the button there. `403 account_deleted`: it is already done, show the result page. `503`: nothing was changed. The answer can take more than a minute when outside services are slow, although the account is already deleted after the first moment. A lost answer says nothing: the request may never have reached the server, and then nothing is deleted. So after a lost answer the page asks `GET /me` and shows "deleted" only on `403 account_deleted`. In every other case it does not claim that the account is deleted. After `204` every session is dead: clear all local data and the session without asking the API (MEMORY D-373)
   - Note: The dialog and the result page tell the two periods for email, name and date of birth: 90 days without an invoice, otherwise until the end of the 8th year after the year of the newest invoice. `204` has no body, so the page names the rule and not an own date (SECURITY §16.4, MEMORY D-381)
+  - Note: Before the deletion, the dialog says that the paid subscription ends at once and that the app gives back nothing for the rest of the paid month. It names the plan, and it shows this part only when `GET /billing/subscription` shows a paid subscription (`active` or `past_due`). When that answer cannot be loaded, show the sentence without the name of the plan. A reactivated account does not get the subscription back (PRD H-05, MEMORY D-385)
 
 - [x] **T-351** · Frontend: download my data
   - Part: frontend
@@ -4099,6 +4104,7 @@ Total: 469 tasks.
   - Note: The Impressum gives the first contact address of the app. Then add one sentence with this address near the text of `409 possible_existing_account` on the registration page, in Bengali and English, for a person who never had an account (T-397, MEMORY D-375). The sentence is always there and never says that another account exists. Also write down how the developer checks such a case
   - Note: The privacy text names Sentry, the EU region, the account id in the error reports and the 30 days, also after the deletion of the account (SECURITY §16.3, MEMORY D-380)
   - Note: The privacy text names the two periods for email, name and date of birth after the deletion of an account: 90 days without an invoice, otherwise until 31 December of the 8th year after the year of the newest invoice (SECURITY §16.4). Ask the question of K-34 before this text goes live (MEMORY D-381)
+  - Note: The AGB say the same as the dialog of T-350: when the account is deleted, the paid subscription ends at once and the app gives back nothing for the rest of the paid month. The privacy text says that Stripe keeps the customer with the email address as long as we keep the email, and that saved cards and bank accounts are removed there as soon as the payments have ended. The lawyer checks the rule about the money (T-380, PRD H-05, MEMORY D-385)
 
 - [ ] **T-459** · Frontend: landing page S-01
   - Part: frontend
@@ -4130,6 +4136,7 @@ Total: 469 tasks.
   - Note: Set `LETTER_USAGE_LIMIT_UNITS` and `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL` from the measured cost of T-330 (T-466, MEMORY D-346). Check that a normal letter with all questions of the plan, each with one tool call, stays below the limit. First values with short invented letters: median 9,066 and largest 16,297 units for one question, so the limit of 1,500,000 fits all 20 questions there (MEMORY D-347). Later values: median 12,116 and largest 36,301 units, and all 20 questions still fit (MEMORY D-348)
   - Note: The reply chat goes live only when T-354 has passed; until then MEMORY K-126 blocks the launch (MEMORY D-348). Hiding the page is not enough: with previews and ready letters the chat can be used through the API. So before the launch either T-354 has passed, or the routes of the reply chat (question and retry) are closed in the API too; check it with a real request (MEMORY D-349)
   - Note: Before the live mode of Stripe is switched on, in the dashboard of the live mode: after the last failed try choose "leave the subscription overdue", never "cancel the subscription"; decide whether new tries for SEPA are on; request the approval of PayPal for recurring payments, which usually takes up to five business days (MEMORY D-283, K-16)
+  - Note: T-338 had to come before the live mode and is done. Before the switch, also check: T-350 tells the user that the subscription ends without a refund, and the job `end_payments_of_deleted_accounts` runs on the live system and writes no ERROR. A customer number of the sandbox does not exist in the live mode, so no row with one may be in the live database (MEMORY D-385)
   - Note: T-464 is done: a logout ends after at most 3 seconds (MEMORY D-355). T-467 is done: each request to Supabase Auth ends after 10 seconds, and a refresh that was cut off logs nobody out (MEMORY D-356)
   - Note: Before the launch, test on a real Supabase server: the refresh token directly before the active one still works after more than 10 seconds, and two requests with the same token at the same moment do not end the session. Use only a test account, and never print a token (MEMORY D-356)
   - Note: Before the launch, test `/mcp` behind the real proxy: `Host`, client address, body limit and time limit (MEMORY D-277)
@@ -4422,3 +4429,4 @@ Total: 469 tasks.
 | 2027-01-02 | 2.71 | Notes in T-301 (the payment methods on the page of the sandbox) and T-338 (a second customer at Stripe) (MEMORY D-282, K-16) |
 | 2027-01-02 | 2.72 | T-307 to T-310 done (MEMORY D-283), with the real task names in T-310; Notes in T-308 (the sentence of the trial email), T-310 (the check in the sandbox), T-311 to T-313, T-338 and T-363 |
 | 2027-01-02 | 2.73 | Notes in T-301 and T-310 (the check in the sandbox passed) and T-382 (the settings of Stripe before the live mode) (MEMORY D-283, K-16) |
+| 2027-01-02 | 2.74 | T-338 done (MEMORY D-385), with a corrected "Done when"; Notes in T-090 (what a reactivation empties), T-345 (the customer at Stripe, the moved point about a lost file), T-350 and T-379 (no refund) and T-382 (checks before the live mode) |

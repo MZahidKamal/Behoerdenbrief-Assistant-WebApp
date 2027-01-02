@@ -146,10 +146,12 @@ class CheckoutSession:
         payment_url: The checked link to the payment page. Only an open session
             has one. Whoever has the link can see the address of the user.
         payment_method_types: The kinds of payment that the provider offers.
+        user_id: The user in the metadata, or `None` when there is no valid id.
     """
 
     session_id: str
     status: CheckoutSessionStatus
+    user_id: UUID | None
     plan_price_id: UUID | None
     created_at: datetime
     expires_at: datetime
@@ -164,10 +166,12 @@ class RunningSubscription:
     Attributes:
         subscription_id: The id of the subscription at the provider.
         status: The state in the words of the provider.
+        user_id: The user in the metadata, or `None` when there is no valid id.
     """
 
     subscription_id: str
     status: str
+    user_id: UUID | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -443,6 +447,80 @@ class PaymentAdapter(Protocol):
 
         Returns:
             The newest 100 invoices, the newest first.
+        """
+        ...
+
+    async def list_customers_of_user(
+        self, user_id: UUID, email_address: str | None
+    ) -> list[str]:
+        """Find every customer of one user, also one with an older address.
+
+        A customer that is younger than a minute is only found by its address.
+
+        Args:
+            user_id: Our user. Only a customer with this id counts.
+            email_address: The address of the user today, or `None`.
+
+        Returns:
+            The ids of the customers, in a fixed order.
+        """
+        ...
+
+    async def get_user_id_of_customer(self, customer_id: str) -> UUID | None:
+        """Read which user a customer belongs to.
+
+        Args:
+            customer_id: The customer at the provider.
+
+        Returns:
+            The user in the metadata, or `None` when there is no valid id.
+
+        Raises:
+            PaymentObjectNotFoundError: The customer does not exist any more.
+        """
+        ...
+
+    async def cancel_subscription(self, subscription_id: str) -> None:
+        """End a subscription at once, without a last invoice and without a credit.
+
+        Args:
+            subscription_id: The subscription at the provider.
+
+        Raises:
+            PaymentObjectNotFoundError: The subscription has ended already.
+        """
+        ...
+
+    async def has_payment_on_its_way(self, customer_id: str) -> bool:
+        """Tell whether a bank still works on a payment, for example a direct debit.
+
+        Args:
+            customer_id: The customer at the provider.
+
+        Returns:
+            `True` while nobody knows whether the payment works.
+        """
+        ...
+
+    async def list_payment_method_ids(self, customer_id: str) -> list[str]:
+        """List the saved cards, bank accounts and other payment methods.
+
+        Args:
+            customer_id: The customer at the provider.
+
+        Returns:
+            At most 100 ids. They tell nothing about the payment method.
+        """
+        ...
+
+    async def remove_payment_method(self, payment_method_id: str) -> None:
+        """Take a payment method away from its customer. Nobody can undo this.
+
+        Args:
+            payment_method_id: The payment method at the provider.
+
+        Raises:
+            PaymentRequestRefusedError: It belongs to no customer any more.
         """
         ...
 

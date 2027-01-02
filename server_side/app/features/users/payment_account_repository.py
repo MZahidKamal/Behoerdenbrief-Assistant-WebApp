@@ -1,12 +1,13 @@
-"""Database queries about the accounts that have a customer number of Stripe."""
+"""Database queries about the accounts that have, or had, something to pay."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import Select, and_, func, or_, select, update
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.features.users.constants import AccountStatus
 from app.features.users.models import User
 
 
@@ -34,6 +35,25 @@ class LockedPaymentAccount:
     deleted_at: datetime | None
     identity_data_retained_until: date | None
     payment_state_saved_at: datetime | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeletedPaymentAccount:
+    """A deleted account that one run has taken to end its payments.
+
+    Attributes:
+        user_id: The account.
+        stripe_customer_id: The saved customer, or `None`.
+        email_address: The address of its customers at Stripe.
+        deleted_at: The moment of the deletion, or `None` when nobody saved it.
+        claimed_until: The value in the row that proves the claim of this run.
+    """
+
+    user_id: UUID
+    stripe_customer_id: str | None
+    email_address: str | None = field(repr=False)
+    deleted_at: datetime | None
+    claimed_until: datetime
 
 
 async def find_payment_account_by_user_id(
@@ -162,6 +182,174 @@ async def save_payment_state_time(
             )
         )
         .execution_options(synchronize_session=False)
+    )
+
+
+async def list_accounts_with_open_payments(
+    database_session: AsyncSession, *, now: datetime, limit: int
+) -> list[UUID]:
+    """List the deleted accounts whose payments are due for a look at Stripe.
+
+    Args:
+        database_session: The session to read with.
+        now: An account whose next look is later than this is not due.
+        limit: How many accounts one run takes.
+
+    Returns:
+        The account ids. A new deletion is first, then the one that waits the
+        longest. Each try moves an account to the end, so none blocks the others.
+    """
+    user_ids = await database_session.scalars(
+        select(User.id)
+        .where(_has_open_payments(), _is_due(now))
+        .order_by(
+            User.payment_end_next_attempt_at.asc().nulls_first(),
+            User.deleted_at,
+            User.id,
+        )
+        .limit(limit)
+    )
+    return list(user_ids)
+
+
+async def claim_open_payments(
+    database_session: AsyncSession, user_id: UUID, *, now: datetime, until: datetime
+) -> DeletedPaymentAccount | None:
+    """Take a deleted account for one run, unless another run was faster.
+
+    Args:
+        database_session: The session of a short transaction.
+        user_id: The account.
+        now: The start of the look.
+        until: When another run may take the account.
+
+    Returns:
+        What the run needs, or `None` when the account is not due any more.
+    """
+    rows = await database_session.execute(
+        update(User)
+        .where(User.id == user_id, _has_open_payments(), _is_due(now))
+        .values(payment_end_next_attempt_at=until)
+        .returning(
+            User.id.label("user_id"),
+            User.stripe_customer_id,
+            User.email.label("email_address"),
+            User.deleted_at,
+            User.payment_end_next_attempt_at.label("claimed_until"),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    row = rows.mappings().one_or_none()
+    return None if row is None else DeletedPaymentAccount(**row)
+
+
+async def is_claim_valid(
+    database_session: AsyncSession, account: DeletedPaymentAccount
+) -> bool:
+    """Tell whether an account is still deleted and still belongs to this run.
+
+    Args:
+        database_session: The session to read with.
+        account: The answer of `claim_open_payments`.
+
+    Returns:
+        `False` after a reactivation, and when another run has taken the account.
+    """
+    user_id = await database_session.scalar(select(User.id).where(*_match(account)))
+    return user_id is not None
+
+
+async def set_next_look(
+    database_session: AsyncSession,
+    account: DeletedPaymentAccount,
+    next_attempt_at: datetime,
+) -> None:
+    """Save when the next look at Stripe is due.
+
+    Args:
+        database_session: The session of a short transaction.
+        account: The answer of `claim_open_payments`. Without a valid claim
+            nothing changes.
+        next_attempt_at: The next look.
+    """
+    await database_session.execute(
+        update(User)
+        .where(*_match(account))
+        .values(payment_end_next_attempt_at=next_attempt_at)
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def set_payments_ended(
+    database_session: AsyncSession,
+    account: DeletedPaymentAccount,
+    payments_ended_at: datetime,
+) -> bool:
+    """Save that nothing at Stripe can take money from this account any more.
+
+    Args:
+        database_session: The session of a short transaction.
+        account: The answer of `claim_open_payments`.
+        payments_ended_at: The moment.
+
+    Returns:
+        `False` when the claim is not valid any more. Then nothing changes.
+    """
+    user_id = await database_session.scalar(
+        update(User)
+        .where(*_match(account))
+        .values(payments_ended_at=payments_ended_at, payment_end_next_attempt_at=None)
+        .returning(User.id)
+        .execution_options(synchronize_session=False)
+    )
+    return user_id is not None
+
+
+async def set_payments_ended_without_customer(
+    database_session: AsyncSession, payments_ended_at: datetime
+) -> int:
+    """Close all deleted accounts that never had a customer number.
+
+    Only for an app without a key of Stripe, where nobody can start a payment.
+
+    Args:
+        database_session: The session of a short transaction.
+        payments_ended_at: The moment.
+
+    Returns:
+        How many accounts were closed.
+    """
+    user_ids = await database_session.scalars(
+        update(User)
+        .where(_has_open_payments(), User.stripe_customer_id.is_(None))
+        .values(payments_ended_at=payments_ended_at, payment_end_next_attempt_at=None)
+        .returning(User.id)
+        .execution_options(synchronize_session=False)
+    )
+    return len(user_ids.all())
+
+
+def _has_open_payments() -> ColumnElement[bool]:
+    # The condition of the index `ix_users_payments_not_ended`.
+    return and_(
+        User.account_status == AccountStatus.DELETED, User.payments_ended_at.is_(None)
+    )
+
+
+def _is_due(now: datetime) -> ColumnElement[bool]:
+    return or_(
+        User.payment_end_next_attempt_at.is_(None),
+        User.payment_end_next_attempt_at <= now,
+    )
+
+
+def _match(account: DeletedPaymentAccount) -> tuple[ColumnElement[bool], ...]:
+    # A reactivation empties the time. Another run, and also a second deletion,
+    # writes another one. So an old run never works on a changed account.
+    return (
+        User.id == account.user_id,
+        _has_open_payments(),
+        User.payment_end_next_attempt_at == account.claimed_until,
     )
 
 

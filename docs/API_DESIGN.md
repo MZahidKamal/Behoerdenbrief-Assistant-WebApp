@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.76
+**Document Version:** 0.77
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -560,7 +560,7 @@ Response `200`: same body as `GET /me`.
 
 Access: User, also read-only and with an incomplete profile, **recent login** (§2.4): only a `password` entry counts, not the `otp` entry of a reset link. Rate limit **authentication** (SECURITY §11). Request body exactly `{ "confirmation": "delete_my_account" }`; an unknown field is refused.
 
-Deletes the address, all letters and their files and all push subscriptions, ends all data exports, sets the account to `deleted`, ends all sessions and disables the login (ARCHITECTURE §7.4, PRD H-05). The Stripe subscription follows with T-338. Response `204`, also when the storage or Supabase Auth is down: background jobs do the rest (MEMORY D-373).
+Deletes the address, all letters and their files and all push subscriptions, ends all data exports, sets the account to `deleted`, ends all sessions and disables the login (ARCHITECTURE §7.4, PRD H-05). A paid subscription ends at once, a few moments after the answer, and the rest of the paid month is not given back; the page must say this before the deletion (MEMORY D-385). Response `204`, also when the storage, Supabase Auth or Stripe is down: background jobs do the rest (MEMORY D-373).
 
 | Status | `code` | When |
 |---|---|---|
@@ -1241,7 +1241,7 @@ Access: User. Response `200`:
 
 Access: Active user, also with a read-only account. Request: `{ "plan_id": "p1…" }`. Every other field gives `422`.
 
-The backend creates a Stripe Checkout session with the plan's current price; success and cancel URLs point to `<FRONTEND_BASE_URL>/subscription`, without any result. The subscription becomes active only through the webhook (ARCHITECTURE §7.6). An open session of this user for the same price is given again when it has at least 30 minutes left; otherwise it is ended first (MEMORY D-282).
+The backend creates a Stripe Checkout session with the plan's current price; success and cancel URLs point to `<FRONTEND_BASE_URL>/subscription`, without any result. The subscription becomes active only through the webhook (ARCHITECTURE §7.6). An open session of this user for the same price is given again when it has at least 30 minutes left; otherwise it is ended first (MEMORY D-282). When the account is deleted while this request runs, the new session is ended and the answer is `403 account_deleted` (MEMORY D-385).
 
 Response `201`: `{ "checkout_url": "https://checkout.stripe.com/c/pay/…" }`
 
@@ -1738,3 +1738,4 @@ The output of a tool is one text block with JSON. The catalog is `{"authorities"
 | 2026-12-31 | 0.74 | §4.5: a letter from a case is built: `Idempotency-Key`, both limits, the values of its header, `409` for an authority that is not active and for a key of the other kind (T-418). §4.6: both `422` errors of the header come before the model (T-417, MEMORY D-384) |
 | 2027-01-01 | 0.75 | §4.8: both payment routes are built: also open for a read-only account, an open payment page is given again, `503` when payments are off; the version in the header fits the change log again (T-304, T-305, MEMORY D-282) |
 | 2027-01-02 | 0.76 | §4.8: the webhook is built, it answers `200` without a body; new field `access_ends_at`; §2.2: a `past_due` user keeps the access for 7 days (T-307 to T-310, MEMORY D-283) |
+| 2027-01-02 | 0.77 | §4.3: `DELETE /me` also ends the paid subscription, without a refund; §4.8: a payment page of an account that is deleted meanwhile (T-338, MEMORY D-385) |

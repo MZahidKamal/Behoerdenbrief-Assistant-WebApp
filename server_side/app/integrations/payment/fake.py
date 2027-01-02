@@ -17,6 +17,7 @@ from app.integrations.payment.base import (
     CheckoutSession,
     CheckoutSessionStatus,
     NewCheckoutSession,
+    PaymentObjectNotFoundError,
     PaymentProviderError,
     PaymentProviderUnavailableError,
     PaymentRequestConflictError,
@@ -46,6 +47,13 @@ class FakePaymentAdapter:
         subscriptions: All subscriptions of each customer, for the saving of the
             state. A test fills it.
         invoices: All invoices of each customer. A test fills it.
+        customer_user_ids: The user in the metadata of each customer that exists,
+            also of a second one that we never saved.
+        payment_method_ids: The saved payment methods of each customer.
+        customers_with_payment_on_its_way: The customers whose bank still works on
+            a payment.
+        changes: Every end and every removal that worked: the name of the call and
+            the id, in order.
         portal_requests: The customer, the way back and the click of each link.
         problems: The next errors of a call, by its name. Each is raised once.
         broken_answers: The calls whose next new key gets the answer `500`, by
@@ -67,6 +75,10 @@ class FakePaymentAdapter:
         self.running_subscriptions: dict[str, list[RunningSubscription]] = {}
         self.subscriptions: dict[str, list[ProviderSubscription]] = {}
         self.invoices: dict[str, list[ProviderInvoice]] = {}
+        self.customer_user_ids: dict[str, UUID | None] = {}
+        self.payment_method_ids: dict[str, list[str]] = {}
+        self.customers_with_payment_on_its_way: set[str] = set()
+        self.changes: list[tuple[str, str]] = []
         self.portal_requests: list[tuple[str, str, UUID]] = []
         self.problems: dict[str, list[PaymentProviderError]] = {}
         self.broken_answers: dict[str, bool] = {}
@@ -142,6 +154,7 @@ class FakePaymentAdapter:
             customer_id = f"cus_{len(self.customer_email_addresses) + 1}{user_id.hex}"
             self.customer_ids.setdefault(user_id, customer_id)
             self.customer_email_addresses[customer_id] = email_address
+            self.customer_user_ids[customer_id] = user_id
             return customer_id
 
         return self._answer(
@@ -164,6 +177,7 @@ class FakePaymentAdapter:
             session = CheckoutSession(
                 session_id=session_id,
                 status=CheckoutSessionStatus.OPEN,
+                user_id=new_session.user_id,
                 plan_price_id=new_session.plan_price_id,
                 created_at=self.now,
                 expires_at=self.now + FAKE_SESSION_LIFETIME,
@@ -192,6 +206,7 @@ class FakePaymentAdapter:
         if self._find_session(session_id).status != CheckoutSessionStatus.OPEN:
             raise PaymentRequestRefusedError("The session is not open.")
         self.set_session_status(session_id, CheckoutSessionStatus.EXPIRED)
+        self.changes.append(("end_checkout_session", session_id))
 
     async def list_running_subscriptions(
         self, customer_id: str
@@ -212,6 +227,64 @@ class FakePaymentAdapter:
         answer = list(self.invoices.get(customer_id, []))
         await self._start_call("list_invoices")
         return answer
+
+    async def list_customers_of_user(
+        self, user_id: UUID, email_address: str | None
+    ) -> list[str]:
+        """Find every customer with this user in its metadata."""
+        del email_address
+        await self._start_call("list_customers_of_user")
+        return sorted(
+            customer_id
+            for customer_id, owner_id in self.customer_user_ids.items()
+            if owner_id == user_id
+        )
+
+    async def get_user_id_of_customer(self, customer_id: str) -> UUID | None:
+        """Read which user a customer belongs to."""
+        await self._start_call("get_user_id_of_customer")
+        if customer_id not in self.customer_user_ids:
+            raise PaymentObjectNotFoundError("The customer does not exist.")
+        return self.customer_user_ids[customer_id]
+
+    async def cancel_subscription(self, subscription_id: str) -> None:
+        """End a subscription at once. A second end finds nothing, as at Stripe."""
+        await self._start_call("cancel_subscription")
+        was_running = False
+        for running_subscriptions in self.running_subscriptions.values():
+            for running_subscription in list(running_subscriptions):
+                if running_subscription.subscription_id == subscription_id:
+                    running_subscriptions.remove(running_subscription)
+                    was_running = True
+        if not was_running:
+            raise PaymentObjectNotFoundError("The subscription has ended already.")
+        for subscriptions in self.subscriptions.values():
+            for position, subscription in enumerate(subscriptions):
+                if subscription.subscription_id == subscription_id:
+                    subscriptions[position] = replace(
+                        subscription, status="canceled", canceled_at=self.now
+                    )
+        self.changes.append(("cancel_subscription", subscription_id))
+
+    async def has_payment_on_its_way(self, customer_id: str) -> bool:
+        """Tell whether a test has put a payment of this customer on its way."""
+        await self._start_call("has_payment_on_its_way")
+        return customer_id in self.customers_with_payment_on_its_way
+
+    async def list_payment_method_ids(self, customer_id: str) -> list[str]:
+        """List the payment methods that a test has given this customer."""
+        await self._start_call("list_payment_method_ids")
+        return list(self.payment_method_ids.get(customer_id, []))
+
+    async def remove_payment_method(self, payment_method_id: str) -> None:
+        """Remove a payment method. A second removal is refused, as at Stripe."""
+        await self._start_call("remove_payment_method")
+        for payment_method_ids in self.payment_method_ids.values():
+            if payment_method_id in payment_method_ids:
+                payment_method_ids.remove(payment_method_id)
+                self.changes.append(("remove_payment_method", payment_method_id))
+                return
+        raise PaymentRequestRefusedError("It belongs to no customer.")
 
     async def create_portal_session(
         self, customer_id: str, *, return_url: str, click_id: UUID

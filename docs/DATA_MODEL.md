@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.66
+**Document Version:** 0.67
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -249,6 +249,8 @@ One row per account. `id` equals the Supabase Auth user id (`auth.users.id`).
 | `inactivity_final_warning_sent_at` | timestamptz | yes | Final warning (7 days before deletion) |
 | `deleted_at` | timestamptz | yes | Set on account deletion (soft delete); no CHECK ties it to `account_status` (MEMORY D-174) |
 | `login_disabled_at` | timestamptz | yes | When the user of a deleted account was disabled in Supabase Auth. Empty on a deleted account: a job still tries (ARCHITECTURE §7.4). A reactivation empties it (MEMORY D-373) |
+| `payments_ended_at` | timestamptz | yes | When a look at Stripe found nothing of a deleted account that can still take money. Empty on a deleted account: a job looks again (ARCHITECTURE §7.4). A reactivation empties it (MEMORY D-385) |
+| `payment_end_next_attempt_at` | timestamptz | yes | The next look at Stripe for a deleted account. A run moves it 5 minutes forward before its first call, so two workers never take the same account, and its exact value proves that the account still belongs to this run. Empty: due at once. A reactivation empties it (MEMORY D-385) |
 | `identity_data_retained_until` | date | yes | The last day on which email, name and date of birth stay; from the next day on they can be purged. The deletion sets it with `deleted_at` (rule: §5). A reactivation must empty it (T-090). A deleted account without a value is never purged |
 | `created_at`, `updated_at` | timestamptz | no | |
 
@@ -266,6 +268,8 @@ CHECK constraints of `users` (T-073, MEMORY D-174):
 | `ck_users_account_status_allowed_values` | the five status values |
 | `ck_users_role_allowed_values` | `user`, `admin` |
 | `ck_users_login_disabled_only_when_deleted` | `login_disabled_at IS NULL OR account_status IN ('deleted', 'purged')` |
+| `ck_users_payments_ended_only_when_deleted` | `payments_ended_at IS NULL OR account_status IN ('deleted', 'purged')` |
+| `ck_users_payment_end_next_attempt_only_while_open` | `payment_end_next_attempt_at IS NULL OR (account_status = 'deleted' AND payments_ended_at IS NULL)` |
 | `ck_users_identity_data_retained_until_only_when_deleted` | `identity_data_retained_until IS NULL OR account_status IN ('deleted', 'purged')` (T-344) |
 | `ck_users_reminder_days_before_deadline_valid` | the rule in the column table above |
 
@@ -1162,7 +1166,8 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Deleting a letter (PRD H-04) removes its header versions, translation, chats, links and case rows (`CASCADE`); then cases without a link from an uploaded letter are deleted in the same transaction; the links of their composed letters go with them (`CASCADE` on `letter_cases.case_id`), and the composed letters keep their header versions | `letters.service` |
 | Account deletion is a soft delete: `account_status = deleted`, `deleted_at` set; letters (with their header versions, translations and chats), cases, address and push subscriptions deleted (the cases right after the letters, because the row of the user stays and no `CASCADE` runs, MEMORY D-382); email, name, date of birth, `identity_hash`, transactions, token usages, subscriptions and invoices kept (H-05). A test names every table as deleted or kept, with the reason | `users.account_deletion_service` |
 | The deletion sets `identity_data_retained_until`: the Berlin day of `deleted_at` + 90 days; with an issued invoice 31 December of (Berlin year of the newest `issued_at` + 8), when this is later. Every invoice except a `draft` counts, also `void` and `uncollectible`, because the user got it. Both numbers are settings (ARCHITECTURE §11.1). An invoice that arrives or changes after the deletion must move the day (T-309) (MEMORY D-381) | `core/identity_data_retention.py`; `users.account_deletion_service` in the transaction of the deletion; the command `set_missing_identity_data_periods` for accounts that were deleted before |
-| A deleted account can be reactivated without a new trial (A-10); this empties `identity_data_retained_until` (T-090) | `users.service`; trial index above; CHECK (§3.1) |
+| A deleted account can be reactivated without a new trial (A-10); this empties `identity_data_retained_until`, `login_disabled_at`, `payments_ended_at` and `payment_end_next_attempt_at` (T-090) | `users.service`; trial index above; CHECKs (§3.1) |
+| A deleted account stops paying: its subscriptions at Stripe end at once, and its saved payment methods go. `payments_ended_at` is filled only by a look that starts at least 2 hours after the deletion and finds nothing to do (H-05) | `billing.payment_end_service` (MEMORY D-385) |
 | Admin views never read encrypted letter, header, translation, explanation, preview, chat, reply, case or contact columns (AD-10) | The `admin` feature reads through the services of the feature that owns the table (ARCHITECTURE §4.2). These services have their own read functions for admins, with an explicit list of columns; API tests |
 | Admin user overview shows customer number, email and name (AD-08) | `admin` feature (name decrypted only for this view) |
 | Stripe events are processed once | `stripe_events.id` primary key; the row is written in the same transaction as the change, so an event counts only when its work is done |
@@ -1203,6 +1208,7 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 | `users` | `customer_number` (unique), `stripe_customer_id` (unique) | Lookup |
 | `users` | `email` (unique); `last_login_at`; `identity_data_retained_until` (partial, `WHERE account_status = 'deleted'`) | Admin search and sync; inactivity job; purge job |
 | `users` | `deleted_at` (partial, `WHERE account_status = 'deleted' AND login_disabled_at IS NULL`) | Job that disables logins |
+| `users` | `payment_end_next_attempt_at` (partial, `WHERE account_status = 'deleted' AND payments_ended_at IS NULL`) | Job that ends the payments of deleted accounts |
 | `pending_file_deletions` | `(bucket_name, storage_path)` (unique); `created_at` | No two rows for one file; rows that are old enough |
 | `authorities` | `lower(display_name)` (unique) | One name per authority, case ignored (`409 authority_name_exists`) |
 | `data_exports` | `(user_id, created_at)`; `expires_at`; `user_id` (unique, only `queued` and `processing`) | Export list; expiry job; one open export per user |
@@ -1465,3 +1471,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2027-01-01 | 0.64 | §3.8: `subscriptions.trial_ending_email_next_attempt_at` (T-314, MEMORY D-281) |
 | 2027-01-01 | 0.65 | §11: a failed price gets a new chance only by a person (T-303, MEMORY D-282) |
 | 2027-01-02 | 0.66 | §3.1: `users.payment_state_saved_at`; §3.8: `subscriptions.past_due_since`; §5: 7 days of access after a failed payment; §11: the states of Stripe (T-307 to T-310, MEMORY D-283) |
+| 2027-01-02 | 0.67 | §3.1, §7: `users.payments_ended_at` and `users.payment_end_next_attempt_at` with their CHECKs and the index of the job; §5: a deleted account stops paying, and what a reactivation empties (T-338, MEMORY D-385) |

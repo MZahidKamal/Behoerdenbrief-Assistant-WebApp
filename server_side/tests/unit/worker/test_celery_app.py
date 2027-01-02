@@ -319,6 +319,13 @@ def test_beat_schedule_has_exactly_the_planned_entries(tmp_path: Path) -> None:
             {},
             {"expires": 540},
         ),
+        "end-payments-of-deleted-accounts-every-10-minutes": (
+            "app.features.billing.tasks.end_payments_of_deleted_accounts",
+            crontab(minute="5-59/10"),
+            (),
+            {},
+            {"expires": 540},
+        ),
         "recrawl-due-sources-every-hour": (
             "app.features.knowledge.tasks.recrawl_due_sources",
             crontab(minute=0),
