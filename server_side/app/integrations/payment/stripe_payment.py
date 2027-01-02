@@ -12,6 +12,7 @@ request (SECURITY §14, §15).
 import logging
 import re
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final
 from urllib.parse import urlsplit
@@ -31,7 +32,9 @@ from app.integrations.payment.base import (
     PaymentProviderUnavailableError,
     PaymentRequestConflictError,
     PaymentRequestRefusedError,
+    ProviderInvoice,
     ProviderPrice,
+    ProviderSubscription,
     RunningSubscription,
 )
 from app.integrations.payment.stripe_http_client import StripeHttpClient
@@ -49,6 +52,8 @@ STRIPE_API_VERSION: Final = "2026-12-16.endive"
 
 CHECKOUT_LINK_HOST: Final = "checkout.stripe.com"
 PORTAL_LINK_HOST: Final = "billing.stripe.com"
+# The page and the file of an invoice.
+INVOICE_LINK_HOSTS: Final = ("invoice.stripe.com", "pay.stripe.com")
 
 # Only for a call with an idempotency key. Two clicks at once give a `409` for the
 # second one, and the second try then gets the answer of the first.
@@ -360,6 +365,64 @@ class StripePaymentAdapter:
             ],
         )
 
+    async def list_subscriptions(self, customer_id: str) -> list[ProviderSubscription]:
+        """List all subscriptions of one customer, also the ended ones.
+
+        Args:
+            customer_id: The customer at Stripe.
+
+        Returns:
+            The newest 100 subscriptions, the newest first.
+        """
+        subscriptions = await _call(
+            self._client.v1.subscriptions.list_async(
+                {
+                    "customer": customer_id,
+                    "status": "all",
+                    "limit": 100,
+                    "expand": ["data.default_payment_method"],
+                }
+            ),
+            lambda answer: [_read_subscription(item) for item in answer.data],
+        )
+        if all(
+            subscription.payment_method_type is not None
+            or subscription.status in _ENDED_SUBSCRIPTION_STATUSES
+            for subscription in subscriptions
+        ):
+            return subscriptions
+        # A subscription without a payment method of its own uses the one of the
+        # customer. The portal can save it there.
+        customer_type = await _call(
+            self._client.v1.customers.retrieve_async(
+                customer_id, {"expand": ["invoice_settings.default_payment_method"]}
+            ),
+            _read_payment_method_of_customer,
+        )
+        return [
+            replace(
+                subscription,
+                payment_method_type=subscription.payment_method_type or customer_type,
+            )
+            for subscription in subscriptions
+        ]
+
+    async def list_invoices(self, customer_id: str) -> list[ProviderInvoice]:
+        """List the newest invoices of one customer, in any state.
+
+        Args:
+            customer_id: The customer at Stripe.
+
+        Returns:
+            The newest 100 invoices, the newest first.
+        """
+        return await _call(
+            self._client.v1.invoices.list_async(
+                {"customer": customer_id, "limit": 100}
+            ),
+            lambda invoices: [_read_invoice(invoice) for invoice in invoices.data],
+        )
+
     async def create_portal_session(
         self, customer_id: str, *, return_url: str, click_id: UUID
     ) -> str:
@@ -408,8 +471,14 @@ def warn_when_payments_are_off(settings: Settings) -> None:
     Args:
         settings: The settings of the app.
     """
-    if settings.app_env == "production" and settings.stripe_secret_key is None:
+    if settings.app_env != "production":
+        return
+    if settings.stripe_secret_key is None:
         logger.warning("Payments are off, because STRIPE_SECRET_KEY is not set")
+    elif settings.stripe_webhook_secret is None:
+        logger.warning(
+            "Nobody can start a payment, because STRIPE_WEBHOOK_SECRET is not set"
+        )
 
 
 def _with_key(idempotency_key: str) -> stripe.RequestOptions:
@@ -520,7 +589,13 @@ def _read_price(price: stripe.Price) -> ProviderPrice:
 
 
 def _read_metadata(
-    item: stripe.Customer | stripe.Price | stripe.Product | stripe.checkout.Session,
+    item: (
+        stripe.Customer
+        | stripe.Price
+        | stripe.Product
+        | stripe.Subscription
+        | stripe.checkout.Session
+    ),
 ) -> dict[str, str]:
     return item.metadata.to_dict() if item.metadata is not None else {}
 
@@ -557,6 +632,103 @@ def _read_session(session: stripe.checkout.Session) -> CheckoutSession:
         ),
         payment_method_types=tuple(session.payment_method_types),
     )
+
+
+def _read_subscription(subscription: stripe.Subscription) -> ProviderSubscription:
+    metadata = _read_metadata(subscription)
+    items = subscription.items.data
+    only_item = items[0] if len(items) == 1 else None
+    is_ending = (
+        subscription.status == "canceled"
+        or subscription.cancel_at_period_end
+        or subscription.cancel_at is not None
+    )
+    return ProviderSubscription(
+        subscription_id=_read_id(subscription.id),
+        status=_read_id(subscription.status),
+        user_id=_read_our_id(metadata.get(USER_ID_METADATA_NAME)),
+        plan_price_id=_read_our_id(metadata.get(PLAN_PRICE_ID_METADATA_NAME)),
+        provider_price_id=None if only_item is None else _read_id(only_item.price.id),
+        # Since 2025-03-31 the period stands at the item.
+        period_start=(
+            None if only_item is None else _read_time(only_item.current_period_start)
+        ),
+        period_end=(
+            None if only_item is None else _read_time(only_item.current_period_end)
+        ),
+        canceled_at=_read_time(subscription.canceled_at) if is_ending else None,
+        payment_method_type=_read_payment_method(subscription.default_payment_method),
+    )
+
+
+def _read_invoice(invoice: stripe.Invoice) -> ProviderInvoice:
+    details = invoice.parent.subscription_details if invoice.parent else None
+    return ProviderInvoice(
+        invoice_id=_read_id(invoice.id),
+        subscription_id=(
+            None if details is None else _read_id_of_object(details.subscription)
+        ),
+        status=_read_id(invoice.status),
+        number=invoice.number,
+        total_cents=invoice.total,
+        currency=invoice.currency.upper(),
+        page_url=_read_invoice_link(invoice.hosted_invoice_url),
+        pdf_url=_read_invoice_link(invoice.invoice_pdf),
+        issued_at=_read_time(invoice.status_transitions.finalized_at),
+        paid_at=(
+            _read_time(invoice.status_transitions.paid_at)
+            if invoice.status == "paid"
+            else None
+        ),
+    )
+
+
+def _read_payment_method_of_customer(customer: stripe.Customer) -> str | None:
+    settings = getattr(customer, "invoice_settings", None)
+    return _read_payment_method(settings.default_payment_method if settings else None)
+
+
+def _read_payment_method(
+    payment_method: str | stripe.PaymentMethod | None,
+) -> str | None:
+    if payment_method is None:
+        return None
+    if isinstance(payment_method, str):
+        # The call asked for the whole object, so this answer is broken.
+        raise TypeError("only the id of a payment method")
+    # Apple Pay and Google Pay are cards too. Only the brand is read, never a
+    # number, a name or an address.
+    if payment_method.type == "card" and payment_method.card is not None:
+        return payment_method.card.brand
+    return payment_method.type
+
+
+def _read_invoice_link(link: object) -> str | None:
+    # A link is not worth losing the invoice. Without a good one, the page shows no
+    # link. The table accepts only ASCII characters.
+    if not isinstance(link, str) or not link.isascii():
+        return None
+    for host in INVOICE_LINK_HOSTS:
+        try:
+            return _check_link(link, host)
+        except ValueError:
+            continue
+    return None
+
+
+def _read_our_id(value: str | None) -> UUID | None:
+    try:
+        return UUID(value) if value is not None else None
+    except ValueError:
+        return None
+
+
+def _read_time(seconds: int | None) -> datetime | None:
+    return None if seconds is None else datetime.fromtimestamp(seconds, UTC)
+
+
+def _read_id_of_object(value: object) -> str:
+    return _read_id(value if isinstance(value, str) else getattr(value, "id", None))
 
 
 def _read_id(value: object) -> str:

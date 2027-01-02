@@ -32,6 +32,8 @@ from app.integrations.payment.base import (
     PaymentProviderUnavailableError,
     PaymentRequestConflictError,
     PaymentRequestRefusedError,
+    ProviderInvoice,
+    ProviderSubscription,
 )
 from app.integrations.payment.fake import FakePaymentAdapter
 from app.integrations.payment.stripe_payment import StripePaymentAdapter
@@ -187,6 +189,8 @@ OTHER_CALLS: dict[str, AdapterCall] = {
     "get_session": lambda adapter: adapter.get_checkout_session("cs_test_1"),
     "end_session": lambda adapter: adapter.end_checkout_session("cs_test_1"),
     "subscriptions": lambda adapter: adapter.list_running_subscriptions("cus_1"),
+    "all_subscriptions": lambda adapter: adapter.list_subscriptions("cus_1"),
+    "invoices": lambda adapter: adapter.list_invoices("cus_1"),
 }
 ALL_CALLS = {name: call for name, (call, _, _) in CREATING_CALLS.items()} | OTHER_CALLS
 
@@ -736,6 +740,283 @@ async def test_portal_gives_the_link_and_gets_our_way_back() -> None:
         "customer": ["cus_1"],
         "return_url": [RETURN_URL],
     }
+
+
+# The whole state of a customer (T-308, T-309).
+
+PERIOD_START = 1_800_000_000
+PERIOD_END = 1_802_678_400
+VISA: dict[str, Any] = {
+    "id": "pm_1",
+    "object": "payment_method",
+    "type": "card",
+    "billing_details": {"email": EMAIL_ADDRESS, "name": "Erika Privat"},
+    "card": {"brand": "visa", "last4": "4242", "wallet": {"type": "apple_pay"}},
+}
+SUBSCRIPTION_ITEM: dict[str, Any] = {
+    "id": "si_1",
+    "object": "subscription_item",
+    "current_period_start": PERIOD_START,
+    "current_period_end": PERIOD_END,
+    "price": PRICE,
+}
+SUBSCRIPTION: dict[str, Any] = {
+    "id": "sub_1",
+    "object": "subscription",
+    "customer": "cus_1",
+    "status": "active",
+    "cancel_at": None,
+    "cancel_at_period_end": False,
+    "canceled_at": None,
+    "default_payment_method": VISA,
+    "items": {"object": "list", "data": [SUBSCRIPTION_ITEM], "has_more": False},
+    "metadata": {"user_id": str(USER_ID), "plan_price_id": str(PLAN_PRICE_ID)},
+}
+INVOICE: dict[str, Any] = {
+    "id": "in_1",
+    "object": "invoice",
+    "currency": "eur",
+    "customer_email": EMAIL_ADDRESS,
+    "hosted_invoice_url": "https://invoice.stripe.com/i/acct_1/test_1?s=ap",
+    "invoice_pdf": "https://pay.stripe.com/invoice/acct_1/test_1/pdf?s=ap",
+    "number": "ABC-0001",
+    "parent": {
+        "type": "subscription_details",
+        "subscription_details": {"subscription": "sub_1", "metadata": {}},
+    },
+    "status": "paid",
+    "status_transitions": {
+        "finalized_at": PERIOD_START,
+        "marked_uncollectible_at": None,
+        "paid_at": PERIOD_START + 60,
+        "voided_at": None,
+    },
+    "total": 999,
+}
+
+
+async def _read_one_subscription(
+    changed_values: dict[str, Any], *later_answers: httpx.Response
+) -> ProviderSubscription:
+    recorded_stripe = RecordedStripe(
+        _build_list(SUBSCRIPTION | changed_values), *later_answers
+    )
+    (subscription,) = await recorded_stripe.adapter.list_subscriptions("cus_1")
+    return subscription
+
+
+async def _read_one_invoice(changed_values: dict[str, Any]) -> ProviderInvoice:
+    recorded_stripe = RecordedStripe(_build_list(INVOICE | changed_values))
+    (invoice,) = await recorded_stripe.adapter.list_invoices("cus_1")
+    return invoice
+
+
+async def test_subscription_is_read_with_its_period_and_our_ids() -> None:
+    recorded_stripe = RecordedStripe(_build_list(SUBSCRIPTION))
+
+    subscriptions = await recorded_stripe.adapter.list_subscriptions("cus_1")
+
+    assert subscriptions == [
+        ProviderSubscription(
+            subscription_id="sub_1",
+            status="active",
+            user_id=USER_ID,
+            plan_price_id=PLAN_PRICE_ID,
+            provider_price_id="price_1",
+            period_start=datetime.fromtimestamp(PERIOD_START, UTC),
+            period_end=datetime.fromtimestamp(PERIOD_END, UTC),
+            canceled_at=None,
+            payment_method_type="visa",
+        )
+    ]
+    (request,) = recorded_stripe.requests
+    assert dict(request.url.params) == {
+        "customer": "cus_1",
+        "status": "all",
+        "limit": "100",
+        "expand[0]": "data.default_payment_method",
+    }
+
+
+@pytest.mark.parametrize(
+    ("changed_values", "is_canceled"),
+    [
+        ({"cancel_at_period_end": True}, True),
+        ({"cancel_at": PERIOD_END}, True),
+        ({"status": "canceled"}, True),
+        # The user took the cancellation back.
+        ({}, False),
+    ],
+)
+async def test_cancellation_counts_only_while_it_is_valid(
+    changed_values: dict[str, Any], *, is_canceled: bool
+) -> None:
+    subscription = await _read_one_subscription(
+        {"canceled_at": PERIOD_START + 5} | changed_values
+    )
+
+    assert subscription.canceled_at == (
+        datetime.fromtimestamp(PERIOD_START + 5, UTC) if is_canceled else None
+    )
+
+
+@pytest.mark.parametrize("item_count", [0, 2])
+async def test_subscription_without_exactly_one_price_has_no_price(
+    item_count: int,
+) -> None:
+    items = {"object": "list", "data": [SUBSCRIPTION_ITEM] * item_count}
+
+    subscription = await _read_one_subscription({"items": items})
+
+    assert subscription.provider_price_id is None
+    assert (subscription.period_start, subscription.period_end) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "metadata", [{}, {"user_id": "no id", "plan_price_id": ""}, {"user_id": "1"}]
+)
+async def test_subscription_without_our_ids_has_none(metadata: dict[str, str]) -> None:
+    subscription = await _read_one_subscription({"metadata": metadata})
+
+    assert (subscription.user_id, subscription.plan_price_id) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("payment_method", "expected_type"),
+    [
+        (VISA, "visa"),
+        (VISA | {"card": {"brand": "mastercard"}}, "mastercard"),
+        ({"id": "pm_2", "object": "payment_method", "type": "paypal"}, "paypal"),
+        (
+            {"id": "pm_3", "object": "payment_method", "type": "sepa_debit"},
+            "sepa_debit",
+        ),
+    ],
+)
+async def test_only_the_type_of_a_payment_method_is_read(
+    payment_method: dict[str, Any], expected_type: str
+) -> None:
+    subscription = await _read_one_subscription(
+        {"default_payment_method": payment_method}
+    )
+
+    assert subscription.payment_method_type == expected_type
+    assert EMAIL_ADDRESS not in repr(subscription)
+    assert "4242" not in repr(subscription)
+
+
+@pytest.mark.parametrize(
+    ("customer", "expected_type"),
+    [
+        ({"invoice_settings": {"default_payment_method": VISA}}, "visa"),
+        ({"invoice_settings": {"default_payment_method": None}}, None),
+        ({"deleted": True}, None),
+    ],
+)
+async def test_payment_method_of_the_customer_is_the_second_choice(
+    customer: dict[str, Any], expected_type: str | None
+) -> None:
+    subscription = await _read_one_subscription(
+        {"default_payment_method": None},
+        httpx.Response(200, json={"id": "cus_1", "object": "customer"} | customer),
+    )
+
+    assert subscription.payment_method_type == expected_type
+
+
+@pytest.mark.parametrize("status", ["canceled", "incomplete_expired"])
+async def test_ended_subscription_makes_no_second_call(status: str) -> None:
+    subscription = await _read_one_subscription(
+        {"default_payment_method": None, "status": status}
+    )
+
+    assert subscription.payment_method_type is None
+
+
+async def test_payment_method_that_is_only_an_id_is_a_broken_answer() -> None:
+    with pytest.raises(PaymentProviderUnavailableError):
+        await _read_one_subscription({"default_payment_method": "pm_1"})
+
+
+async def test_invoice_is_read_without_any_personal_value() -> None:
+    recorded_stripe = RecordedStripe(_build_list(INVOICE))
+
+    invoices = await recorded_stripe.adapter.list_invoices("cus_1")
+
+    assert invoices == [
+        ProviderInvoice(
+            invoice_id="in_1",
+            subscription_id="sub_1",
+            status="paid",
+            number="ABC-0001",
+            total_cents=999,
+            currency="EUR",
+            page_url=INVOICE["hosted_invoice_url"],
+            pdf_url=INVOICE["invoice_pdf"],
+            issued_at=datetime.fromtimestamp(PERIOD_START, UTC),
+            paid_at=datetime.fromtimestamp(PERIOD_START + 60, UTC),
+        )
+    ]
+    assert EMAIL_ADDRESS not in repr(invoices)
+    (request,) = recorded_stripe.requests
+    assert dict(request.url.params) == {"customer": "cus_1", "limit": "100"}
+
+
+async def test_draft_has_no_number_no_link_and_no_date() -> None:
+    times = INVOICE["status_transitions"] | {"finalized_at": None, "paid_at": None}
+
+    invoice = await _read_one_invoice(
+        {
+            "status": "draft",
+            "number": None,
+            "hosted_invoice_url": None,
+            "invoice_pdf": None,
+            "status_transitions": times,
+        }
+    )
+
+    assert (invoice.number, invoice.page_url, invoice.pdf_url) == (None, None, None)
+    assert (invoice.issued_at, invoice.paid_at) == (None, None)
+
+
+async def test_open_invoice_keeps_no_old_payment_time() -> None:
+    # Stripe can leave the time there after a bank has taken the money back.
+    invoice = await _read_one_invoice({"status": "open"})
+
+    assert invoice.paid_at is None
+
+
+@pytest.mark.parametrize(
+    ("parent", "expected_id"),
+    [
+        (None, None),
+        ({"type": "quote_details", "subscription_details": None}, None),
+        ({"subscription_details": {"subscription": {"id": "sub_2"}}}, "sub_2"),
+    ],
+)
+async def test_invoice_names_its_subscription_when_it_has_one(
+    parent: dict[str, Any] | None, expected_id: str | None
+) -> None:
+    invoice = await _read_one_invoice({"parent": parent})
+
+    assert invoice.subscription_id == expected_id
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "http://invoice.stripe.com/i/1",
+        "https://invoice.stripe.com.example/i/1",
+        "https://checkout.stripe.com/c/pay/1",
+        "https://invoice.stripe.com/i/\u00e4",
+        "javascript:alert(1)",
+    ],
+)
+async def test_wrong_invoice_link_is_left_out(link: str) -> None:
+    invoice = await _read_one_invoice({"hosted_invoice_url": link, "invoice_pdf": link})
+
+    assert (invoice.page_url, invoice.pdf_url) == (None, None)
+    assert invoice.number == "ABC-0001"
 
 
 @pytest.mark.parametrize(

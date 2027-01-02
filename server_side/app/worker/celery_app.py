@@ -15,6 +15,7 @@ from celery.schedules import crontab
 from app import database_models  # noqa: F401
 from app.core.config import InvalidSettingsError, Settings, get_settings
 from app.core.date_and_time import BERLIN_TIME_ZONE
+from app.features.billing.constants import REPAIR_PAYMENTS_TASK_NAME
 from app.features.file_deletion.constants import DELETE_PENDING_FILES_TASK_NAME
 from app.worker.task_base import register_worker_process_signals
 from app.worker.worker_error_reports import register_error_report_signals
@@ -92,6 +93,13 @@ BEAT_SCHEDULE: dict[str, dict[str, object]] = {
     "create-missing-stripe-prices-every-hour": {
         "task": CREATE_MISSING_STRIPE_PRICES_TASK_NAME,
         "schedule": crontab(minute=0),
+        "options": {"expires": 50 * 60},
+    },
+    # Every hour too. At another minute, so the two long jobs do not take both
+    # processes of the worker at once.
+    "repair-payments-every-hour": {
+        "task": REPAIR_PAYMENTS_TASK_NAME,
+        "schedule": crontab(minute=20),
         "options": {"expires": 50 * 60},
     },
     "delete-unused-source-files-every-day-at-04-30": {

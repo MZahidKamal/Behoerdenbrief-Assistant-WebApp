@@ -6,10 +6,14 @@ import time
 from uuid import UUID
 
 import allure
+import pytest
 from celery import Celery
 from kombu.exceptions import OperationalError
 
-from app.core.background_task_sender import BackgroundTaskSender
+from app.core.background_task_sender import (
+    BackgroundTaskNotSentError,
+    BackgroundTaskSender,
+)
 from app.worker.task_sender import CeleryTaskSender
 
 pytestmark = [allure.feature("server")]
@@ -62,6 +66,43 @@ async def test_send_task_without_an_id_sends_no_arguments() -> None:
     assert message.headers.get("task") == "tests.example"
     assert arguments == []
     assert keyword_arguments == {}
+
+
+async def test_provider_ids_are_the_arguments_in_their_order() -> None:
+    allure.dynamic.story("RULES §4.4")
+
+    # Arrange
+    celery_app = Celery("sender-test", broker="memory://provider-ids")
+
+    # Act
+    await CeleryTaskSender(celery_app).send_task_with_provider_ids(
+        "tests.example", ("evt_1", "invoice.paid", "cus_1")
+    )
+
+    # Assert
+    with (
+        celery_app.connection_for_read() as connection,
+        connection.SimpleQueue("celery") as queue,
+    ):
+        message = queue.get(block=False)
+        message.ack()
+    arguments, keyword_arguments, _ = message.payload
+    assert message.headers.get("task") == "tests.example"
+    assert (arguments, keyword_arguments) == (["evt_1", "invoice.paid", "cus_1"], {})
+
+
+async def test_lost_queue_gives_our_own_error_for_provider_ids() -> None:
+    allure.dynamic.story("RULES §4.3")
+
+    # Arrange: nobody listens at this port.
+    with socket.create_server(("127.0.0.1", 0)) as closed_server:
+        port = closed_server.getsockname()[1]
+    celery_app = Celery("sender-test", broker=f"redis://127.0.0.1:{port}/1")
+    task_sender = CeleryTaskSender(celery_app, socket_timeout_seconds=0.2)
+
+    # Act and assert: the route turns this error into an answer 503.
+    with pytest.raises(BackgroundTaskNotSentError):
+        await task_sender.send_task_with_provider_ids("tests.example", ("evt_1",))
 
 
 async def test_send_task_gives_up_when_the_queue_never_answers() -> None:

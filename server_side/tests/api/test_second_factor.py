@@ -91,6 +91,8 @@ PUBLIC_ROUTES = {
     ("GET", "/api/v1/downloads/{download_token}"),
     # It needs an MCP access token instead of a login (SECURITY §10a.2).
     ("POST", "/mcp"),
+    # It needs the signature of Stripe instead of a login (SECURITY §14).
+    ("POST", "/api/v1/billing/webhook"),
 }
 
 

@@ -1,9 +1,9 @@
 """Count every request per IP address: the general rate limit (SECURITY §11).
 
 The middleware runs for every HTTP request except `GET /health` (the health
-check of Docker and Render must always work). CORS preflight requests never
-reach it: `CORSMiddleware` is outside this middleware and answers them itself
-(MEMORY D-181).
+check of Docker and Render must always work). The events of Stripe have a limit of
+their own, also per IP address. CORS preflight requests never reach it:
+`CORSMiddleware` is outside this middleware and answers them itself (MEMORY D-181).
 
 An exception handler of the app does not run for an error raised here, so the
 middleware builds the `429` and `503` answers itself, in the same Problem
@@ -23,6 +23,9 @@ from app.core.exceptions import AppException, create_middleware_error_response
 
 # The health check is never limited (MEMORY D-181).
 HEALTH_CHECK_PATH = "/health"
+
+# The only route that Stripe calls. A test compares it with the real route.
+PAYMENT_WEBHOOK_PATH = "/api/v1/billing/webhook"
 
 
 class GeneralRateLimitMiddleware:
@@ -58,12 +61,19 @@ class GeneralRateLimitMiddleware:
         # The limiter and the groups live in the app state (like for routes).
         request = Request(scope)
         rate_limiter = get_rate_limiter(request)
-        general_ip_limit = get_rate_limit_groups(request).general_ip
+        groups = get_rate_limit_groups(request)
+        # Stripe sends many events at once from few addresses, so they have a higher
+        # limit of their own.
+        ip_limit = (
+            groups.payment_webhook_ip
+            if scope["path"] == PAYMENT_WEBHOOK_PATH
+            else groups.general_ip
+        )
 
         # The identifier is a hash, so Redis never holds the IP address.
         identifier = get_client_identifier(request)
         try:
-            await rate_limiter.check_rate_limit(general_ip_limit, identifier)
+            await rate_limiter.check_rate_limit(ip_limit, identifier)
         except AppException as error:
             # `429 rate_limited` with `Retry-After`, or `503` when the limit
             # is closed. Build the answer here, because no error handler of

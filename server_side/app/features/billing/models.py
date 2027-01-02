@@ -242,6 +242,10 @@ class Subscription(Base):
             name="canceled_has_canceled_at",
         ),
         CheckConstraint(
+            "past_due_since IS NULL OR subscription_status = 'past_due'",
+            name="past_due_since_only_for_past_due",
+        ),
+        CheckConstraint(
             "current_period_end > current_period_start",
             name="current_period_end_after_start",
         ),
@@ -295,7 +299,11 @@ class Subscription(Base):
     current_period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # The end of the trial or of the paid period.
     current_period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # On an active row: the user has canceled to the end of the period.
     canceled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When a failed payment began. Empty on a row with a failed payment means that no
+    # payment was ever successful. Then the user has no access.
+    past_due_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Prevents a second email about the end of the trial.
     trial_ending_email_sent_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)

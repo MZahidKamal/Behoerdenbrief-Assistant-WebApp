@@ -170,6 +170,108 @@ class RunningSubscription:
     status: str
 
 
+@dataclass(frozen=True, kw_only=True)
+class ProviderSubscription:
+    """One subscription as the provider has it now.
+
+    Attributes:
+        subscription_id: The id of the subscription at the provider.
+        status: The state in the words of the provider.
+        user_id: The user in the metadata, or `None` when there is no valid id.
+        plan_price_id: Our price in the metadata, or `None`, as above.
+        provider_price_id: The price of the only item, or `None` when the
+            subscription does not have exactly one item.
+        period_start: The start of the paid period, or `None`, as above.
+        period_end: The end of the paid period, or `None`, as above.
+        canceled_at: When the subscription was canceled, also when it still runs
+            to the end of the period. `None` when it goes on.
+        payment_method_type: The card brand or the kind of payment, in the words of
+            the provider. Never a number. `None` when none is saved.
+    """
+
+    subscription_id: str
+    status: str
+    user_id: UUID | None
+    plan_price_id: UUID | None
+    provider_price_id: str | None
+    period_start: datetime | None
+    period_end: datetime | None
+    canceled_at: datetime | None
+    payment_method_type: str | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class ProviderInvoice:
+    """One invoice as the provider has it now.
+
+    Attributes:
+        invoice_id: The id of the invoice at the provider.
+        subscription_id: The subscription at the provider, or `None` for an invoice
+            that somebody wrote by hand.
+        status: The state in the words of the provider.
+        number: The number on the invoice, or `None` for a draft.
+        total_cents: The amount with all taxes and discounts. It can be below 0.
+        currency: The currency in capital letters, for example `EUR`.
+        page_url: The checked link to the page of the invoice. Whoever has the link
+            can see the address of the user.
+        pdf_url: The checked link to the file.
+        issued_at: When the draft became an invoice.
+        paid_at: When it was paid. Only a paid invoice has it.
+    """
+
+    invoice_id: str
+    subscription_id: str | None
+    status: str
+    number: str | None
+    total_cents: int
+    currency: str
+    page_url: str | None = field(repr=False)
+    pdf_url: str | None = field(repr=False)
+    issued_at: datetime | None
+    paid_at: datetime | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class PaymentEvent:
+    """What one signed event of the provider is about. It holds only ids.
+
+    Attributes:
+        event_id: The id of the event.
+        event_type: The kind of the event, for example `invoice.paid`.
+        customer_id: The customer, or `None` when this kind of event changes nothing
+            for us.
+    """
+
+    event_id: str
+    event_type: str
+    customer_id: str | None
+
+
+class PaymentEventRefusedError(Exception):
+    """A request is not a fresh event that the provider signed for us."""
+
+
+@runtime_checkable
+class PaymentEventReader(Protocol):
+    """Checks and reads the events that the provider sends to us."""
+
+    def read_event(self, body: bytes, signature_header: str | None) -> PaymentEvent:
+        """Check the signature of a request and read what it is about.
+
+        Args:
+            body: The body, byte for byte as it came.
+            signature_header: The header with the signature.
+
+        Returns:
+            The event.
+
+        Raises:
+            PaymentEventRefusedError: The signature is missing, wrong or old, the
+                event is from the live mode, or the body is not an event.
+        """
+        ...
+
+
 @runtime_checkable
 class PaymentAdapter(Protocol):
     """Talks to the payment provider.
@@ -319,6 +421,28 @@ class PaymentAdapter(Protocol):
 
         Returns:
             The subscriptions, in no fixed order.
+        """
+        ...
+
+    async def list_subscriptions(self, customer_id: str) -> list[ProviderSubscription]:
+        """List all subscriptions of one customer, also the ended ones.
+
+        Args:
+            customer_id: The customer at the provider.
+
+        Returns:
+            The newest 100 subscriptions, the newest first.
+        """
+        ...
+
+    async def list_invoices(self, customer_id: str) -> list[ProviderInvoice]:
+        """List the newest invoices of one customer, in any state.
+
+        Args:
+            customer_id: The customer at the provider.
+
+        Returns:
+            The newest 100 invoices, the newest first.
         """
         ...
 

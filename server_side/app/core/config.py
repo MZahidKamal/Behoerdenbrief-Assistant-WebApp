@@ -99,6 +99,10 @@ GIT_COMMIT_PATTERN = re.compile(r"[0-9a-f]{7,40}")
 # line before a public launch.
 STRIPE_SECRET_KEY_PATTERN = re.compile(r"(?:sk|rk)_test_[A-Za-z0-9]{10,}")
 
+# The secret that signs the events. Its form does not show the mode, so the route
+# refuses the events of the live mode itself.
+STRIPE_WEBHOOK_SECRET_PATTERN = re.compile(r"whsec_[A-Za-z0-9+/=]{10,}")
+
 
 class InvalidSettingsError(Exception):
     """A setting is missing or has a wrong value.
@@ -418,6 +422,9 @@ class Settings(BaseSettings):
         stripe_secret_key: The key for the payments (SECURITY §14). Optional:
             without it payments are off. Only a key of the test mode is allowed.
             Kept as a secret.
+        stripe_webhook_secret: The secret that signs the events of Stripe
+            (SECURITY §14). Optional: without it nobody can start a payment,
+            because nobody would hear of it. Kept as a secret.
         sentry_dsn: The address of the Sentry project for the error reports of
             the API and the worker (SECURITY §15). Optional: when it is missing
             or has only spaces, no report is ever sent. Only a project in the
@@ -600,6 +607,7 @@ class Settings(BaseSettings):
     mailjet_api_secret: SecretStr | None = None
     email_sender_address: SecretStr | None = Field(default=None, validate_default=True)
     stripe_secret_key: SecretStr | None = None
+    stripe_webhook_secret: SecretStr | None = None
     # `SecretStr` shows `**********` when printed, so no log line shows the DSN.
     sentry_dsn: SecretStr | None = None
     render_git_commit: str | None = None
@@ -1679,6 +1687,32 @@ class Settings(BaseSettings):
         if STRIPE_SECRET_KEY_PATTERN.fullmatch(secret_key.get_secret_value()) is None:
             raise ValueError("must be a secret key of the test mode of Stripe")
         return secret_key
+
+    @field_validator("stripe_webhook_secret")
+    @classmethod
+    def check_stripe_webhook_secret(
+        cls, webhook_secret: SecretStr | None
+    ) -> SecretStr | None:
+        """Refuse every text that is not a webhook secret of Stripe.
+
+        Args:
+            webhook_secret: The secret, or `None` when it is not set.
+
+        Returns:
+            The same secret, or `None` for a text with only spaces.
+
+        Raises:
+            ValueError: It has another form. The message never shows a part of
+                the value.
+        """
+        if webhook_secret is None or not webhook_secret.get_secret_value().strip():
+            return None
+        if (
+            STRIPE_WEBHOOK_SECRET_PATTERN.fullmatch(webhook_secret.get_secret_value())
+            is None
+        ):
+            raise ValueError("must be a webhook secret of Stripe")
+        return webhook_secret
 
     @field_validator("sentry_dsn")
     @classmethod

@@ -68,6 +68,7 @@ from app.integrations.payment.stripe_payment import (
     create_payment_adapter,
     warn_when_payments_are_off,
 )
+from app.integrations.payment.stripe_webhook import create_payment_event_reader
 from app.integrations.storage.supabase import SupabaseStorageAdapter
 from app.mcp_server.browser_block import MCP_PATH, McpBrowserBlockMiddleware
 from app.mcp_server.http_endpoint import McpHttpEndpoint, McpTrailingSlashEndpoint
@@ -287,6 +288,7 @@ def create_app() -> FastAPI:
     # One adapter for the payments, or `None` when they are off. Creating it makes
     # no call. Stripe sends the user back to this address of our frontend.
     application.state.payment_adapter = create_payment_adapter(settings)
+    application.state.payment_event_reader = create_payment_event_reader(settings)
     application.state.subscription_page_url = build_subscription_page_url(
         settings.frontend_base_url
     )

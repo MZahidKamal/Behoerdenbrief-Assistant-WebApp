@@ -1820,14 +1820,20 @@ export interface paths {
          * Get Subscription
          * @description Show the plan of the user and the usage of this month (API_DESIGN §4.8).
          *
-         *     Access: User, also with an incomplete profile or a read-only account. A
-         *     read-only account has no usage. When its payment failed, the answer still
-         *     has the subscription, so the user can repair it.
+         *     Access: User, also with an incomplete profile or a read-only account. When a
+         *     monthly payment failed, `access_ends_at` says until when the user keeps the full
+         *     access. After that the account is read-only and has no usage, but the answer
+         *     still has the subscription, so the user can repair it. After a visit of the
+         *     payment page, a request can start a comparison with Stripe in the background.
          *
          *     Args:
+         *         request: The current request; it knows whether payments are on.
          *         current_user: The user who asks.
          *         database_session: The session of the request.
          *         clock: Decides which month it is and whether a trial has ended.
+         *         rate_limiter: Counts the started comparisons.
+         *         rate_limit_groups: The limit of the comparisons is in it.
+         *         task_sender: Gives the comparison to the worker.
          *
          *     Returns:
          *         The plan and the usage.
@@ -1866,6 +1872,7 @@ export interface paths {
          *         database_session: The session of the request.
          *         session_factory: Gives the short sessions of the service.
          *         payment_adapter: Talks to Stripe.
+         *         _event_reader: Only here so that nobody pays while no event can arrive.
          *         return_url: Our subscription page.
          *         clock: Decides whether an open page has enough time left.
          *
@@ -1906,6 +1913,38 @@ export interface paths {
          *         The link for this user. It lives only for a short time.
          */
         post: operations["create_portal_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive Stripe Event
+         * @description Take an event of Stripe (API_DESIGN §4.8).
+         *
+         *     Access: Stripe only. There is no login: the signature in `Stripe-Signature`
+         *     over the raw body is the check. The answer has no body. The work is done later,
+         *     so `200` only says that the event has arrived.
+         *
+         *     Args:
+         *         request: The raw request. Its body is read only with a limit.
+         *         event_reader: Checks the signature.
+         *         task_sender: Gives the work to the worker.
+         *
+         *     Returns:
+         *         An empty answer.
+         */
+        post: operations["receive_stripe_event"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4134,7 +4173,11 @@ export interface components {
          *         is_trial: Whether it is the free trial.
          *         subscription_status: The state of the subscription.
          *         current_period_end: The end of the trial or of the paid period.
-         *         canceled_at: When the user canceled it, or `null`.
+         *         canceled_at: When the user canceled it, or `null`. An active subscription
+         *             with this value runs until `current_period_end`.
+         *         access_ends_at: When a monthly payment has failed: until this moment the
+         *             user keeps the full access. `null` in every other case, and when no
+         *             payment was ever successful.
          *         payment_method_type: Only the type, never a number; `null` for a trial.
          *         price_amount_cents: The price that this user pays per month. It can
          *             differ from the current price of the plan. `null` for a trial.
@@ -4153,6 +4196,8 @@ export interface components {
             current_period_end: string;
             /** Canceled At */
             canceled_at: string | null;
+            /** Access Ends At */
+            access_ends_at: string | null;
             payment_method_type: components["schemas"]["PaymentMethodType"] | null;
             /** Price Amount Cents */
             price_amount_cents: number | null;
@@ -7099,6 +7144,68 @@ export interface operations {
                 };
             };
             /** @description Payments are off, or Stripe cannot answer now. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+        };
+    };
+    receive_stripe_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is not a fresh event that Stripe signed for us (`invalid_stripe_signature`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Payments are off, or the event cannot be given to the worker now. Stripe sends it again. */
             503: {
                 headers: {
                     [name: string]: unknown;

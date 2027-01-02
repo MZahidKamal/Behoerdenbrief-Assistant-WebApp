@@ -58,7 +58,11 @@ class SubscriptionResponse(BaseModel):
         is_trial: Whether it is the free trial.
         subscription_status: The state of the subscription.
         current_period_end: The end of the trial or of the paid period.
-        canceled_at: When the user canceled it, or `null`.
+        canceled_at: When the user canceled it, or `null`. An active subscription
+            with this value runs until `current_period_end`.
+        access_ends_at: When a monthly payment has failed: until this moment the
+            user keeps the full access. `null` in every other case, and when no
+            payment was ever successful.
         payment_method_type: Only the type, never a number; `null` for a trial.
         price_amount_cents: The price that this user pays per month. It can
             differ from the current price of the plan. `null` for a trial.
@@ -70,6 +74,7 @@ class SubscriptionResponse(BaseModel):
     subscription_status: SubscriptionStatus
     current_period_end: datetime
     canceled_at: datetime | None
+    access_ends_at: datetime | None
     payment_method_type: PaymentMethodType | None
     price_amount_cents: int | None
     currency: Currency | None

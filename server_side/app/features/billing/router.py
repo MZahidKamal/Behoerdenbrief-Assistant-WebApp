@@ -5,9 +5,10 @@ The app includes this router with the prefix `/api/v1`.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.background_task_sender import BackgroundTaskSender
 from app.core.database import commit_and_run_after_commit_callbacks
 from app.core.date_and_time import Clock
 from app.core.dependencies import (
@@ -15,8 +16,11 @@ from app.core.dependencies import (
     AuthenticatedUser,
     CurrentUser,
     DatabaseSession,
+    get_background_task_sender,
     get_clock,
     get_database_session_factory,
+    get_rate_limit_groups,
+    get_rate_limiter,
 )
 from app.core.exceptions import describe_problem_answer
 from app.core.pagination import (
@@ -24,11 +28,15 @@ from app.core.pagination import (
     PaginationParameters,
     get_pagination_parameters,
 )
+from app.core.rate_limit import RateLimiter
+from app.core.rate_limit_groups import RateLimitGroups
 from app.features.billing import (
     invoice_service,
     overview_service,
     payment_page_service,
+    payment_repair_service,
     service,
+    webhook_service,
 )
 from app.features.billing.exceptions import PaymentsUnavailableError
 from app.features.billing.payment_page_service import PayingUser
@@ -41,7 +49,7 @@ from app.features.billing.schemas import (
     PortalSessionResponse,
     SubscriptionOverviewResponse,
 )
-from app.integrations.payment.base import PaymentAdapter
+from app.integrations.payment.base import PaymentAdapter, PaymentEventReader
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 
@@ -76,20 +84,30 @@ async def list_plans(
 
 @router.get("/subscription", operation_id="get_subscription")
 async def get_subscription(
+    request: Request,
     current_user: CurrentUser,
     database_session: DatabaseSession,
     clock: Annotated[Clock, Depends(get_clock)],
+    rate_limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    rate_limit_groups: Annotated[RateLimitGroups, Depends(get_rate_limit_groups)],
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
 ) -> SubscriptionOverviewResponse:
     """Show the plan of the user and the usage of this month (API_DESIGN §4.8).
 
-    Access: User, also with an incomplete profile or a read-only account. A
-    read-only account has no usage. When its payment failed, the answer still
-    has the subscription, so the user can repair it.
+    Access: User, also with an incomplete profile or a read-only account. When a
+    monthly payment failed, `access_ends_at` says until when the user keeps the full
+    access. After that the account is read-only and has no usage, but the answer
+    still has the subscription, so the user can repair it. After a visit of the
+    payment page, a request can start a comparison with Stripe in the background.
 
     Args:
+        request: The current request; it knows whether payments are on.
         current_user: The user who asks.
         database_session: The session of the request.
         clock: Decides which month it is and whether a trial has ended.
+        rate_limiter: Counts the started comparisons.
+        rate_limit_groups: The limit of the comparisons is in it.
+        task_sender: Gives the comparison to the worker.
 
     Returns:
         The plan and the usage.
@@ -97,6 +115,15 @@ async def get_subscription(
     overview = await overview_service.get_subscription_overview(
         database_session, current_user.user.id, clock.now()
     )
+    if getattr(request.app.state, "payment_adapter", None) is not None:
+        await payment_repair_service.start_repair_when_needed(
+            database_session,
+            _build_paying_user(current_user),
+            overview,
+            rate_limiter=rate_limiter,
+            repair_limit=rate_limit_groups.payment_repair_user,
+            task_sender=task_sender,
+        )
     return SubscriptionOverviewResponse.model_validate(overview, from_attributes=True)
 
 
@@ -117,6 +144,24 @@ def get_payment_adapter(request: Request, _active_user: ActiveUser) -> PaymentAd
     if not isinstance(payment_adapter, PaymentAdapter):
         raise PaymentsUnavailableError
     return payment_adapter
+
+
+def get_payment_event_reader(request: Request) -> PaymentEventReader:
+    """Return the reader of events, or refuse the request when there is none.
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The reader that `create_app` built.
+
+    Raises:
+        PaymentsUnavailableError: The server has no webhook secret, or no key.
+    """
+    event_reader = getattr(request.app.state, "payment_event_reader", None)
+    if not isinstance(event_reader, PaymentEventReader):
+        raise PaymentsUnavailableError
+    return event_reader
 
 
 def get_subscription_page_url(request: Request) -> str:
@@ -157,6 +202,7 @@ async def create_checkout_session(
         async_sessionmaker[AsyncSession], Depends(get_database_session_factory)
     ],
     payment_adapter: Annotated[PaymentAdapter, Depends(get_payment_adapter)],
+    _event_reader: Annotated[PaymentEventReader, Depends(get_payment_event_reader)],
     return_url: Annotated[str, Depends(get_subscription_page_url)],
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> CheckoutSessionResponse:
@@ -174,6 +220,7 @@ async def create_checkout_session(
         database_session: The session of the request.
         session_factory: Gives the short sessions of the service.
         payment_adapter: Talks to Stripe.
+        _event_reader: Only here so that nobody pays while no event can arrive.
         return_url: Our subscription page.
         clock: Decides whether an open page has enough time left.
 
@@ -240,6 +287,51 @@ def _build_paying_user(active_user: AuthenticatedUser) -> PayingUser:
         email_address=user.email,
         stripe_customer_id=user.stripe_customer_id,
     )
+
+
+@router.post(
+    "/webhook",
+    operation_id="receive_stripe_event",
+    status_code=status.HTTP_200_OK,
+    response_class=Response,
+    responses={
+        status.HTTP_400_BAD_REQUEST: describe_problem_answer(
+            "The request is not a fresh event that Stripe signed for us "
+            "(`invalid_stripe_signature`)."
+        ),
+        status.HTTP_503_SERVICE_UNAVAILABLE: describe_problem_answer(
+            "Payments are off, or the event cannot be given to the worker now. "
+            "Stripe sends it again."
+        ),
+    },
+)
+async def receive_stripe_event(
+    request: Request,
+    event_reader: Annotated[PaymentEventReader, Depends(get_payment_event_reader)],
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
+) -> Response:
+    """Take an event of Stripe (API_DESIGN §4.8).
+
+    Access: Stripe only. There is no login: the signature in `Stripe-Signature`
+    over the raw body is the check. The answer has no body. The work is done later,
+    so `200` only says that the event has arrived.
+
+    Args:
+        request: The raw request. Its body is read only with a limit.
+        event_reader: Checks the signature.
+        task_sender: Gives the work to the worker.
+
+    Returns:
+        An empty answer.
+    """
+    await webhook_service.take_event(
+        request.stream(),
+        request.headers.get("stripe-signature"),
+        request.headers.get("content-length"),
+        event_reader=event_reader,
+        task_sender=task_sender,
+    )
+    return Response(status_code=status.HTTP_200_OK)
 
 
 @router.get("/invoices", operation_id="list_invoices")

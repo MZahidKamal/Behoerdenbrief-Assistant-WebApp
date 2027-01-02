@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.75
+**Document Version:** 0.76
 **Status:** Draft
-**Last updated:** 2027-01-01
+**Last updated:** 2027-01-02
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -207,7 +207,7 @@ Token verification: SECURITY §4.3.
 | **MCP token** | External AI client with a valid MCP access token (§6, SECURITY §10a.2) | `401 invalid_mcp_access_token` |
 | **User** | Valid token; `account_status` `verified` or `active`; MFA level `aal2` when the user has a verified 2FA factor (SECURITY §4.2, MEMORY D-211) | `401 authentication_required` / `401 invalid_token` (also when no account has the token's user id, or the account is still `registered`) / `401 session_expired` (the session started 30 days ago or earlier, SECURITY §4.2); deleted or purged account → `403 account_deleted`; the user has 2FA, but the session has no 2FA step → `403 mfa_required` |
 | **Active user** | User whose profile is complete (`account_status = active`) | `403 profile_incomplete` |
-| **Plan user** | Active user with a paid `active` subscription, or with a `trialing` trial that has not reached its end (not read-only, PRD B-09, DATA_MODEL §5) | `403 account_read_only` |
+| **Plan user** | Active user with a paid `active` subscription, with a `past_due` one in the 7 days after the failed payment, or with a `trialing` trial that has not reached its end (not read-only, PRD B-09, DATA_MODEL §5) | `403 account_read_only` |
 | **Admin** | User with `role = admin`, MFA level `aal2`, and login not older than 8 hours (SECURITY §4.2) | Not admin → `403 forbidden`; no 2FA → `403 mfa_required`; too old → `403 admin_session_expired` |
 
 **Plan user** is required for everything that uses the AI: new letters, letter retry, authority change, Bengali preview creation, chat messages, German letter generation. A read-only account can still view everything, download existing PDFs, lock an existing draft (download or "Email me"), mark versions as sent, correct deadlines and addresses, change settings and delete data.
@@ -1210,6 +1210,7 @@ Access: User. Response `200`:
     "subscription_status": "trialing",
     "current_period_end": "2026-12-19T21:43:00Z",
     "canceled_at": null,
+    "access_ends_at": null,
     "payment_method_type": null,
     "price_amount_cents": null,
     "currency": null
@@ -1228,6 +1229,9 @@ Access: User. Response `200`:
 
 - Also open with an incomplete profile and for a read-only account.
 - `subscription` is the usable one (DATA_MODEL §5). When none is usable, but a paid one is `past_due`, it is the newest of these with `is_read_only: true`, so the user sees what to repair. In every other case it is `null`: before the profile is complete (no trial yet), after the trial has ended, and for a `canceled` subscription.
+- `access_ends_at` is set only for a `past_due` subscription that had a paid invoice: 7 days after the failed payment. Before this moment the user has the full access (`is_read_only: false`) and should repair the payment; from it on the account is read-only. For a `past_due` subscription without a paid invoice it is `null`, and the account is read-only at once (MEMORY D-283).
+- An `active` subscription with `canceled_at` is canceled and runs until `current_period_end`.
+- When payments are on and the user has a customer at Stripe but no active paid subscription, the request starts a comparison with Stripe in the background, at most once a minute. The answer does not wait for it.
 - `usage` and `chat_message_limit_per_letter` are `null` for a read-only account.
 - `price_amount_cents` and `currency` are the price of this subscription, not the current price of the plan (DATA_MODEL §5). For the trial both are `null`.
 - With `limit_scope = per_authority`, `remaining_this_month` is `null` and `per_authority` has one entry per authority with a letter this month, sorted by name, also of an authority that is not active any more: `[{ "authority_id", "display_name", "used_this_month", "remaining_this_month" }]`. Otherwise `per_authority` is `null`.
@@ -1245,7 +1249,7 @@ Response `201`: `{ "checkout_url": "https://checkout.stripe.com/c/pay/…" }`
 |---|---|---|
 | 409 | `subscription_already_active` | A paid subscription is `active` or `past_due`, or only Stripe knows a running one yet |
 | 409 | `plan_not_available` | Plan unknown, inactive, not paid, or price not `synced` |
-| 503 | `service_unavailable` | Payments are off, or Stripe cannot answer now |
+| 503 | `service_unavailable` | Payments are off, `STRIPE_WEBHOOK_SECRET` is not set, or Stripe cannot answer now |
 
 #### `POST /api/v1/billing/portal-sessions` — Open Stripe Customer Portal
 
@@ -1278,13 +1282,16 @@ Access: User. Paginated. Item:
 
 #### `POST /api/v1/billing/webhook` — Stripe events
 
-Access: Stripe signature. Body: raw Stripe event (read as bytes for signature verification). Handled event types and effects: ARCHITECTURE §7.6. Each event id is processed once (`stripe_events`).
+Access: Stripe signature, no login. Body: raw Stripe event, read as bytes for the signature, at most 256 KB. The route gives only the customer number and the event id to the worker and waits for nothing. What the worker does: ARCHITECTURE §7.6. Each event id is processed once (`stripe_events`). Own rate limit per IP address (SECURITY §11).
 
-Response `200`: `{ "received": true }` (also for already processed and ignored event types).
+Used event types: `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`; `invoice.finalized`, `.updated`, `.paid`, `.payment_failed`, `.voided`, `.marked_uncollectible`.
+
+Response `200` without a body: also for an event that was already processed and for every other event type, which starts no work.
 
 | Status | `code` | When |
 |---|---|---|
-| 400 | `invalid_stripe_signature` | Signature missing or invalid |
+| 400 | `invalid_stripe_signature` | Signature missing, invalid or older than 300 seconds; an event of the live mode; body broken, too large or too slow |
+| 503 | `service_unavailable` | Payments are off, `STRIPE_WEBHOOK_SECRET` is not set, or the work cannot be given to the worker. Stripe sends the event again |
 
 ## 5. Admin Endpoints
 
@@ -1730,3 +1737,4 @@ The output of a tool is one text block with JSON. The catalog is `{"authorities"
 | 2026-12-31 | 0.73 | §1.12, §4.5: the letter header is built: its checks, its errors with the limit of 100 versions, and `is_header_confirmed` (T-409). §4.4: every number of the newest letter with a kind is current, and each tie has a fixed order (T-412). §4.3: `cases.json` in the export (T-413, MEMORY D-383) |
 | 2026-12-31 | 0.74 | §4.5: a letter from a case is built: `Idempotency-Key`, both limits, the values of its header, `409` for an authority that is not active and for a key of the other kind (T-418). §4.6: both `422` errors of the header come before the model (T-417, MEMORY D-384) |
 | 2027-01-01 | 0.75 | §4.8: both payment routes are built: also open for a read-only account, an open payment page is given again, `503` when payments are off; the version in the header fits the change log again (T-304, T-305, MEMORY D-282) |
+| 2027-01-02 | 0.76 | §4.8: the webhook is built, it answers `200` without a body; new field `access_ends_at`; §2.2: a `past_due` user keeps the access for 7 days (T-307 to T-310, MEMORY D-283) |

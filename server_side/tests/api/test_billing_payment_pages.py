@@ -15,6 +15,7 @@ import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import FastAPI
+from pydantic import SecretStr
 from sqlalchemy import func, literal_column, select, table, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.requests import Request
@@ -45,6 +46,7 @@ from app.integrations.payment.base import (
     RunningSubscription,
 )
 from app.integrations.payment.fake import FakePaymentAdapter
+from app.integrations.payment.stripe_webhook import StripeEventReader
 from tests.factories.billing import build_plan_price
 from tests.support.access_tokens import sign_access_token
 from tests.support.authenticated_requests import (
@@ -59,6 +61,7 @@ from tests.support.database_rows import (
     save_subscription_of_user,
 )
 from tests.support.manual_clock import ManualClock
+from tests.support.stripe_events import WEBHOOK_SECRET
 
 pytestmark = [allure.feature("billing")]
 
@@ -163,6 +166,9 @@ async def payment_test(
     stripe = FakePaymentAdapter()
     stripe.now = NOW
     access_level_application.state.payment_adapter = stripe
+    access_level_application.state.payment_event_reader = StripeEventReader(
+        SecretStr(WEBHOOK_SECRET)
+    )
     user_id = await save_user(test_database_engine, AccountStatus.ACTIVE)
     access_token = sign_access_token(build_claims(user_id), signing_key)
     return PaymentTest(
@@ -237,6 +243,22 @@ async def test_payment_route_returns_503_when_payments_are_off(
     )
 
     _assert_problem(response, 503, "service_unavailable")
+
+
+async def test_nobody_can_pay_while_no_event_can_arrive(
+    payment_test: PaymentTest,
+) -> None:
+    allure.dynamic.story(ONE_PAYMENT_STORY)
+    plan_id = await payment_test.add_plan()
+    await payment_test.save_customer()
+    payment_test.application.state.payment_event_reader = None
+
+    response = await payment_test.checkout(plan_id)
+
+    _assert_problem(response, 503, "service_unavailable")
+    assert payment_test.stripe.calls == []
+    # Who pays already must still be able to cancel.
+    assert (await payment_test.open_portal()).status_code == 201
 
 
 @pytest.mark.parametrize(
@@ -540,13 +562,16 @@ async def test_open_page_for_another_plan_is_ended_first(
         "list_running_subscriptions",
         "create_checkout_session",
         "list_checkout_sessions",
+        "list_running_subscriptions",
     ]
     last_session = payment_test.stripe.new_sessions[-1]
     assert last_session.previous_session_id == first_session.session_id
 
 
 @pytest.mark.parametrize("has_open_page", [True, False])
-@pytest.mark.parametrize("status", ["active", "past_due", "unpaid", "new_state"])
+@pytest.mark.parametrize(
+    "status", ["active", "past_due", "unpaid", "incomplete", "new_state"]
+)
 async def test_subscription_that_only_stripe_knows_blocks_the_page(
     status: str, has_open_page: bool, payment_test: PaymentTest
 ) -> None:
@@ -565,23 +590,82 @@ async def test_subscription_that_only_stripe_knows_blocks_the_page(
     assert payment_test.stripe.list_open_sessions() == []
 
 
-async def test_user_goes_back_to_the_page_of_an_unfinished_payment(
-    payment_test: PaymentTest,
+@pytest.mark.parametrize("status", ["active", "incomplete"])
+async def test_payment_while_another_request_creates_its_page_counts(
+    status: str, payment_test: PaymentTest
 ) -> None:
     allure.dynamic.story(ONE_PAYMENT_STORY)
     plan_id = await payment_test.add_plan()
-    other_plan_id = await payment_test.add_plan()
     await payment_test.save_customer()
-    first_response = await payment_test.checkout(plan_id)
-    payment_test.stripe.running_subscriptions[SAVED_CUSTOMER_ID] = [
-        RunningSubscription(subscription_id="sub_1", status="incomplete")
-    ]
+    is_first_create = True
 
-    same_plan_response = await payment_test.checkout(plan_id)
-    other_plan_response = await payment_test.checkout(other_plan_id)
+    async def let_the_other_request_pay(name: str) -> None:
+        # This request has seen no page and no subscription. Before its own create
+        # call, another request opens a page, the user pays there, and a new minute
+        # begins. So this request gets a key and a page of its own.
+        nonlocal is_first_create
+        if name != "create_checkout_session" or not is_first_create:
+            return
+        is_first_create = False
+        await payment_test.checkout(plan_id)
+        (paid_session,) = payment_test.stripe.list_open_sessions()
+        payment_test.stripe.set_session_status(
+            paid_session.session_id, CheckoutSessionStatus.COMPLETE
+        )
+        payment_test.stripe.running_subscriptions[SAVED_CUSTOMER_ID] = [
+            RunningSubscription(subscription_id="sub_1", status=status)
+        ]
+        payment_test.stripe.key_minute += 1
 
-    assert same_plan_response.json() == first_response.json()
-    _assert_problem(other_plan_response, 409, "subscription_already_active")
+    payment_test.stripe.during_call = let_the_other_request_pay
+
+    response = await payment_test.checkout(plan_id)
+
+    _assert_problem(response, 409, "subscription_already_active")
+    assert len(payment_test.stripe.new_sessions) == 2
+    assert payment_test.stripe.list_open_sessions() == []
+
+
+@pytest.mark.parametrize("seed", range(5))
+async def test_payments_between_many_clicks_never_leave_a_second_page(
+    seed: int, payment_test: PaymentTest
+) -> None:
+    allure.dynamic.story(ONE_PAYMENT_STORY)
+    plan_ids = [await payment_test.add_plan(), await payment_test.add_plan()]
+    await payment_test.save_customer()
+    random_numbers = random.Random(seed)  # noqa: S311  (only the order of a test)
+    given_links: set[str] = set()
+
+    async def wait_and_let_time_pass(_name: str) -> None:
+        await asyncio.sleep(random_numbers.random() / 100)
+        payment_test.stripe.key_minute += random_numbers.randrange(2)
+
+    async def click_and_maybe_pay() -> None:
+        response = await payment_test.checkout(random_numbers.choice(plan_ids))
+        assert response.status_code in {201, 409, 503}
+        if response.status_code != 201:
+            return
+        given_links.add(response.json().get("checkout_url"))
+        for session in payment_test.stripe.list_open_sessions():
+            if session.payment_url in given_links:
+                payment_test.stripe.set_session_status(
+                    session.session_id, CheckoutSessionStatus.COMPLETE
+                )
+                payment_test.stripe.running_subscriptions.setdefault(
+                    SAVED_CUSTOMER_ID, []
+                ).append(
+                    RunningSubscription(
+                        subscription_id=f"sub_{session.session_id}", status="active"
+                    )
+                )
+
+    payment_test.stripe.during_call = wait_and_let_time_pass
+
+    async with asyncio.timeout(30):
+        await asyncio.gather(*(click_and_maybe_pay() for _ in range(8)))
+
+    subscriptions = payment_test.stripe.running_subscriptions.get(SAVED_CUSTOMER_ID, [])
+    assert len(subscriptions) <= 1
 
 
 async def test_payment_just_before_the_end_of_a_page_counts(

@@ -8,6 +8,10 @@ from typing import Protocol, runtime_checkable
 from uuid import UUID
 
 
+class BackgroundTaskNotSentError(Exception):
+    """A task is not in the queue, because the queue cannot be reached."""
+
+
 @runtime_checkable
 class BackgroundTaskSender(Protocol):
     """Sends the task for one row of the database, or a job without a row."""
@@ -22,5 +26,23 @@ class BackgroundTaskSender(Protocol):
             task_name: The full name of the task.
             work_id: The id of the row with the work. `None` for a job that
                 finds its work itself; it then gets no argument.
+        """
+        ...
+
+    async def send_task_with_provider_ids(
+        self, task_name: str, provider_ids: tuple[str, ...]
+    ) -> None:
+        """Put one task about an object of an outside service into the queue.
+
+        There is no row for this work yet. So the caller must know whether the task
+        is in the queue.
+
+        Args:
+            task_name: The full name of the task.
+            provider_ids: The ids of the outside service, already checked. Never a
+                content, because Redis would keep it.
+
+        Raises:
+            BackgroundTaskNotSentError: The queue cannot be reached.
         """
         ...
