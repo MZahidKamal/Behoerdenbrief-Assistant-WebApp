@@ -228,7 +228,7 @@ async def test_the_list_has_the_newest_first_and_parts_only_for_ready(
     test_database_engine: AsyncEngine,
     signing_key: ec.EllipticCurvePrivateKey,
 ) -> None:
-    """An export whose time is over is `expired`, also before the daily job."""
+    """An export whose time is over is `expired`, also before the hourly job."""
     user_id, header = await save_letter_user(
         test_database_engine, signing_key, is_read_only=True
     )
@@ -382,7 +382,7 @@ async def test_only_a_ready_export_gives_a_token(
     test_database_engine: AsyncEngine,
     signing_key: ec.EllipticCurvePrivateKey,
 ) -> None:
-    """The clock decides, also when the daily job is late."""
+    """The clock decides, also when the hourly job is late."""
     user_id, header = await save_letter_user(test_database_engine, signing_key)
     export_id, _ = await _save_export(
         test_database_engine,

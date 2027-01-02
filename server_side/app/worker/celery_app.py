@@ -1,8 +1,8 @@
 """The Celery app and the Beat schedule for periodic jobs.
 
-The API and the worker share this code: the API sends tasks, and the worker
-runs them. Beat runs inside the worker and sends the planned tasks. The start
-command is in ARCHITECTURE §12.2.
+The API, the worker and Beat share this code: the API sends tasks, Beat sends the
+planned tasks, and the worker runs them. The start commands are in ARCHITECTURE
+§12.2.
 """
 
 import os
@@ -20,6 +20,7 @@ from app.features.billing.constants import (
     REPAIR_PAYMENTS_TASK_NAME,
 )
 from app.features.file_deletion.constants import DELETE_PENDING_FILES_TASK_NAME
+from app.worker.beat_sign_of_life import LONGEST_SLEEP_SECONDS
 from app.worker.task_base import register_worker_process_signals
 from app.worker.worker_error_reports import register_error_report_signals
 from app.worker.worker_logging import register_worker_logging_signals
@@ -69,9 +70,13 @@ DELETE_EXPIRED_DATA_EXPORTS_TASK_NAME = (
 )
 DISABLE_LOGINS_TASK_NAME = "app.features.users.tasks.disable_logins_of_deleted_accounts"
 
-# The planned tasks that Beat sends (ARCHITECTURE §4). The times are Berlin
-# times. Never plan a daily task between 02:00 and 03:00: on the days of the
-# clock change, this hour is missing or comes twice (RULES §4.5).
+# The planned tasks that Beat sends (ARCHITECTURE §7.10). The host can be off at any
+# time, and Beat never makes up a missed run. So no job has one fixed time of the
+# day: each one runs every hour or more often and takes everything that is due.
+# The times are Berlin times. Never plan a daily task between 02:00 and 03:00: on
+# the days of the clock change, this hour is missing or comes twice (RULES §4.5).
+# No two jobs have the same minute, because the worker has only two processes, and
+# letters need them too.
 # `expires` (seconds) is shorter than the time between two runs. A run that no
 # worker took in this time is dropped, so runs do not pile up.
 BEAT_SCHEDULE: dict[str, dict[str, object]] = {
@@ -80,60 +85,59 @@ BEAT_SCHEDULE: dict[str, dict[str, object]] = {
         "schedule": crontab(minute="*/5"),
         "options": {"expires": 240},
     },
-    "expire-trials-every-day-at-04-00": {
-        "task": EXPIRE_TRIALS_TASK_NAME,
-        "schedule": crontab(hour=4, minute=0),
-        "options": {"expires": 60 * 60},
-    },
-    # Every hour of the day, not once: the host can be off at one fixed time. The
-    # job checks the hour itself too (`is_sending_time`).
-    "send-trial-ending-emails-every-hour-from-08-00-to-20-00": {
-        "task": SEND_TRIAL_ENDING_EMAILS_TASK_NAME,
-        "schedule": crontab(hour="8-20", minute=0),
-        "options": {"expires": 50 * 60},
-    },
-    # Every hour too, for the same reason. Without a missing price it makes no call.
-    "create-missing-stripe-prices-every-hour": {
-        "task": CREATE_MISSING_STRIPE_PRICES_TASK_NAME,
-        "schedule": crontab(minute=0),
-        "options": {"expires": 50 * 60},
-    },
-    # Every hour too. At another minute, so the two long jobs do not take both
-    # processes of the worker at once.
-    "repair-payments-every-hour": {
-        "task": REPAIR_PAYMENTS_TASK_NAME,
-        "schedule": crontab(minute=20),
-        "options": {"expires": 50 * 60},
-    },
-    "delete-unused-source-files-every-day-at-04-30": {
-        "task": DELETE_UNUSED_SOURCE_FILES_TASK_NAME,
-        "schedule": crontab(hour=4, minute=30),
-        "options": {"expires": 60 * 60},
-    },
-    "delete-expired-data-exports-every-day-at-05-00": {
-        "task": DELETE_EXPIRED_DATA_EXPORTS_TASK_NAME,
-        "schedule": crontab(hour=5, minute=0),
-        "options": {"expires": 60 * 60},
-    },
-    "recrawl-due-sources-every-hour": {
-        "task": RECRAWL_DUE_SOURCES_TASK_NAME,
-        "schedule": crontab(minute=0),
-        "options": {"expires": 50 * 60},
-    },
-    "delete-pending-files-every-hour": {
-        "task": DELETE_PENDING_FILES_TASK_NAME,
-        "schedule": crontab(minute=0),
-        "options": {"expires": 50 * 60},
-    },
     "disable-logins-of-deleted-accounts-every-10-minutes": {
         "task": DISABLE_LOGINS_TASK_NAME,
-        "schedule": crontab(minute="*/10"),
+        "schedule": crontab(minute="2-59/10"),
         "options": {"expires": 9 * 60},
     },
     "end-payments-of-deleted-accounts-every-10-minutes": {
         "task": END_PAYMENTS_TASK_NAME,
-        "schedule": crontab(minute="5-59/10"),
+        "schedule": crontab(minute="7-59/10"),
         "options": {"expires": 9 * 60},
+    },
+    "expire-trials-every-hour": {
+        "task": EXPIRE_TRIALS_TASK_NAME,
+        "schedule": crontab(minute=1),
+        "options": {"expires": 50 * 60},
+    },
+    # Nobody gets an email at night. The job checks the hour itself too
+    # (`is_sending_time`).
+    "send-trial-ending-emails-every-hour-from-08-00-to-20-00": {
+        "task": SEND_TRIAL_ENDING_EMAILS_TASK_NAME,
+        "schedule": crontab(hour="8-20", minute=8),
+        "options": {"expires": 50 * 60},
+    },
+    # Without a missing price it makes no call.
+    "create-missing-stripe-prices-every-hour": {
+        "task": CREATE_MISSING_STRIPE_PRICES_TASK_NAME,
+        "schedule": crontab(minute=14),
+        "options": {"expires": 50 * 60},
+    },
+    # It can take 22 minutes, so the next long job starts after it.
+    "repair-payments-every-hour": {
+        "task": REPAIR_PAYMENTS_TASK_NAME,
+        "schedule": crontab(minute=19),
+        "options": {"expires": 50 * 60},
+    },
+    "delete-pending-files-every-hour": {
+        "task": DELETE_PENDING_FILES_TASK_NAME,
+        "schedule": crontab(minute=41),
+        "options": {"expires": 50 * 60},
+    },
+    "delete-expired-data-exports-every-hour": {
+        "task": DELETE_EXPIRED_DATA_EXPORTS_TASK_NAME,
+        "schedule": crontab(minute=46),
+        "options": {"expires": 50 * 60},
+    },
+    "delete-unused-source-files-every-hour": {
+        "task": DELETE_UNUSED_SOURCE_FILES_TASK_NAME,
+        "schedule": crontab(minute=51),
+        "options": {"expires": 50 * 60},
+    },
+    "recrawl-due-sources-every-hour": {
+        "task": RECRAWL_DUE_SOURCES_TASK_NAME,
+        "schedule": crontab(minute=56),
+        "options": {"expires": 50 * 60},
     },
 }
 
@@ -201,6 +205,10 @@ def create_celery_app(settings: Settings) -> Celery:
         timezone=BERLIN_TIME_ZONE.key,
         enable_utc=True,
         beat_schedule=BEAT_SCHEDULE,
+        # The plan stays in memory. The default of Celery writes a file, and an
+        # error of this file has ended Beat once (MEMORY D-284).
+        beat_scheduler="app.worker.beat_scheduler:SignOfLifeScheduler",
+        beat_max_loop_interval=LONGEST_SLEEP_SECONDS,
     )
     return configured_celery_app
 

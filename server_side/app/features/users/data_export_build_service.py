@@ -10,7 +10,7 @@ worker.
 
 - An error or the time limit: this run deletes its files itself.
 - A worker that dies: the next start reads the rows and deletes those files.
-- No next start, or the storage was down: the daily job reads the rows.
+- No next start, or the storage was down: the hourly job reads the rows.
 - Somebody ends the export or deletes the account meanwhile: this run notices it
   before its next file and at its end, and deletes its files itself.
 """
@@ -125,7 +125,7 @@ async def export_user_data(
         await _finish_export(database_session, run, part_count)
     except BaseException:
         # `BaseException`: the time limit cancels this function. The rows stay,
-        # so the next start or the daily job tries it again.
+        # so the next start or the hourly job tries it again.
         await run.delete_own_files()
         raise
 

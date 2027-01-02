@@ -3,6 +3,7 @@
 import copy
 import subprocess
 import sys
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
@@ -10,10 +11,11 @@ from pathlib import Path
 import allure
 import pytest
 from celery import Celery
-from celery.beat import PersistentScheduler
 from celery.schedules import crontab
 
 from app.core.config import InvalidSettingsError, load_settings
+from app.worker import beat_sign_of_life
+from app.worker.beat_scheduler import SignOfLifeScheduler
 from app.worker.celery_app import TASK_MODULES, celery_app, create_celery_app
 
 # Allure groups the results by feature. The worker belongs to no single feature.
@@ -32,9 +34,6 @@ BEAT_TIME_ZONE_STORY = "RULES §4.5"
 
 # The task that Beat sends every 5 minutes.
 RESTART_TASK_NAME = "app.worker.maintenance_tasks.restart_stuck_background_work"
-
-# The task that Beat sends once a day.
-EXPIRE_TRIALS_TASK_NAME = "app.features.billing.tasks.expire_trials"
 
 # The first line of the program is what `celery -A app.worker.celery_app` does,
 # the second one is what a worker does at its start.
@@ -238,21 +237,29 @@ def test_worker_loads_the_tasks_module_of_every_feature() -> None:
     assert module_names <= set(TASK_MODULES)
 
 
-def test_beat_schedule_has_exactly_the_planned_entries(tmp_path: Path) -> None:
+@pytest.fixture
+def no_sign_of_life(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Let the scheduler save its sign of life in an empty folder.
+
+    Returns:
+        The folder.
+    """
+    sign_file = tmp_path / "beat-sign-of-life"
+    monkeypatch.setattr(beat_sign_of_life, "SIGN_OF_LIFE_FILE", sign_file)
+    return tmp_path
+
+
+@pytest.mark.usefixtures("no_sign_of_life")
+def test_beat_schedule_has_exactly_the_planned_entries() -> None:
     allure.dynamic.story(BEAT_SCHEDULE_STORY)
 
     # Act: Beat's own scheduler reads the schedule and may add entries, for
     # example a clean-up of old results.
-    scheduler = PersistentScheduler(
-        app=celery_app, schedule_filename=str(tmp_path / "beat-schedule")
-    )
-    try:
-        planned_entries = {
-            name: (entry.task, entry.schedule, entry.args, entry.kwargs, entry.options)
-            for name, entry in scheduler.schedule.items()
-        }
-    finally:
-        scheduler.close()
+    scheduler = SignOfLifeScheduler(app=celery_app)
+    planned_entries = {
+        name: (entry.task, entry.schedule, entry.args, entry.kwargs, entry.options)
+        for name, entry in scheduler.schedule.items()
+    }
 
     # Assert
     assert planned_entries == {
@@ -263,77 +270,150 @@ def test_beat_schedule_has_exactly_the_planned_entries(tmp_path: Path) -> None:
             {},
             {"expires": 240},
         ),
-        "expire-trials-every-day-at-04-00": (
-            EXPIRE_TRIALS_TASK_NAME,
-            crontab(hour=4, minute=0),
-            (),
-            {},
-            {"expires": 3600},
-        ),
-        "send-trial-ending-emails-every-hour-from-08-00-to-20-00": (
-            "app.features.billing.tasks.send_trial_ending_emails",
-            crontab(hour="8-20", minute=0),
-            (),
-            {},
-            {"expires": 3000},
-        ),
-        "create-missing-stripe-prices-every-hour": (
-            "app.features.billing.tasks.create_missing_stripe_prices",
-            crontab(minute=0),
-            (),
-            {},
-            {"expires": 3000},
-        ),
-        "repair-payments-every-hour": (
-            "app.features.billing.tasks.repair_payments",
-            crontab(minute=20),
-            (),
-            {},
-            {"expires": 3000},
-        ),
-        "delete-unused-source-files-every-day-at-04-30": (
-            "app.features.knowledge.tasks.delete_unused_source_files",
-            crontab(hour=4, minute=30),
-            (),
-            {},
-            {"expires": 3600},
-        ),
-        "delete-expired-data-exports-every-day-at-05-00": (
-            "app.features.users.tasks.delete_expired_data_exports",
-            crontab(hour=5, minute=0),
-            (),
-            {},
-            {"expires": 3600},
-        ),
-        "delete-pending-files-every-hour": (
-            "app.features.file_deletion.tasks.delete_pending_files",
-            crontab(minute=0),
-            (),
-            {},
-            {"expires": 3000},
-        ),
         "disable-logins-of-deleted-accounts-every-10-minutes": (
             "app.features.users.tasks.disable_logins_of_deleted_accounts",
-            crontab(minute="*/10"),
+            crontab(minute="2-59/10"),
             (),
             {},
             {"expires": 540},
         ),
         "end-payments-of-deleted-accounts-every-10-minutes": (
             "app.features.billing.tasks.end_payments_of_deleted_accounts",
-            crontab(minute="5-59/10"),
+            crontab(minute="7-59/10"),
             (),
             {},
             {"expires": 540},
         ),
+        "expire-trials-every-hour": (
+            "app.features.billing.tasks.expire_trials",
+            crontab(minute=1),
+            (),
+            {},
+            {"expires": 3000},
+        ),
+        "send-trial-ending-emails-every-hour-from-08-00-to-20-00": (
+            "app.features.billing.tasks.send_trial_ending_emails",
+            crontab(hour="8-20", minute=8),
+            (),
+            {},
+            {"expires": 3000},
+        ),
+        "create-missing-stripe-prices-every-hour": (
+            "app.features.billing.tasks.create_missing_stripe_prices",
+            crontab(minute=14),
+            (),
+            {},
+            {"expires": 3000},
+        ),
+        "repair-payments-every-hour": (
+            "app.features.billing.tasks.repair_payments",
+            crontab(minute=19),
+            (),
+            {},
+            {"expires": 3000},
+        ),
+        "delete-pending-files-every-hour": (
+            "app.features.file_deletion.tasks.delete_pending_files",
+            crontab(minute=41),
+            (),
+            {},
+            {"expires": 3000},
+        ),
+        "delete-expired-data-exports-every-hour": (
+            "app.features.users.tasks.delete_expired_data_exports",
+            crontab(minute=46),
+            (),
+            {},
+            {"expires": 3000},
+        ),
+        "delete-unused-source-files-every-hour": (
+            "app.features.knowledge.tasks.delete_unused_source_files",
+            crontab(minute=51),
+            (),
+            {},
+            {"expires": 3000},
+        ),
         "recrawl-due-sources-every-hour": (
             "app.features.knowledge.tasks.recrawl_due_sources",
-            crontab(minute=0),
+            crontab(minute=56),
             (),
             {},
             {"expires": 3000},
         ),
     }
+
+
+def test_every_job_runs_at_least_every_hour_of_its_day() -> None:
+    allure.dynamic.story(BEAT_SCHEDULE_STORY)
+
+    # Act: one fixed hour would be lost when the host is off at this hour.
+    hours_of_jobs = {
+        name: entry["schedule"].hour
+        for name, entry in celery_app.conf.beat_schedule.items()
+    }
+
+    # Assert: only the emails stop at night.
+    night_free_job = "send-trial-ending-emails-every-hour-from-08-00-to-20-00"
+    assert hours_of_jobs.pop(night_free_job) == set(range(8, 21))
+    assert hours_of_jobs
+    assert all(hours == set(range(24)) for hours in hours_of_jobs.values())
+
+
+def test_no_two_jobs_start_at_the_same_minute() -> None:
+    allure.dynamic.story(BEAT_SCHEDULE_STORY)
+
+    # Act
+    minutes = [
+        minute
+        for entry in celery_app.conf.beat_schedule.values()
+        for minute in entry["schedule"].minute
+    ]
+
+    # Assert: the worker has only two processes.
+    assert minutes
+    assert len(minutes) == len(set(minutes))
+
+
+def test_start_of_beat_makes_up_no_missed_run_and_keeps_the_plan(
+    no_sign_of_life: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story("MEMORY D-284")
+
+    # Arrange: the same plan with a clock that this test moves. Beat starts half a
+    # minute after a planned time, at 12:20:30 in Berlin.
+    now = datetime(2026, 1, 15, 11, 20, 30, tzinfo=UTC)
+    planned_jobs = {}
+    for name, entry in celery_app.conf.beat_schedule.items():
+        schedule = copy.copy(entry["schedule"])
+        schedule.nowfun = lambda: now
+        planned_jobs[name] = {**entry, "schedule": schedule}
+    monkeypatch.setitem(celery_app.conf, "beat_schedule", planned_jobs)
+    sent_names: list[str] = []
+    monkeypatch.setattr(
+        SignOfLifeScheduler,
+        "apply_async",
+        lambda _scheduler, entry, **_options: sent_names.append(entry.name),
+    )
+    monkeypatch.setattr(SignOfLifeScheduler, "producer", None)
+    scheduler = SignOfLifeScheduler(app=celery_app)
+
+    def send_due_jobs() -> None:
+        while scheduler.tick() == 0:
+            pass
+
+    # Act and assert: nothing at the start, whatever was missed before.
+    send_due_jobs()
+    assert sent_names == []
+
+    # One hour later, each job was sent at each of its times, and never twice.
+    for _ in range(60):
+        now += timedelta(minutes=1)
+        send_due_jobs()
+    assert Counter(sent_names) == {
+        name: len(entry["schedule"].minute) for name, entry in planned_jobs.items()
+    }
+    # Beat leaves only its sign of life on the disk.
+    assert [path.name for path in no_sign_of_life.iterdir()] == ["beat-sign-of-life"]
 
 
 def test_no_daily_job_is_planned_in_the_hour_of_the_clock_change() -> None:

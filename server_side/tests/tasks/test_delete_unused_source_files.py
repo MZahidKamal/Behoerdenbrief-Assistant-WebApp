@@ -84,6 +84,38 @@ def test_file_without_a_row_is_deleted_only_after_24_hours(
     assert storage.list_source_paths() == {young_path}
 
 
+@pytest.mark.parametrize(
+    ("pause", "deleted_count"), [(timedelta(hours=1), 1), (timedelta(days=3), 3)]
+)
+def test_first_run_after_a_pause_takes_every_old_file(
+    world: IngestionWorld,
+    storage: ObservedStorageAdapter,
+    pause: timedelta,
+    deleted_count: int,
+) -> None:
+    allure.dynamic.story("MEMORY D-284")
+
+    # Arrange: the age at the last run. The last two come during the pause of
+    # three days, and only the first of them is older than a day at its end.
+    unused_paths = [
+        add_stored_file(world, age=timedelta(hours=hours))
+        for hours in (23.5, 0, -47, -49)
+    ]
+    named_paths = {_add_file_with_row(world) for _ in range(4)}
+    _run_job()
+    assert storage.list_source_paths() == named_paths | set(unused_paths)
+
+    # Act
+    world.clock.move_forward(pause)
+    _run_job()
+    after_first_run = storage.list_source_paths()
+    _run_job()
+
+    # Assert: a second run changes nothing.
+    assert after_first_run == named_paths | set(unused_paths[deleted_count:])
+    assert storage.list_source_paths() == after_first_run
+
+
 def test_file_that_a_row_names_stays_at_every_age(
     world: IngestionWorld, storage: ObservedStorageAdapter
 ) -> None:

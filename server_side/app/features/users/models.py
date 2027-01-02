@@ -273,7 +273,7 @@ class DataExport(Base):
     export_status: Mapped[str] = mapped_column(Text)
     work_start_count: Mapped[int] = create_work_start_count_column()
     # From this moment nobody can download the export any more, also when the
-    # daily job is late.
+    # hourly job is late.
     expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), index=True
     )

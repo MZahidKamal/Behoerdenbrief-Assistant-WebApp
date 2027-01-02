@@ -1,7 +1,7 @@
 """Keeps the knowledge sources fresh and their storage clean (RAG §10).
 
-The hourly job reads web pages again, the daily job deletes files that no
-source names, and a developer command indexes everything again.
+One hourly job reads web pages again, another one deletes files that no source
+names, and a developer command indexes everything again.
 """
 
 import logging

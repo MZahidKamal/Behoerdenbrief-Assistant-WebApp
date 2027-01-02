@@ -243,7 +243,7 @@ async def end_all_exports_of_user(
     it ends, and it stops when its own row is not running any more.
 
     From the commit on, nobody gets a new download. The files are deleted right
-    after the commit. The rows with their places stay, and the daily job deletes
+    after the commit. The rows with their places stay, and the hourly job deletes
     the files once more: a worker could store its last file in this moment.
 
     Args:
@@ -276,7 +276,7 @@ async def delete_files_after_commit(
     )
 
     async def delete_committed_files() -> None:
-        # When it does not work, the daily job finds the rows of the files.
+        # When it does not work, the hourly job finds the rows of the files.
         await delete_files(storage_adapter, storage_paths)
 
     if storage_paths:
@@ -293,7 +293,7 @@ async def delete_files(
         storage_paths: The files. Their rows must stay until this has worked.
 
     Returns:
-        `False` when the storage did not do it. The daily job tries again.
+        `False` when the storage did not do it. The hourly job tries again.
     """
     try:
         await storage_adapter.delete_files(StorageBucket.EXPORTS, storage_paths)
@@ -323,7 +323,7 @@ async def delete_expired_data_exports(
     files change in one short transaction. So a crash in between only means that
     the next run does it again. The export itself stays, without its files.
 
-    When the storage is down, the job stops and goes on the next day.
+    When the storage is down, the job stops, and the next run goes on.
 
     Args:
         database_session: The session of the task. It only reads.
@@ -357,7 +357,7 @@ async def delete_expired_data_exports(
 
 def _get_shown_status(data_export: DataExport, now: datetime) -> str:
     # The database has a time for every ready export. From this moment the
-    # export is over, also when the daily job has not run yet.
+    # export is over, also when the hourly job has not run yet.
     if (
         data_export.export_status == DataExportStatus.READY
         and data_export.expires_at is not None

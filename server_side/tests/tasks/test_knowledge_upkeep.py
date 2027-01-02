@@ -619,6 +619,36 @@ def test_hourly_job_takes_five_pages_and_the_oldest_first(
     assert second_run == [ids_by_hours[hours] for hours in (2, 1)]
 
 
+@pytest.mark.parametrize(
+    ("pause", "page_count"), [(ONE_HOUR, 1), (3 * ONE_DAY, 3)], ids=["hour", "days"]
+)
+def test_first_hourly_job_after_a_pause_takes_every_due_page(
+    world: IngestionWorld, pause: timedelta, page_count: int
+) -> None:
+    allure.dynamic.story("MEMORY D-284")
+
+    # Arrange: each page is due at another time after the last run.
+    source_ids = [
+        add_source(
+            world,
+            "url",
+            indexing_status="indexed",
+            next_crawl_at=INDEXING_TIME + due_after,
+        )
+        for due_after in (ONE_HOUR, ONE_DAY, 3 * ONE_DAY, 3 * ONE_DAY + ONE_SECOND)
+    ]
+    assert _run_hourly_job(world) == []
+
+    # Act
+    world.clock.move_forward(pause)
+    first_run = _run_hourly_job(world)
+    second_run = _run_hourly_job(world)
+
+    # Assert
+    assert first_run == source_ids[:page_count]
+    assert second_run == []
+
+
 def test_hourly_job_starts_no_loop_when_the_worker_always_dies(
     world: IngestionWorld,
 ) -> None:

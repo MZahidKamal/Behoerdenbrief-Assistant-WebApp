@@ -164,12 +164,15 @@ def test_a_file_that_comes_late_is_deleted_after_one_hour(
     assert world.read_rows() == ({("letters", PAGE)} if is_row_kept else set())
 
 
-def test_an_old_row_that_was_never_deleted_needs_one_run(world: DeletionWorld) -> None:
+@pytest.mark.parametrize("pause", [timedelta(hours=3), timedelta(days=3)])
+def test_an_old_row_that_was_never_deleted_needs_one_run(
+    world: DeletionWorld, pause: timedelta
+) -> None:
     allure.dynamic.story(DELETION_STORY)
 
     # The queue and the hourly job were down for a while.
     world.add(PAGE)
-    world.make_older(timedelta(hours=3))
+    world.make_older(pause)
 
     world.run_task()
 

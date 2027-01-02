@@ -188,7 +188,7 @@ async def test_list_plans_returns_only_plans_that_can_be_bought(
     [
         ([], None, True),
         ([("trialing", NEXT_WEEK)], "trialing", False),
-        # The daily job has not set it to `expired` yet.
+        # The hourly job has not set it to `expired` yet.
         ([("trialing", YESTERDAY)], None, True),
         ([("expired", YESTERDAY)], None, True),
         ([("active", NEXT_WEEK)], "active", False),

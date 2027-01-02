@@ -152,8 +152,8 @@ def build_trial_ending_email(
 def is_sending_time(now: datetime) -> bool:
     """Tell whether emails may be sent now.
 
-    After the host was off, Beat sends a missed run at once, also at night. So
-    the time of the plan alone is not enough.
+    A run can wait in the queue while the worker is off or busy, and a person can
+    start the job by hand. So the time of the plan alone is not enough.
 
     Args:
         now: The current time.

@@ -143,7 +143,7 @@ def expire_trials() -> None:
     check looks at the end of the trial itself. The next run does the rest.
     """
     expired_trial_count = run_async(
-        partial(service.expire_ended_trials, now=SystemClock().now()),
+        partial(service.expire_ended_trials, now=build_clock().now()),
         timeout_seconds=EXPIRE_TRIALS_TIMEOUT_SECONDS,
     )
     logger.info(

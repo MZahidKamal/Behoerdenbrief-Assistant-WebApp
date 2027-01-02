@@ -314,7 +314,7 @@ async def test_list_users_shows_a_deleted_account_but_no_data_of_a_purged_one(
     [
         ([], None),
         ([("trialing", NOW + timedelta(seconds=1))], "trialing"),
-        # The daily job is late: the stored status is still `trialing`.
+        # The hourly job is late: the stored status is still `trialing`.
         ([("trialing", NOW)], "expired"),
         ([("expired", NOW - timedelta(days=1))], "expired"),
         ([("past_due", NOW + timedelta(days=9))], "past_due"),

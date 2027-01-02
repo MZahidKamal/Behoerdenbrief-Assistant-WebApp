@@ -10,7 +10,7 @@ from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.features.users import data_export_service, tasks
+from app.features.users import data_export_repository, data_export_service, tasks
 from app.features.users.constants import DataExportStatus
 from app.features.users.models import SharedIdentityPermission
 from app.integrations.storage.base import StorageBucket
@@ -27,7 +27,8 @@ from tests.support.worker_runtime import GENEROUS_TIMEOUT_SECONDS
 
 pytestmark = [allure.feature("users")]
 
-JOB_STORY = "MEMORY D-371 (daily job)"
+JOB_STORY = "MEMORY D-371 (hourly job)"
+PAUSE_STORY = "MEMORY D-284"
 DELETION_STORY = "PRD H-04"
 
 # The trigger writes `updated_at` with the time of the database, so the age of
@@ -168,6 +169,107 @@ def test_a_file_that_is_gone_already_is_no_problem(world: DataExportWorld) -> No
     assert _read_status(world, export_id) == ("expired", 0)
 
 
+@story(PAUSE_STORY)
+@pytest.mark.parametrize(
+    ("pause", "expired_count"), [(timedelta(hours=1), 1), (timedelta(days=3), 3)]
+)
+def test_first_run_after_a_pause_takes_every_export_that_is_over(
+    world: DataExportWorld, pause: timedelta, expired_count: int
+) -> None:
+    """Also exports that ended on an earlier day. A second run changes nothing."""
+    export_ids = [
+        _add_export_with_files(
+            world,
+            save_empty_account(world),
+            DataExportStatus.READY,
+            expires_at=EXPORT_TIME + time_until_end,
+        )
+        for time_until_end in (
+            timedelta(hours=1),
+            timedelta(days=1),
+            timedelta(days=3),
+            timedelta(days=3, seconds=1),
+        )
+    ]
+    world.clock.move_forward(pause)
+
+    tasks.delete_expired_data_exports()
+    after_first_run = [_read_status(world, export_id) for export_id in export_ids]
+    tasks.delete_expired_data_exports()
+
+    assert after_first_run == [("expired", 0)] * expired_count + [("ready", 2)] * (
+        4 - expired_count
+    )
+    assert after_first_run == [_read_status(world, one_id) for one_id in export_ids]
+    assert len(world.list_export_files()) == 2 * (4 - expired_count)
+
+
+@story(PAUSE_STORY)
+def test_run_that_ended_in_the_middle_is_done_by_the_next_run(
+    world: DataExportWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second export has lost its files, but its row still says `ready`."""
+    first_id, second_id, third_id = (
+        _add_export_with_files(
+            world,
+            save_empty_account(world),
+            DataExportStatus.READY,
+            expires_at=EXPORT_TIME,
+        )
+        for _ in range(3)
+    )
+    set_expired = data_export_repository.set_ready_export_expired
+
+    async def end_at_second_export(session: AsyncSession, export_id: UUID) -> None:
+        if export_id == second_id:
+            raise RuntimeError("The run ends here.")
+        await set_expired(session, export_id)
+
+    with monkeypatch.context() as broken_run:
+        broken_run.setattr(
+            data_export_repository, "set_ready_export_expired", end_at_second_export
+        )
+        with pytest.raises(RuntimeError, match="The run ends here"):
+            tasks.delete_expired_data_exports()
+
+    assert _read_status(world, first_id) == ("expired", 0)
+    assert _read_status(world, second_id) == ("ready", 2)
+    assert _read_status(world, third_id) == ("ready", 2)
+    assert len(world.list_export_files()) == 2
+
+    tasks.delete_expired_data_exports()
+
+    for export_id in (first_id, second_id, third_id):
+        assert _read_status(world, export_id) == ("expired", 0)
+    assert world.list_export_files() == set()
+
+
+@story(PAUSE_STORY)
+def test_ended_permissions_of_three_days_are_deleted_together(
+    world: DataExportWorld,
+) -> None:
+    """An email of a deleted permission never stays because of a pause."""
+
+    async def save_permissions(session: AsyncSession) -> None:
+        session.add_all(
+            SharedIdentityPermission(
+                email=f"day-{day}@example.test",
+                expires_at=EXPORT_TIME + timedelta(days=day),
+            )
+            for day in (1, 2, 3, 4)
+        )
+
+    async def list_emails(session: AsyncSession) -> list[str]:
+        return list(await session.scalars(select(SharedIdentityPermission.email)))
+
+    world.use_database(save_permissions)
+    world.clock.move_forward(timedelta(days=3))
+
+    tasks.delete_expired_data_exports()
+
+    assert world.use_database(list_emails) == ["day-4@example.test"]
+
+
 @story("MEMORY D-375")
 def test_the_job_deletes_ended_permissions_also_when_the_exports_fail(
     world: DataExportWorld,
@@ -257,7 +359,7 @@ def test_a_user_without_an_export_is_no_problem(world: DataExportWorld) -> None:
 
 
 @story(DELETION_STORY)
-def test_the_daily_job_finishes_when_the_storage_was_down(
+def test_the_hourly_job_finishes_when_the_storage_was_down(
     world: DataExportWorld,
 ) -> None:
     """The user cannot download any more, and the rows still name the files."""
