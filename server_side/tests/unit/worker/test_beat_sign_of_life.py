@@ -166,6 +166,7 @@ def test_beat_is_the_child_of_the_init_process(world: World) -> None:
 def test_process_that_ends_during_the_search_is_left_out(world: World) -> None:
     # Its folder is still listed, but its file cannot be read any more.
     (world.process_folder / "2" / "stat").mkdir(parents=True)
+    assert find_beat_process() is None
     _add_beat(world, age=300)
 
     beat_process = find_beat_process()
