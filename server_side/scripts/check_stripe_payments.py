@@ -19,8 +19,12 @@ that the next page can open.
 
 Both use one invented active user with an address at `example.test` and the cheapest
 offered plan. What stays: the rows of this user in the local database, which nobody
-can delete, and the customer at Stripe. Stripe deletes a test clock with its customer
-after 30 days, so `follow` takes the customer number away from the user at its end.
+can delete. `follow` deletes its clock at the end, and Stripe deletes the customer and
+the subscription with it, so the user loses the customer number again. `pay` ends its
+subscriptions, but the customer stays at Stripe.
+
+Stop the worker and the listener before `follow`: they would save the same customer
+with the real time. Start the worker again after it.
 """
 
 import asyncio
@@ -111,6 +115,10 @@ class SandboxCustomer(Protocol):
         """Move the clock forward and wait until Stripe has done its work."""
         ...
 
+    async def remove(self) -> None:
+        """Delete the clock, and with it the customer and the subscription."""
+        ...
+
 
 class StripeSandboxCustomer:
     """The real `SandboxCustomer`. Only this script uses these calls.
@@ -192,6 +200,12 @@ class StripeSandboxCustomer:
                     await _pause()
         except TimeoutError:
             raise CheckStoppedError("The test clock was not ready in time.") from None
+
+    async def remove(self) -> None:
+        """Delete the clock, and with it the customer and the subscription."""
+        if self._clock_id:
+            await self._api.test_helpers.test_clocks.delete_async(self._clock_id)
+            self._clock_id = ""
 
     async def _attach(self, card: str) -> str:
         payment_method = await self._api.payment_methods.attach_async(
@@ -340,6 +354,7 @@ class FollowedPayments:
     rows: LocalRows
     customer: SandboxCustomer
     clock: SimulatedClock
+    customer_id: str = ""
     is_good: bool = True
 
     async def run(self) -> bool:
@@ -350,14 +365,15 @@ class FollowedPayments:
         """
         price = await self.rows.find_price()
         user = await self.rows.find_invented_user(needs_no_customer=True)
-        customer_id = await self.customer.start(user, self.clock.moment)
-        await self.rows.set_customer(user.user_id, customer_id)
         try:
+            self.customer_id = await self.customer.start(user, self.clock.moment)
+            await self.rows.set_customer(user.user_id, self.customer_id)
             await self._run_steps(user.user_id, price)
         finally:
-            # Stripe deletes this customer later. The hourly repair must not ask
-            # for it then.
+            # This customer is deleted now. The hourly repair must not ask for it.
             await self.rows.set_customer(user.user_id, None)
+            await self.customer.remove()
+            print("Clean-up: the clock and its customer are deleted", flush=True)
         return self.is_good
 
     async def _run_steps(self, user_id: UUID, price: CheckedPrice) -> None:
@@ -390,6 +406,9 @@ class FollowedPayments:
         )
         await self._pass_until(self.clock.moment + TIME_TO_THE_NEXT_TRY)
         failed_again = await self._save(user_id)
+        await self._check(
+            "Failed again", user_id, SubscriptionStatus.PAST_DUE, has_access=True
+        )
         self._print(
             "Failed again: the days did not start again",
             failed.past_due_since is not None
@@ -398,6 +417,10 @@ class FollowedPayments:
         after_the_days = (
             failed.past_due_since or self.clock.moment
         ) + ACCESS_AFTER_FAILED_PAYMENT
+        self._print(
+            "Failed: one second before the seven days end there is full access",
+            await self.rows.has_access(user_id, after_the_days - timedelta(seconds=1)),
+        )
         self._print(
             "Failed: after seven days there is no access",
             not await self.rows.has_access(user_id, after_the_days),
@@ -447,13 +470,19 @@ class FollowedPayments:
         self, step: str, user_id: UUID, status: SubscriptionStatus, *, has_access: bool
     ) -> None:
         subscription = await self.rows.read_newest_subscription(user_id)
-        self._print(
-            f"{step}: our state is {status.value}",
-            subscription is not None and subscription.subscription_status == status,
+        our_status = None if subscription is None else subscription.subscription_status
+        real_access = await self.rows.has_access(user_id, self.clock.moment)
+        at_stripe = await self.rows.payment_adapter.list_subscriptions(self.customer_id)
+        print(
+            f"\n{step} ({self.clock.moment:%Y-%m-%d}) | at Stripe: "
+            f"{', '.join(item.status for item in at_stripe)} | ours: {our_status} | "
+            f"access: {'full' if real_access else 'none'}",
+            flush=True,
         )
+        self._print(f"{step}: our state is {status.value}", our_status == status)
         self._print(
             f"{step}: {'full access' if has_access else 'no access'}",
-            await self.rows.has_access(user_id, self.clock.moment) is has_access,
+            real_access is has_access,
         )
 
     async def _check_paid_invoices(
@@ -622,7 +651,11 @@ def main(arguments: list[str]) -> int:
         return 1
     except stripe.StripeError as error:
         # The text of Stripe can hold an id or a part of the key.
-        print(f"Stopped: Stripe answers {type(error).__name__}.", file=sys.stderr)
+        print(
+            f"Stopped: Stripe answers {type(error).__name__}. "
+            f"Code: {error.code or 'none'}.",
+            file=sys.stderr,
+        )
         return 1
     print("Result: everything is good." if is_good else "Result: NOT good.")
     return 0 if is_good else 1

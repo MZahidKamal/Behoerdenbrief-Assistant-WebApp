@@ -51,6 +51,7 @@ class FakeSandboxCustomer:
         self.owner: SavedCustomer | None = None
         self.paid_count = 0
         self.is_canceled = False
+        self.is_removed = False
 
     async def start(self, user: PayingUser, now: datetime) -> str:
         """Remember nothing: the number is fixed."""
@@ -99,6 +100,11 @@ class FakeSandboxCustomer:
             self._pay(moment)
         else:
             self._change(status="past_due")
+
+    async def remove(self) -> None:
+        """Forget the customer, as Stripe does with its clock."""
+        self.state.stripe.subscriptions.pop(CUSTOMER_ID, None)
+        self.is_removed = True
 
     def _start_month(self, moment: datetime) -> None:
         assert self.owner is not None
@@ -154,17 +160,39 @@ async def test_followed_payments_are_good_and_leave_no_customer_number(
     user_id = await _save_invented_user(state, email="invented@example.test")
     clock = SimulatedClock(state.clock.now())
 
-    is_good = await FollowedPayments(
-        rows=rows, customer=FakeSandboxCustomer(state, clock), clock=clock
-    ).run()
+    customer = FakeSandboxCustomer(state, clock)
+
+    is_good = await FollowedPayments(rows=rows, customer=customer, clock=clock).run()
 
     output = capsys.readouterr().out
     assert is_good, output
-    assert output.count(": yes") == 21
+    assert output.count(": yes") == 24
+    assert "at Stripe: past_due | ours: past_due | access: full" in output
+    assert "at Stripe: canceled | ours: canceled | access: none" in output
+    assert customer.is_removed
     user = await state.read_user(user_id)
     assert (user.stripe_customer_id, user.payment_state_saved_at) == (None, None)
     for private_text in ("invented@example.test", CUSTOMER_ID, str(user_id), "http"):
         assert private_text not in output
+
+
+async def test_error_in_the_middle_still_cleans_up(
+    state: PaymentState, rows: LocalRows, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user_id = await _save_invented_user(state, email="invented@example.test")
+    clock = SimulatedClock(state.clock.now())
+    customer = FakeSandboxCustomer(state, clock)
+
+    async def fail(_moment: datetime) -> None:
+        raise CheckStoppedError("the clock stands still")
+
+    monkeypatch.setattr(customer, "let_time_pass", fail)
+
+    with pytest.raises(CheckStoppedError, match="stands still"):
+        await FollowedPayments(rows=rows, customer=customer, clock=clock).run()
+
+    assert customer.is_removed
+    assert (await state.read_user(user_id)).stripe_customer_id is None
 
 
 async def test_wrong_behaviour_of_stripe_is_seen(
