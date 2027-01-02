@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.77
+**Document Version:** 0.78
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -650,7 +650,7 @@ DataExport:
 }
 ```
 
-An export has one or more ZIP files (`parts`), each at most 40 MiB; the frontend offers all of them. `parts` is empty unless the status is `ready`. `expires_at` is `null` until the export was ready or was ended. An export whose time is over has the status `expired`, also when the daily job has not run yet. A newer ready export ends the older ones.
+An export has one or more ZIP files (`parts`), each at most 40 MiB; the frontend offers all of them. `parts` is empty unless the status is `ready`. `expires_at` is `null` until the export was ready or was ended. An export whose time is over has the status `expired`, also when the hourly job has not run yet. A newer ready export ends the older ones.
 
 | Status | `code` | When |
 |---|---|---|
@@ -1419,7 +1419,7 @@ Refused with `invalid_format`: anything but `https`, a user name or password, an
 - `POST …/reindex` (T-189, MEMORY D-331): the source becomes `pending`, `error_code` becomes `null`, and the task is sent after the commit. The chunks and the hash stay, so unchanged content costs nothing, and the search still has the old chunks. A source that is already `pending` stays as it is, and only its task is sent again. While `processing`: `409 invalid_state`.
 - A NUL character in `title` or `text_content` gives `invalid_format`.
 - Each of the four writes one audit entry in the same transaction (DATA_MODEL §3.10).
-- Sources saved before T-185 are still `pending`; the job for stuck work starts them (ARCHITECTURE §7.9). The file of a deleted source is deleted after the commit. When this fails, the daily job `delete_unused_source_files` deletes it later (SECURITY §7).
+- Sources saved before T-185 are still `pending`; the job for stuck work starts them (ARCHITECTURE §7.9). The file of a deleted source is deleted after the commit. When this fails, the hourly job `delete_unused_source_files` deletes it later (SECURITY §7).
 
 **Rules for PDF files** (T-173, MEMORY D-220):
 
@@ -1543,7 +1543,7 @@ AI cost is shown as tokens; turning tokens into euros is not part of the API.
 }
 ```
 
-- `subscription_status`: one subscription of the user, in this order: (1) the usable one, by the rule of DATA_MODEL §5 (`trialing` or `active`); (2) the one with a failed payment (`past_due`); (3) the one that ends last (`canceled` or `expired`). With equal end times the greatest id decides. `null` only when the user never had a subscription. A trial whose time is over is shown as `expired`, also when the daily job has not changed its stored status yet; a subscription that is canceled at the end of its period stays `active` until then. With `past_due`, `canceled` and `expired` the account is read-only: the user can still log in and read.
+- `subscription_status`: one subscription of the user, in this order: (1) the usable one, by the rule of DATA_MODEL §5 (`trialing` or `active`); (2) the one with a failed payment (`past_due`); (3) the one that ends last (`canceled` or `expired`). With equal end times the greatest id decides. `null` only when the user never had a subscription. A trial whose time is over is shown as `expired`, also when the hourly job has not changed its stored status yet; a subscription that is canceled at the end of its period stays `active` until then. With `past_due`, `canceled` and `expired` the account is read-only: the user can still log in and read.
 - `transaction_count`: all transactions of the user, also failed ones. It is not the number of the monthly limit.
 - `download_count`: the locked reply versions (download or email) of letters that still exist. A deleted letter takes its versions with it, so the number goes down, and it is `0` when all letters of the user are deleted.
 - A purged account shows `null` for email and names. A deleted account still shows them until it is purged (SECURITY §2).
@@ -1739,3 +1739,4 @@ The output of a tool is one text block with JSON. The catalog is `{"authorities"
 | 2027-01-01 | 0.75 | §4.8: both payment routes are built: also open for a read-only account, an open payment page is given again, `503` when payments are off; the version in the header fits the change log again (T-304, T-305, MEMORY D-282) |
 | 2027-01-02 | 0.76 | §4.8: the webhook is built, it answers `200` without a body; new field `access_ends_at`; §2.2: a `past_due` user keeps the access for 7 days (T-307 to T-310, MEMORY D-283) |
 | 2027-01-02 | 0.77 | §4.3: `DELETE /me` also ends the paid subscription, without a refund; §4.8: a payment page of an account that is deleted meanwhile (T-338, MEMORY D-385) |
+| 2027-01-02 | 0.78 | §4: three texts name the hourly job in place of a daily one; no route, field or answer changes (T-469, MEMORY D-284) |

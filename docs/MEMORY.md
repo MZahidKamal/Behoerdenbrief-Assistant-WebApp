@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 3.09
+**Document Version:** 3.10
 **Status:** Draft
 **Last updated:** 2027-01-02
 
@@ -229,7 +229,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: ARCHITECTURE §4–§5; RULES §4
 
 #### D-023 · 2026-11-19 · Celery, Redis and polling
-- Decision: Heavy work runs in Celery with Redis; Beat runs inside the single worker (`-B`); the frontend polls normal `GET` endpoints.
+- Decision: Heavy work runs in Celery with Redis; Beat runs inside the single worker (`-B`; changed on 2027-01-02: a service of its own, D-284); the frontend polls normal `GET` endpoints.
 - Reason: LLM calls, crawling and PDF rendering take too long for a request; scheduled jobs are needed; polling is simpler than push channels.
 - Alternatives: FastAPI background tasks; WebSockets or server-sent events (rejected).
 - Details: ARCHITECTURE §1, §7.9; API_DESIGN §1.7
@@ -362,6 +362,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: ARCHITECTURE §1, §5, §9.2; RULES §4.2 – §4.4; TASKS T-121 – T-123; MEMORY D-024, D-057, D-270
 
 #### D-272 · 2026-12-23 · T-124, T-125: worker service with embedded Beat, its logs and the schedule
+- **Partly replaced by D-284 (2027-01-02):** everything about Beat inside the worker and its schedule file. See the status line.
 - Decision (developer):
   - Service `worker` in `docker-compose.yml`: built like `server`, the same `env_file`, `extra_hosts` and read-only code folder, no port, `--beat`, `--concurrency=2` (the default is one process per CPU core), `stop_grace_period` 30 s. The fixed `container_name` makes `--scale worker=2` fail, because a second Beat would send every planned task twice. No healthcheck, because nothing waits for the worker.
   - Beat writes its schedule file to `/tmp/celerybeat-schedule`, locally and in production, because the container user cannot write to `/app`.
@@ -378,7 +379,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (developer), error texts of the database: the engine hides the parameters, and `app/core/logging.py` hides the texts in which Postgres repeats values, by the exact text of the error and not by a pattern, so values with line breaks are found too (K-90). The Redis result follows in T-126.
 - Alternatives (not chosen): a volume for the schedule file; a healthcheck with `celery inspect ping`; a package that restarts the worker after a code change.
 - Details: ARCHITECTURE §12.2, §12.3, §13.1; RULES §4.4, §4.5, §8; README "Local development"; TASKS T-124, T-125, T-389; MEMORY D-023, D-270, D-271, K-89, K-90
-- Status: in force; the sample `ping` is replaced by the job of T-389 (D-274)
+- Status: in force; the sample `ping` is replaced by the job of T-389 (D-274). **Changed on 2027-01-02 (D-284):** Beat is a service of its own and not part of the worker; it writes no schedule file; it has a health check; no run is ever made up, also not after a `restart`; the fixed name that stops a second Beat is now at the service `beat`; after a change of backend code `docker compose restart worker beat`
 
 #### D-273 · 2026-12-23 · T-126, T-127: retries, final failure and safe second runs of background tasks
 - Decision (developer):
@@ -538,7 +539,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Second emails, read on dev.mailjet.com on 2027-01-01: `CustomID` is only a label. `DeduplicateCampaign` with a `CustomCampaign` does not send a second message of the same campaign to the same contact. We give each email its own campaign name. **Open:** the page does not say what the API answers then, nor what happens with two requests at the same moment. So we do not rely on it.
 - Tracking of openings and clicks is turned off in every request.
 - Trial email, who: a running trial that ends in the next 3 days, no email yet, an active account. Chosen in the work: a paid subscription that is `active` or `past_due` stops the email, a `canceled` one does not.
-- When: every hour from 08:00 to 20:00 Berlin time. Chosen in the work: the job checks the hour itself too, because Beat sends a missed run at once when the host starts, also at night.
+- When: every hour from 08:00 to 20:00 Berlin time. Chosen in the work: the job checks the hour itself too, because Beat sends a missed run at once when the host starts, also at night. Changed on 2027-01-02 (D-284): Beat never makes up a run. The check stays, because a run can wait in the queue.
 - New column `subscriptions.trial_ending_email_next_attempt_at`. The email is due when it is empty or not later than now. Only a trial can have it.
 - Claim: one conditional UPDATE in a short transaction sets the column to now + 50 minutes, directly before the call for this user. Who gets no row sends nothing. The same pattern as `restart_due_web_pages` (`next_crawl_at`). A run ends after at most 10 minutes.
 - Result of the call: written only while the column still has the value of the own claim. Exception: after "accepted", `trial_ending_email_sent_at` is always set when it is empty, and the column is cleared.
@@ -591,12 +592,27 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Cancel at the end of the period needs no new column: an `active` row with `canceled_at` runs until `current_period_end`.
 - Invoices: a subscription invoice cannot be deleted at Stripe, so the case "deleted draft" does not happen; `paid` back to `open` follows Stripe; a total below 0 is not saved and writes one `WARNING`.
 - Deleted account: the rows are saved, the account stays deleted, and `identity_data_retained_until` only moves to a later day (D-381).
-- Repair: every hour at minute 20, at most 200 accounts, the longest waiting first. A running subscription is compared in every run, the others every 6 hours. Reading the subscription page starts the same repair for one user without a paid plan, at most once a minute.
+- Repair: every hour at minute 20 (minute 19 since D-284), at most 200 accounts, the longest waiting first. A running subscription is compared in every run, the others every 6 hours. Reading the subscription page starts the same repair for one user without a paid plan, at most once a minute.
 - Listener on the computer of the developer, chosen in the work: the Stripe CLI, installed with winget, with a login in the browser. It keeps its login in the store of Windows, so no key is typed. Its container does not support this login and would need the key in its environment. The CLI is no dependency of the app. Its access must be allowed once in the dashboard ("MCP and CLI access"). Events that come while no listener runs are not sent again by themselves.
 - **Known limits:** the newest 100 subscriptions and 100 invoices of a customer are read. A user whose first direct debit failed gets `409` at the checkout and pays through the portal. Between the failure at Stripe and our first look can be up to an hour, so the 7 days can end up to an hour later. A subscription that we first see as `past_due`, although it was paid before, gets no row and no access; it writes one `ERROR`, and it gets its row when it is `active` again (accepted by the reviewer, 2027-01-02).
 - Reason: events can be lost, come twice or in the wrong order, and a host that is off at times gets them late. So the state at Stripe counts, never the content of an event.
 - Alternatives (all not chosen): Q1: to save the values of the event; or to compare the time of the events; Q2: to open the checkout without a webhook secret and wait for the hourly repair; Q3: the repair only once a day.
 - Details: ARCHITECTURE §7.6, §8, §11.1, §12.4; SECURITY §11, §14; API_DESIGN §4.8; DATA_MODEL §3.1, §3.8, §11; TASKS T-307 to T-313, T-338, T-363; MEMORY D-223, D-224, D-228, D-282, D-381, K-16, K-43
+
+#### D-284 · 2027-01-02 · T-469, T-470: planned jobs after a pause, and a scheduler that cannot stop unseen
+- Status: pending. The decisions are from the reviewer; "chosen in the work" marks the rest.
+- Why: on 2027-01-02 Beat ended alone with the error `locking protocol` of its schedule file, a SQLite file. The worker stayed up, so no planned job ran and nothing showed it.
+- **The cause, proven** (throw-away containers, same image): this error comes after about 10 seconds when another process holds all read locks of the file. **Not the cause:** a new start with the old file (20 times), a kill during a write (200 times), processes that only read the file, and removed side files. **Not proven:** who held the locks on that day. Without the file this error cannot come back.
+- Decision (reviewer), service: Beat is the service `beat` with the same image and settings, no port, one fixed name, `restart: unless-stopped`. The worker starts without `--beat`. Chosen in the work: `init: true`, so the health check can end Beat and the container ends with it.
+- Decision (reviewer), plan only in memory: no schedule file. A start never makes up a missed run.
+- Decision (reviewer), jobs: each one takes everything that is due, and a second run changes nothing. No job has one fixed hour; `expire_trials`, `delete_unused_source_files` and `delete_expired_data_exports` now run every hour. No two jobs share a minute, because the worker has two processes.
+- Checked for every job: a pause of an hour, a pause of three days, a run that ended in the middle, and two runs at once (table in ARCHITECTURE §7.10). All were right already; only `expire_trials` got the replaceable clock for its tests.
+- Chosen in the work, sign of life: our scheduler class writes a small file with the clock of the computer before each look at the plan, at least every 30 seconds. The health check runs every 30 seconds and ends Beat with SIGKILL when the sign is older than 2 minutes. A new Beat has the same 2 minutes for its first sign. So a hanging Beat stays unseen for at most about 2.5 minutes.
+- Real check on the local stack, 2027-01-02: three planned times were kept. After a kill, Docker started Beat again after about 1 second, and the next two planned times were kept. A frozen Beat was ended after 120 seconds. After two restarts nothing was made up, and the next planned time was kept.
+- **Known limits:** when Redis is away for longer than 2 minutes, Beat is started again, and a run of this time is skipped. Beat sends nothing to Sentry, so a Beat that starts again and again is seen only in the log and in the list of the containers (T-378). A trial that ends during a pause gets no email. The `ERROR` of the brake in `delete_unused_source_files` comes every hour until a person has looked.
+- Reason: a host that is off at times, or a scheduler that hangs, must not stop deletions, retention and the end of payments unseen.
+- Alternatives (all not chosen): Q1: `celery inspect ping` as the health check (it starts all of Celery each time, needs Redis and ends nothing); or a thread inside Beat that watches it (it does not see a frozen process); Q2: a volume for the schedule file.
+- Details: ARCHITECTURE §7.10, §12.2, §12.3, §13.1; RULES §4.4, §4.5; README "Every day"; TASKS T-321, T-342, T-343, T-345, T-378, T-469, T-470; MEMORY D-272, D-280, D-281, K-89
 
 ### 2.3 Data and Security (D-040 – D-059, D-170 – D-229, D-370 – D-389)
 
@@ -1576,7 +1592,8 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: `features/letters/composed_letter_service.py`, `features/replies/reply_header_service.py`; `test_composed_letters.py`, `test_composed_letter_races.py`, `test_reply_header.py`, `test_reply_header_service.py`; API_DESIGN §4.5, §4.6; DATA_MODEL §3.4, §3.5, §5; RAG §7.6; TASKS T-219, T-227, T-260, T-264, T-274, T-281, T-419, T-422; MEMORY D-224, D-227, D-228, D-255, D-383, K-70
 
 #### D-385 · 2027-01-02 · T-338: the payments of a deleted account
-- Status: pending. The first two decisions are from the developer; "reviewer" and "chosen in the work" mark the others.
+- Status: accepted by the reviewer on 2027-01-02. The first two decisions are from the developer; "reviewer" and "chosen in the work" mark the others.
+- **Check by the reviewer:** 653 affected tests, 40 random runs with two workers at once, errors of Stripe, late objects and reactivations in the middle (478 deleted accounts ended, no object of an open or reactivated account touched), and 9 own mutations, all good. The reviewer did not run the full suite.
 - Decision (developer), end: the subscription ends at once with the account. The app gives back nothing for the rest of the paid month, and the user is told this before the deletion. The developer can refund by hand in the dashboard.
 - Decision (developer), data at Stripe: saved cards and bank accounts go as soon as the payments have ended. The customer with its email address stays as long as the email stays here (D-381); T-345 deletes it.
 - Decision (reviewer), flow: `DELETE /me` never waits for Stripe. A task starts after the commit, and a job every 10 minutes repeats it. `users.payments_ended_at` is filled only when everything is done. Accounts that were deleted before are due at once.
@@ -3565,7 +3582,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-86 | A mouse press on the submit button can get lost when the focused field has a wrong value: the blur check shows the error text, the button moves down 20 to 22 px between press and release, and a press in its upper part then ends above it, so no click and no submit. Measured on 2026-12-22 with a Playwright probe on the T-445 code at 1440 and 375 px, holding the press until the error showed: a press 8 px from the upper edge was lost on all six forms without `keepFieldFocusOnMouseDown` (login, register, verify code, reset request, new password, complete profile); a press in the middle of the 44 px button always arrived, held or after 80 ms. The personal data form, which has it, lost no press. Not special to T-444: the other five forms are unchanged by it. Effect: the user presses a second time | Done with T-456 (MEMORY D-323): the submit buttons of all six forms have `keepFieldFocusOnMouseDown`. The probe is now an E2E test (`tests/e2e/submit-button-press.spec.ts`): the press 8 px from the upper edge failed on all six forms before the fix and passes after it, and the blur check still works with Tab and with a click elsewhere. The button that turns 2FA on or off lost its press in the same way below an open password form and has the helper too. After a mouse click the focus stays in the last field. 2026-12-22 |
 | K-87 | In the admin area the app requests `GET /me` a second time; older than T-449 | Not fixed, no task (MEMORY D-324) |
 | K-88 | The slanted accent word of some English titles loses 1 to 10 pixels at its left edge ("Home", "Profile", "password", "2FA", the tagline); older than T-447 | Closed: the developer decided not to fix it (MEMORY D-324; review at the end of M07). 2026-12-23 |
-| K-89 | Beat skips a planned run when its time passed while the worker was down and the container is new, for example during a deploy (T-125) | Each daily job (reminders, trial end, purges) selects everything that is due, not only "today" (MEMORY D-272) |
+| K-89 | Beat skips a planned run when its time passed while the worker was down and the container is new, for example during a deploy (T-125) | Done for all jobs of today: Beat never makes up a run, also not after a restart; every job runs every hour or more often and takes everything that is due, proven with pauses of an hour and of three days. Later jobs follow RULES §4.4 (T-469, MEMORY D-284). 2027-01-02 |
 | K-90 | The error text of a failed SQL statement can hold its values (T-124) | Done. Log: `hide_parameters=True` in `create_database_engine`, and the log formatters hide what Postgres and asyncpg repeat themselves: the DETAIL line of a violation, and the main text of a `DataError` (a value of the wrong type). The error type, the constraint name and the traceback stay. Redis (T-126): tasks ignore their results, so Celery stores no result and no error, and the message of a retry has no error text (D-273). 2026-12-23 |
 | K-91 | The text of a pydantic `ValidationError` can hold input values and reach the log through a traceback (T-126) | Models that parse AI answers or other personal data set `hide_input_in_errors=True`, as `app/core/config.py` already does; to be done with the first such model |
 | K-92 | A user with 2FA who loses the authenticator app cannot log in and cannot reset the password: both ask for the code, and there are no recovery codes (T-432) | Support removes the factor by hand in Supabase; to be decided before the launch (MEMORY D-211) |
@@ -3983,3 +4000,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2027-01-02 | 3.07 | D-283: the part `follow` of the sandbox check passed; a subscription that we first see as `past_due` is a known limit |
 | 2027-01-02 | 3.08 | D-283 accepted, with the three payments in the sandbox and the setting in the dashboard; K-16 done |
 | 2027-01-02 | 3.09 | D-385 (the payments of a deleted account; pending); D-371: the rare lost file moved to T-345 (T-338) |
+| 2027-01-02 | 3.10 | D-284 (planned jobs after a pause and the scheduler as its own service; pending, T-469, T-470); D-385 accepted; D-023, D-272, D-281 and D-283 show what D-284 changes; K-89 done |
