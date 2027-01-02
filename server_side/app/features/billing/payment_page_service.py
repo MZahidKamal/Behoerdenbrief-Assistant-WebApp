@@ -7,7 +7,9 @@ given to a user. Two clicks at once normally create only one session, because th
 have the same idempotency key. When they fall into two minutes, they have two keys
 and create two. Therefore each request lists the sessions again after its creation,
 and all of them follow one rule: the oldest open session stays, every other one is
-ended. The request that creates last sees all of them.
+ended. The request that creates last sees all of them. Before a link is given, each
+request also looks for a running subscription: a payment in the page of another
+request ends the search.
 No transaction and no lock is open during a call.
 """
 
@@ -60,9 +62,6 @@ MAXIMUM_SESSION_ATTEMPTS: Final = 3
 _RUNNING_PAID_STATUSES: Final = frozenset(
     {SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE}
 )
-
-# The word of Stripe for a subscription whose first payment is not finished.
-_FIRST_PAYMENT_OPEN_STATUS: Final = "incomplete"
 
 _LOCK_TIMEOUT: Final = timedelta(seconds=10)
 
@@ -224,20 +223,9 @@ async def _find_or_create_open_session(
             await _end_session(payment_adapter, session.session_id)
 
     # Only now: a payment in one of the ended sessions is visible here.
-    running_subscriptions = await payment_adapter.list_running_subscriptions(
-        customer_id
-    )
+    await _refuse_a_second_payment(payment_adapter, customer_id, usable_session)
     if usable_session is not None:
-        # A first payment that is still open can belong to this same session. Then
-        # the user goes back to it and finishes the payment.
-        if all(
-            subscription.status == _FIRST_PAYMENT_OPEN_STATUS
-            for subscription in running_subscriptions
-        ):
-            return usable_session
-        await _end_session(payment_adapter, usable_session.session_id)
-    if running_subscriptions:
-        raise SubscriptionAlreadyActiveError
+        return usable_session
 
     try:
         await payment_adapter.create_checkout_session(
@@ -259,11 +247,30 @@ async def _find_or_create_open_session(
     remaining_session = await _keep_only_the_oldest_open_session(
         payment_adapter, customer_id
     )
+    # Again, because the user can have paid in the page of another request since the
+    # first look. That page is not open any more, so the list of open sessions does
+    # not show it.
+    await _refuse_a_second_payment(payment_adapter, customer_id, remaining_session)
     if remaining_session is None or remaining_session.plan_price_id != offered_price.id:
         # Another request was faster, for another plan. The next attempt ends its
         # session first.
         return None
     return remaining_session
+
+
+async def _refuse_a_second_payment(
+    payment_adapter: PaymentAdapter,
+    customer_id: str,
+    open_session: CheckoutSession | None,
+) -> None:
+    # Stripe creates the subscription only when its session is complete. So a
+    # running subscription never belongs to the open session, also not one whose
+    # first payment is not finished.
+    if not await payment_adapter.list_running_subscriptions(customer_id):
+        return
+    if open_session is not None:
+        await _end_session(payment_adapter, open_session.session_id)
+    raise SubscriptionAlreadyActiveError
 
 
 async def _keep_only_the_oldest_open_session(
