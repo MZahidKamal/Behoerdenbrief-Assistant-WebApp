@@ -126,6 +126,7 @@ async def test_trial_saves_with_database_defaults(
             "stripe_subscription_id",
             "payment_method_type",
             "canceled_at",
+            "past_due_since",
             "trial_ending_email_sent_at",
             "trial_ending_email_next_attempt_at",
         ]
@@ -178,7 +179,11 @@ async def test_insert_subscription_fails_when_required_value_is_missing(
             id="trial with next attempt",
         ),
         pytest.param("active", {}, id="active"),
+        # No payment of it was ever successful.
         pytest.param("past_due", {}, id="past due"),
+        pytest.param(
+            "past_due", {"past_due_since": INVENTED_EVENT_TIME}, id="past due since"
+        ),
         pytest.param("canceled", {}, id="canceled"),
         # The webhook can bring the payment method later.
         pytest.param("active", {"payment_method_type": None}, id="no payment method"),
@@ -229,6 +234,15 @@ async def test_paid_subscription_accepts_every_payment_method_type(
     [
         pytest.param(
             "paused", {}, "subscription_status_allowed_values", id="unknown status"
+        ),
+        *(
+            pytest.param(
+                status,
+                {"past_due_since": INVENTED_EVENT_TIME},
+                "past_due_since_only_for_past_due",
+                id=f"{status} with a failed payment",
+            )
+            for status in ("trialing", "expired", "active", "canceled")
         ),
         pytest.param(
             "active",

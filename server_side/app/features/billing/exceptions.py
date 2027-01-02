@@ -36,6 +36,18 @@ class NoBillingAccountError(AppException):
     title = "No billing account"
 
 
+class InvalidStripeSignatureError(AppException):
+    """A request to the webhook is not a fresh event that Stripe signed for us.
+
+    Every reason gives the same answer: a wrong or an old signature, a body that is
+    too large or too slow, and an event of the live mode.
+    """
+
+    code = BillingErrorCode.INVALID_STRIPE_SIGNATURE
+    status = 400
+    title = "Invalid Stripe signature"
+
+
 class PaymentsUnavailableError(AppException):
     """Payments are off, or Stripe cannot answer now."""
 

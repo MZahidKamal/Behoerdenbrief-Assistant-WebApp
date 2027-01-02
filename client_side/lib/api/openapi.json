@@ -4933,7 +4933,7 @@
           "billing"
         ],
         "summary": "Get Subscription",
-        "description": "Show the plan of the user and the usage of this month (API_DESIGN §4.8).\n\nAccess: User, also with an incomplete profile or a read-only account. A\nread-only account has no usage. When its payment failed, the answer still\nhas the subscription, so the user can repair it.\n\nArgs:\n    current_user: The user who asks.\n    database_session: The session of the request.\n    clock: Decides which month it is and whether a trial has ended.\n\nReturns:\n    The plan and the usage.",
+        "description": "Show the plan of the user and the usage of this month (API_DESIGN §4.8).\n\nAccess: User, also with an incomplete profile or a read-only account. When a\nmonthly payment failed, `access_ends_at` says until when the user keeps the full\naccess. After that the account is read-only and has no usage, but the answer\nstill has the subscription, so the user can repair it. After a visit of the\npayment page, a request can start a comparison with Stripe in the background.\n\nArgs:\n    request: The current request; it knows whether payments are on.\n    current_user: The user who asks.\n    database_session: The session of the request.\n    clock: Decides which month it is and whether a trial has ended.\n    rate_limiter: Counts the started comparisons.\n    rate_limit_groups: The limit of the comparisons is in it.\n    task_sender: Gives the comparison to the worker.\n\nReturns:\n    The plan and the usage.",
         "operationId": "get_subscription",
         "responses": {
           "200": {
@@ -4960,7 +4960,7 @@
           "billing"
         ],
         "summary": "Create Checkout Session",
-        "description": "Give the link to the payment page for one plan (API_DESIGN §4.8).\n\nAccess: Active user, also with a read-only account. The answer changes no\nsubscription: only the webhook does, after the payment. An open payment page\nfor the same price is used again. `409` when a paid subscription exists or\nwhen the plan is not offered. `503` when payments are off or Stripe cannot\nanswer.\n\nArgs:\n    checkout_session_request: The chosen plan.\n    active_user: The user who wants to pay.\n    database_session: The session of the request.\n    session_factory: Gives the short sessions of the service.\n    payment_adapter: Talks to Stripe.\n    return_url: Our subscription page.\n    clock: Decides whether an open page has enough time left.\n\nReturns:\n    The link for this user.",
+        "description": "Give the link to the payment page for one plan (API_DESIGN §4.8).\n\nAccess: Active user, also with a read-only account. The answer changes no\nsubscription: only the webhook does, after the payment. An open payment page\nfor the same price is used again. `409` when a paid subscription exists or\nwhen the plan is not offered. `503` when payments are off or Stripe cannot\nanswer.\n\nArgs:\n    checkout_session_request: The chosen plan.\n    active_user: The user who wants to pay.\n    database_session: The session of the request.\n    session_factory: Gives the short sessions of the service.\n    payment_adapter: Talks to Stripe.\n    _event_reader: Only here so that nobody pays while no event can arrive.\n    return_url: Our subscription page.\n    clock: Decides whether an open page has enough time left.\n\nReturns:\n    The link for this user.",
         "operationId": "create_checkout_session",
         "requestBody": {
           "content": {
@@ -5210,6 +5210,113 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/billing/webhook": {
+      "post": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "Receive Stripe Event",
+        "description": "Take an event of Stripe (API_DESIGN §4.8).\n\nAccess: Stripe only. There is no login: the signature in `Stripe-Signature`\nover the raw body is the check. The answer has no body. The work is done later,\nso `200` only says that the event has arrived.\n\nArgs:\n    request: The raw request. Its body is read only with a limit.\n    event_reader: Checks the signature.\n    task_sender: Gives the work to the worker.\n\nReturns:\n    An empty answer.",
+        "operationId": "receive_stripe_event",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "The request is not a fresh event that Stripe signed for us (`invalid_stripe_signature`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "title": "Type"
+                    },
+                    "title": {
+                      "type": "string",
+                      "title": "Title"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "title": "Status"
+                    },
+                    "detail": {
+                      "type": "string",
+                      "title": "Detail"
+                    },
+                    "instance": {
+                      "type": "string",
+                      "title": "Instance"
+                    },
+                    "code": {
+                      "type": "string",
+                      "title": "Code"
+                    }
+                  },
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Payments are off, or the event cannot be given to the worker now. Stripe sends it again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "title": "Type"
+                    },
+                    "title": {
+                      "type": "string",
+                      "title": "Title"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "title": "Status"
+                    },
+                    "detail": {
+                      "type": "string",
+                      "title": "Detail"
+                    },
+                    "instance": {
+                      "type": "string",
+                      "title": "Instance"
+                    },
+                    "code": {
+                      "type": "string",
+                      "title": "Code"
+                    }
+                  },
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out."
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/billing/invoices": {
@@ -9309,6 +9416,18 @@
             ],
             "title": "Canceled At"
           },
+          "access_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Ends At"
+          },
           "payment_method_type": {
             "anyOf": [
               {
@@ -9348,12 +9467,13 @@
           "subscription_status",
           "current_period_end",
           "canceled_at",
+          "access_ends_at",
           "payment_method_type",
           "price_amount_cents",
           "currency"
         ],
         "title": "SubscriptionResponse",
-        "description": "The trial or the paid subscription of the user.\n\nAttributes:\n    plan_name: The name of the plan.\n    is_trial: Whether it is the free trial.\n    subscription_status: The state of the subscription.\n    current_period_end: The end of the trial or of the paid period.\n    canceled_at: When the user canceled it, or `null`.\n    payment_method_type: Only the type, never a number; `null` for a trial.\n    price_amount_cents: The price that this user pays per month. It can\n        differ from the current price of the plan. `null` for a trial.\n    currency: The currency of the price; `null` for a trial."
+        "description": "The trial or the paid subscription of the user.\n\nAttributes:\n    plan_name: The name of the plan.\n    is_trial: Whether it is the free trial.\n    subscription_status: The state of the subscription.\n    current_period_end: The end of the trial or of the paid period.\n    canceled_at: When the user canceled it, or `null`. An active subscription\n        with this value runs until `current_period_end`.\n    access_ends_at: When a monthly payment has failed: until this moment the\n        user keeps the full access. `null` in every other case, and when no\n        payment was ever successful.\n    payment_method_type: Only the type, never a number; `null` for a trial.\n    price_amount_cents: The price that this user pays per month. It can\n        differ from the current price of the plan. `null` for a trial.\n    currency: The currency of the price; `null` for a trial."
       },
       "SubscriptionStatus": {
         "type": "string",

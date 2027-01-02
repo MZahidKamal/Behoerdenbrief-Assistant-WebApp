@@ -15,6 +15,7 @@ import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import FastAPI
+from pydantic import SecretStr
 from sqlalchemy import func, literal_column, select, table, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.requests import Request
@@ -45,6 +46,7 @@ from app.integrations.payment.base import (
     RunningSubscription,
 )
 from app.integrations.payment.fake import FakePaymentAdapter
+from app.integrations.payment.stripe_webhook import StripeEventReader
 from tests.factories.billing import build_plan_price
 from tests.support.access_tokens import sign_access_token
 from tests.support.authenticated_requests import (
@@ -59,6 +61,7 @@ from tests.support.database_rows import (
     save_subscription_of_user,
 )
 from tests.support.manual_clock import ManualClock
+from tests.support.stripe_events import WEBHOOK_SECRET
 
 pytestmark = [allure.feature("billing")]
 
@@ -163,6 +166,9 @@ async def payment_test(
     stripe = FakePaymentAdapter()
     stripe.now = NOW
     access_level_application.state.payment_adapter = stripe
+    access_level_application.state.payment_event_reader = StripeEventReader(
+        SecretStr(WEBHOOK_SECRET)
+    )
     user_id = await save_user(test_database_engine, AccountStatus.ACTIVE)
     access_token = sign_access_token(build_claims(user_id), signing_key)
     return PaymentTest(
@@ -237,6 +243,22 @@ async def test_payment_route_returns_503_when_payments_are_off(
     )
 
     _assert_problem(response, 503, "service_unavailable")
+
+
+async def test_nobody_can_pay_while_no_event_can_arrive(
+    payment_test: PaymentTest,
+) -> None:
+    allure.dynamic.story(ONE_PAYMENT_STORY)
+    plan_id = await payment_test.add_plan()
+    await payment_test.save_customer()
+    payment_test.application.state.payment_event_reader = None
+
+    response = await payment_test.checkout(plan_id)
+
+    _assert_problem(response, 503, "service_unavailable")
+    assert payment_test.stripe.calls == []
+    # Who pays already must still be able to cancel.
+    assert (await payment_test.open_portal()).status_code == 201
 
 
 @pytest.mark.parametrize(

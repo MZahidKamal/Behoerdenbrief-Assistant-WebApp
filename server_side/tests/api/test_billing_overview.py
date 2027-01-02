@@ -4,6 +4,7 @@ Every amount, limit and name is invented and differs from the launch plans. The
 tests compare whole answers, so a field that a user must not see is found.
 """
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -11,6 +12,7 @@ import allure
 import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi import FastAPI
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -25,6 +27,8 @@ from app.features.billing.constants import (
 from app.features.billing.models import PlanPrice, Subscription
 from app.features.transactions.constants import TransactionStatus
 from app.features.users.constants import AccountStatus
+from app.features.users.models import User
+from app.integrations.payment.fake import FakePaymentAdapter
 from tests.factories.authorities import build_authority
 from tests.factories.billing import build_plan_price
 from tests.factories.transactions import build_transaction
@@ -41,12 +45,19 @@ from tests.support.database_rows import (
     save_and_commit_rows,
     save_subscription_of_user,
 )
+from tests.support.in_memory_rate_limit_counter_store import (
+    InMemoryRateLimitCounterStore,
+)
+from tests.support.recorded_task_sender import RecordedTaskSender
 
 pytestmark = [allure.feature("billing")]
 
 PLAN_STORY = "PRD B-02"
 USAGE_STORY = "PRD B-07"
 READ_ONLY_STORY = "PRD B-09"
+REPAIR_STORY = "ARCHITECTURE §7.6"
+
+REPAIR_TASK_NAME = "app.features.billing.tasks.repair_payments_of_user"
 
 PLANS_PATH = "/api/v1/billing/plans"
 SUBSCRIPTION_PATH = "/api/v1/billing/subscription"
@@ -261,11 +272,172 @@ async def test_get_subscription_shows_the_newest_failed_payment(
             "subscription_status": "past_due",
             "current_period_end": "2026-12-03T12:00:00Z",
             "canceled_at": None,
+            "access_ends_at": None,
             "payment_method_type": "sepa_debit",
             "price_amount_cents": 650,
             "currency": "EUR",
         }
     }
+
+
+@pytest.mark.parametrize(
+    ("failed_before", "is_read_only"),
+    [
+        (timedelta(0), False),
+        (timedelta(days=7) - timedelta(seconds=1), False),
+        (timedelta(days=7), True),
+    ],
+)
+async def test_get_subscription_says_until_when_the_access_stays(
+    failed_before: timedelta,
+    is_read_only: bool,
+    access_level_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> None:
+    allure.dynamic.story(READ_ONLY_STORY)
+
+    # Arrange
+    user_id, header = await _save_user_with_header(test_database_engine, signing_key)
+    failed_at = NOW - failed_before
+    await save_subscription_of_user(
+        test_database_engine,
+        user_id,
+        SubscriptionStatus.PAST_DUE,
+        past_due_since=failed_at,
+    )
+
+    # Act
+    response = await access_level_client.get(SUBSCRIPTION_PATH, headers=header)
+
+    # Assert: the user sees the failed payment in both cases.
+    answer = response.json()
+    assert answer.get("is_read_only") is is_read_only
+    assert (answer.get("usage") is None) is is_read_only
+    subscription = answer.get("subscription") or {}
+    assert subscription.get("subscription_status") == "past_due"
+    ends_at = subscription.get("access_ends_at")
+    assert ends_at is not None
+    assert datetime.fromisoformat(ends_at) == failed_at + timedelta(days=7)
+
+
+@dataclass
+class ReturningUser:
+    """A user who was on the payment page, and the queue of the app."""
+
+    application: FastAPI
+    client: httpx.AsyncClient
+    engine: AsyncEngine
+    user_id: UUID
+    header: dict[str, str]
+    task_sender: RecordedTaskSender
+
+    async def look_at_the_plan(self) -> int:
+        """Read the overview and give the status of the answer."""
+        response = await self.client.get(SUBSCRIPTION_PATH, headers=self.header)
+        return response.status_code
+
+
+@pytest.fixture
+async def returning_user(
+    access_level_application: FastAPI,
+    access_level_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+    task_sender: RecordedTaskSender,
+) -> ReturningUser:
+    """Give a user with a customer number and without a plan. Payments are on."""
+    access_level_application.state.payment_adapter = FakePaymentAdapter()
+    user_id, header = await _save_user_with_header(test_database_engine, signing_key)
+    async with create_session_factory(test_database_engine).begin() as session:
+        await session.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(stripe_customer_id="cus_invented1")
+        )
+    return ReturningUser(
+        application=access_level_application,
+        client=access_level_client,
+        engine=test_database_engine,
+        user_id=user_id,
+        header=header,
+        task_sender=task_sender,
+    )
+
+
+async def test_reading_the_plan_starts_one_repair_a_minute(
+    returning_user: ReturningUser,
+) -> None:
+    allure.dynamic.story(REPAIR_STORY)
+
+    statuses = [await returning_user.look_at_the_plan() for _ in range(3)]
+
+    assert statuses == [200, 200, 200]
+    assert returning_user.task_sender.sent_tasks == [
+        (REPAIR_TASK_NAME, returning_user.user_id)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("subscription_status", "is_started"),
+    [("trialing", True), ("past_due", True), ("canceled", True), ("active", False)],
+)
+async def test_repair_starts_only_without_an_active_paid_plan(
+    subscription_status: str, is_started: bool, returning_user: ReturningUser
+) -> None:
+    allure.dynamic.story(REPAIR_STORY)
+    await _save_subscription(
+        returning_user.engine, returning_user.user_id, subscription_status
+    )
+
+    assert await returning_user.look_at_the_plan() == 200
+
+    assert bool(returning_user.task_sender.sent_tasks) is is_started
+
+
+async def test_repair_does_not_start_when_payments_are_off(
+    returning_user: ReturningUser,
+) -> None:
+    allure.dynamic.story(REPAIR_STORY)
+    returning_user.application.state.payment_adapter = None
+
+    assert await returning_user.look_at_the_plan() == 200
+
+    assert returning_user.task_sender.sent_tasks == []
+
+
+async def test_repair_does_not_start_without_a_customer_number(
+    returning_user: ReturningUser, signing_key: ec.EllipticCurvePrivateKey
+) -> None:
+    allure.dynamic.story(REPAIR_STORY)
+    _, returning_user.header = await _save_user_with_header(
+        returning_user.engine, signing_key
+    )
+
+    assert await returning_user.look_at_the_plan() == 200
+
+    assert returning_user.task_sender.sent_tasks == []
+
+
+async def test_lost_queue_does_not_hide_the_plan(
+    returning_user: ReturningUser,
+) -> None:
+    allure.dynamic.story(REPAIR_STORY)
+    returning_user.task_sender.is_unavailable = True
+
+    assert await returning_user.look_at_the_plan() == 200
+
+
+async def test_lost_counter_store_does_not_hide_the_plan(
+    returning_user: ReturningUser,
+    rate_limit_counter_store: InMemoryRateLimitCounterStore,
+) -> None:
+    allure.dynamic.story(REPAIR_STORY)
+    rate_limit_counter_store.is_unavailable = True
+
+    assert await returning_user.look_at_the_plan() == 200
+
+    assert returning_user.task_sender.sent_tasks == []
 
 
 async def test_billing_routes_are_open_with_an_incomplete_profile(
@@ -332,6 +504,7 @@ async def test_get_subscription_shows_the_trial_without_a_price(
             "subscription_status": "trialing",
             "current_period_end": "2026-12-12T12:00:00Z",
             "canceled_at": None,
+            "access_ends_at": None,
             "payment_method_type": None,
             "price_amount_cents": None,
             "currency": None,
@@ -385,6 +558,7 @@ async def test_get_subscription_shows_the_own_price_after_a_price_change(
         "subscription_status": "active",
         "current_period_end": "2026-12-12T12:00:00Z",
         "canceled_at": "2026-12-04T12:00:00Z",
+        "access_ends_at": None,
         "payment_method_type": "paypal",
         "price_amount_cents": 650,
         "currency": "EUR",

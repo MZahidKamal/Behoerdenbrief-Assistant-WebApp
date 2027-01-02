@@ -19,6 +19,11 @@ SECONDS_PER_15_MINUTES = 15 * SECONDS_PER_MINUTE
 SECONDS_PER_HOUR = 60 * SECONDS_PER_MINUTE
 SECONDS_PER_DAY = 24 * SECONDS_PER_HOUR
 
+# One checkout gives about ten events. So this is enough for 60 payments in one
+# minute, and Stripe sends a refused event again. It is fixed, because nobody tunes
+# it for one server.
+PAYMENT_WEBHOOK_REQUESTS_PER_MINUTE = 600
+
 
 @dataclass(frozen=True)
 class RateLimitGroups:
@@ -62,6 +67,12 @@ class RateLimitGroups:
             search costs money, so nobody may search without a limit.
         mcp_per_day: The same requests per day, from 00:00 UTC. Fail closed,
             for the same reason.
+        payment_webhook_ip: The events of Stripe, per IP address. They do not count
+            for `general_ip`, because Stripe sends many at once. Fail open: the
+            signature protects the route, and a payment must not get lost.
+        payment_repair_user: How often reading the own plan can start a comparison
+            with Stripe, per user. Fail closed: without Redis there is no worker
+            either. The reader never sees this limit.
     """
 
     general_ip: RateLimit
@@ -76,6 +87,8 @@ class RateLimitGroups:
     mcp_failed_check: RateLimit
     mcp_per_minute: RateLimit
     mcp_per_day: RateLimit
+    payment_webhook_ip: RateLimit
+    payment_repair_user: RateLimit
 
 
 def build_rate_limit_groups(settings: Settings) -> RateLimitGroups:
@@ -158,6 +171,18 @@ def build_rate_limit_groups(settings: Settings) -> RateLimitGroups:
             name="mcp_per_day",
             limit=settings.rate_limit_mcp_per_day_token,
             window_seconds=SECONDS_PER_DAY,
+            allow_requests_when_store_unavailable=False,
+        ),
+        payment_webhook_ip=RateLimit(
+            name="payment_webhook_ip",
+            limit=PAYMENT_WEBHOOK_REQUESTS_PER_MINUTE,
+            window_seconds=SECONDS_PER_MINUTE,
+            allow_requests_when_store_unavailable=True,
+        ),
+        payment_repair_user=RateLimit(
+            name="payment_repair_user",
+            limit=1,
+            window_seconds=SECONDS_PER_MINUTE,
             allow_requests_when_store_unavailable=False,
         ),
     )

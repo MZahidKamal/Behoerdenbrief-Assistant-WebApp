@@ -24,6 +24,7 @@ export function buildSubscription(
     // 00:30 on 16.01.2027 in Berlin, but still the day before in UTC.
     current_period_end: "2027-01-15T23:30:00Z",
     canceled_at: null,
+    access_ends_at: null,
     payment_method_type: null,
     price_amount_cents: null,
     currency: null,

@@ -105,9 +105,10 @@ async def get_current_subscription(
         now: The current time, from the app clock.
 
     Returns:
-        The usable subscription, or `None` for a read-only account. With
-        several usable rows: a paid one before the trial, then the one that
-        ends last, then the one with the greatest id.
+        The usable subscription, or `None` for a read-only account. It can have a
+        failed payment for some days. With several usable rows: a paid one before
+        the trial, then an active one before one with a failed payment, then the
+        one that ends last, then the one with the greatest id.
     """
     subscriptions = await repository.list_subscriptions_with_plan(
         database_session, user_id
@@ -170,8 +171,9 @@ async def get_past_due_subscription(
 ) -> SubscriptionWithPlan | None:
     """Get the paid subscription whose payment the user must repair.
 
-    It gives no access. Ask for it only when `get_current_subscription` finds
-    nothing, so that the user sees why the account is read-only.
+    Ask for it only when `get_current_subscription` finds nothing. Then the days
+    after the failed payment are over, or nothing was ever paid, and the user sees
+    why the account is read-only.
 
     Args:
         database_session: The session to read with.
@@ -227,6 +229,7 @@ def _choose_current_subscription[
         ),
         key=lambda subscription: (
             not subscription.is_trial,
+            subscription.subscription_status == SubscriptionStatus.ACTIVE,
             subscription.current_period_end,
             subscription.id,
         ),
@@ -285,6 +288,13 @@ def _is_usable(
         return (
             subscription.subscription_status == SubscriptionStatus.TRIALING
             and subscription.current_period_end > now
+        )
+    if subscription.subscription_status == SubscriptionStatus.PAST_DUE:
+        # Some days to repair a failed monthly payment. A subscription that was
+        # never paid has no such moment, and so no access.
+        return (
+            subscription.access_ends_at is not None
+            and subscription.access_ends_at > now
         )
     # Not the end of the period: a late webhook of Stripe must not lock out a
     # user who pays.

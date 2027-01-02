@@ -4,11 +4,22 @@ The same values are fixed text in the migrations. The tests compare both, so a
 change here without a new migration fails.
 """
 
+from datetime import timedelta
 from enum import StrEnum
 
 # The limits of a plan. The CHECKs of `plans` and the seed file use both.
 PLAN_DISPLAY_NAME_MAX_CHARACTERS = 100
 TRIAL_DURATION_MAX_DAYS = 365
+
+# So long a user keeps the full access after a monthly payment has failed
+# (decision of 2027-01-02, DATA_MODEL §5).
+ACCESS_AFTER_FAILED_PAYMENT = timedelta(days=7)
+
+# The full names of the tasks in `tasks.py`. The API sends the first two, and it
+# cannot import that module.
+PROCESS_STRIPE_EVENT_TASK_NAME = "app.features.billing.tasks.process_stripe_event"
+REPAIR_PAYMENTS_OF_USER_TASK_NAME = "app.features.billing.tasks.repair_payments_of_user"
+REPAIR_PAYMENTS_TASK_NAME = "app.features.billing.tasks.repair_payments"
 
 
 class BillingErrorCode(StrEnum):
@@ -17,6 +28,7 @@ class BillingErrorCode(StrEnum):
     SUBSCRIPTION_ALREADY_ACTIVE = "subscription_already_active"
     PLAN_NOT_AVAILABLE = "plan_not_available"
     NO_BILLING_ACCOUNT = "no_billing_account"
+    INVALID_STRIPE_SIGNATURE = "invalid_stripe_signature"
 
 
 class PlanType(StrEnum):

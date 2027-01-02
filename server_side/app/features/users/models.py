@@ -113,6 +113,10 @@ class User(Base):
             f"('{AccountStatus.DELETED}', '{AccountStatus.PURGED}')",
             name="identity_data_retained_until_only_when_deleted",
         ),
+        CheckConstraint(
+            "payment_state_saved_at IS NULL OR stripe_customer_id IS NOT NULL",
+            name="payment_state_saved_at_only_with_customer",
+        ),
         # The job that disables logins finds nothing here almost every time.
         Index(
             "ix_users_login_not_disabled",
@@ -151,6 +155,11 @@ class User(Base):
     account_status: Mapped[str] = mapped_column(Text)
     role: Mapped[str] = mapped_column(Text, server_default=text(f"'{UserRole.USER}'"))
     stripe_customer_id: Mapped[str | None] = mapped_column(Text, unique=True)
+    # When our rows were last made equal to Stripe. A worker reads it before it asks
+    # Stripe. When it has changed afterwards, the answer can be old.
+    payment_state_saved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     reminder_email_enabled: Mapped[bool] = mapped_column(server_default=text("true"))
     reminder_push_enabled: Mapped[bool] = mapped_column(server_default=text("false"))
     reminder_days_before_deadline: Mapped[list[int]] = mapped_column(

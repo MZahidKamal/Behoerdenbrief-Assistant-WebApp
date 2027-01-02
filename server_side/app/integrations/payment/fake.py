@@ -21,7 +21,9 @@ from app.integrations.payment.base import (
     PaymentProviderUnavailableError,
     PaymentRequestConflictError,
     PaymentRequestRefusedError,
+    ProviderInvoice,
     ProviderPrice,
+    ProviderSubscription,
     RunningSubscription,
 )
 
@@ -39,7 +41,11 @@ class FakePaymentAdapter:
         customer_email_addresses: The address of each customer, by its id.
         sessions: The sessions of each customer, the newest first.
         new_sessions: What each created session was made from, in order.
-        running_subscriptions: The subscriptions of each customer. A test fills it.
+        running_subscriptions: The subscriptions of each customer, for the payment
+            page. A test fills it.
+        subscriptions: All subscriptions of each customer, for the saving of the
+            state. A test fills it.
+        invoices: All invoices of each customer. A test fills it.
         portal_requests: The customer, the way back and the click of each link.
         problems: The next errors of a call, by its name. Each is raised once.
         broken_answers: The calls whose next new key gets the answer `500`, by
@@ -59,6 +65,8 @@ class FakePaymentAdapter:
         self.sessions: dict[str, list[CheckoutSession]] = {}
         self.new_sessions: list[NewCheckoutSession] = []
         self.running_subscriptions: dict[str, list[RunningSubscription]] = {}
+        self.subscriptions: dict[str, list[ProviderSubscription]] = {}
+        self.invoices: dict[str, list[ProviderInvoice]] = {}
         self.portal_requests: list[tuple[str, str, UUID]] = []
         self.problems: dict[str, list[PaymentProviderError]] = {}
         self.broken_answers: dict[str, bool] = {}
@@ -191,6 +199,19 @@ class FakePaymentAdapter:
         """List the subscriptions that a test has given this customer."""
         await self._start_call("list_running_subscriptions")
         return list(self.running_subscriptions.get(customer_id, []))
+
+    async def list_subscriptions(self, customer_id: str) -> list[ProviderSubscription]:
+        """List all subscriptions that a test has given this customer."""
+        # The answer is made before the wait, so a slow answer can be an old one.
+        answer = list(self.subscriptions.get(customer_id, []))
+        await self._start_call("list_subscriptions")
+        return answer
+
+    async def list_invoices(self, customer_id: str) -> list[ProviderInvoice]:
+        """List the invoices that a test has given this customer."""
+        answer = list(self.invoices.get(customer_id, []))
+        await self._start_call("list_invoices")
+        return answer
 
     async def create_portal_session(
         self, customer_id: str, *, return_url: str, click_id: UUID

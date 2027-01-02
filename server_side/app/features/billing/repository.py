@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.billing.constants import (
+    ACCESS_AFTER_FAILED_PAYMENT,
     Currency,
     LimitScope,
     PlanType,
@@ -20,7 +21,30 @@ from app.features.billing.models import Plan, PlanPrice, Subscription
 
 
 @dataclass(frozen=True, kw_only=True)
-class SubscriptionWithPlan:
+class SubscriptionWithFailedPayment:
+    """The part of a subscription that says how long a failed payment is no problem.
+
+    Attributes:
+        past_due_since: When the failed payment began. `None` without a failed
+            payment, and also when no payment was ever successful.
+    """
+
+    past_due_since: datetime | None
+
+    @property
+    def access_ends_at(self) -> datetime | None:
+        """Give the end of the full access after a failed payment.
+
+        Returns:
+            The moment, or `None` when `past_due_since` is empty.
+        """
+        if self.past_due_since is None:
+            return None
+        return self.past_due_since + ACCESS_AFTER_FAILED_PAYMENT
+
+
+@dataclass(frozen=True, kw_only=True)
+class SubscriptionWithPlan(SubscriptionWithFailedPayment):
     """One subscription of a user, with its plan and its own price.
 
     The price is the one that the user pays, also when the plan has a newer
@@ -43,7 +67,7 @@ class SubscriptionWithPlan:
 
 
 @dataclass(frozen=True, kw_only=True)
-class UserSubscription:
+class UserSubscription(SubscriptionWithFailedPayment):
     """Only the values that decide which subscription of a user counts."""
 
     id: UUID
@@ -229,6 +253,7 @@ async def list_subscriptions_with_plan(
             Subscription.subscription_status,
             Subscription.current_period_end,
             Subscription.canceled_at,
+            Subscription.past_due_since,
             Subscription.payment_method_type,
             PlanPrice.price_amount_cents,
             PlanPrice.currency,
@@ -263,6 +288,7 @@ async def list_subscriptions_of_users(
             Subscription.is_trial,
             Subscription.subscription_status,
             Subscription.current_period_end,
+            Subscription.past_due_since,
         ).where(Subscription.user_id.in_(user_ids))
     )
     return [UserSubscription(**row) for row in rows.mappings()]

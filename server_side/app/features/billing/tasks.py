@@ -4,13 +4,25 @@ Beat sends them. Their times are in `BEAT_SCHEDULE` (`app/worker/celery_app.py`)
 """
 
 import logging
+from collections.abc import Awaitable, Callable
 from functools import partial
+from uuid import UUID
 
+from celery import Task
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
+from app.core.database import is_lost_database_connection
 from app.core.date_and_time import Clock, SystemClock
-from app.features.billing import service
+from app.core.exceptions import TemporaryError
+from app.core.identity_data_retention import IdentityDataRetention
+from app.features.billing import payment_state_service, service
+from app.features.billing.constants import (
+    PROCESS_STRIPE_EVENT_TASK_NAME,
+    REPAIR_PAYMENTS_OF_USER_TASK_NAME,
+    REPAIR_PAYMENTS_TASK_NAME,
+)
+from app.features.billing.payment_state_service import RepairResult
 from app.features.billing.stripe_price_service import (
     StripePriceRun,
     create_missing_prices,
@@ -21,15 +33,24 @@ from app.features.billing.trial_ending_email_service import (
 )
 from app.integrations.email.base import EmailSender
 from app.integrations.email.mailjet import create_email_sender
-from app.integrations.payment.base import PaymentAdapter
+from app.integrations.payment.base import (
+    PaymentAdapter,
+    PaymentEvent,
+    PaymentProviderError,
+)
 from app.integrations.payment.stripe_payment import create_payment_adapter
+from app.worker.background_tasks import add_jitter
 from app.worker.celery_app import (
     CREATE_MISSING_STRIPE_PRICES_TASK_NAME,
     EXPIRE_TRIALS_TASK_NAME,
     SEND_TRIAL_ENDING_EMAILS_TASK_NAME,
     celery_app,
 )
-from app.worker.task_base import get_worker_session_factory, run_async
+from app.worker.task_base import (
+    TaskTimeLimitExceededError,
+    get_worker_session_factory,
+    run_async,
+)
 
 # Enough for one UPDATE over an index, also when the database is slow.
 EXPIRE_TRIALS_TIMEOUT_SECONDS = 60.0
@@ -47,6 +68,19 @@ SEND_TRIAL_ENDING_EMAILS_TIME_LIMIT_SECONDS = 10 * 60
 # price is saved on its own, so the next run only does what is left.
 CREATE_MISSING_STRIPE_PRICES_TIMEOUT_SECONDS = 5 * 60.0
 CREATE_MISSING_STRIPE_PRICES_TIME_LIMIT_SECONDS = 6 * 60
+
+# The work for one customer has two or three calls, each of at most 10 seconds.
+PAYMENT_STATE_TIMEOUT_SECONDS = 60.0
+PAYMENT_STATE_TIME_LIMIT_SECONDS = 90
+
+# The last delay is longer, because Stripe can be down for some minutes. All of them
+# together are far below the hour after which Redis gives a message out again.
+PAYMENT_RETRY_DELAYS_SECONDS = (10.0, 60.0, 5 * 60.0)
+
+# Normally one user takes about a second. A run that reaches the limit has saved all
+# users before, and the next one goes on with the others.
+REPAIR_PAYMENTS_TIMEOUT_SECONDS = 20 * 60.0
+REPAIR_PAYMENTS_TIME_LIMIT_SECONDS = 22 * 60
 
 logger = logging.getLogger(__name__)
 
@@ -183,3 +217,171 @@ def create_missing_stripe_prices() -> None:
             "stop_reason": run.stop_reason,
         },
     )
+
+
+@celery_app.task(
+    name=PROCESS_STRIPE_EVENT_TASK_NAME,
+    bind=True,
+    shared=False,
+    acks_late=True,
+    reject_on_worker_lost=True,
+    max_retries=len(PAYMENT_RETRY_DELAYS_SECONDS),
+    time_limit=PAYMENT_STATE_TIME_LIMIT_SECONDS,
+)
+def process_stripe_event(
+    task: Task[[str, str, str], None], event_id: str, event_type: str, customer_id: str
+) -> None:
+    """Make the rows of one customer equal to Stripe after an event.
+
+    A second run of the same event changes nothing. When every try fails, the next
+    hourly repair does the work.
+
+    Args:
+        task: The running task.
+        event_id: The event at Stripe.
+        event_type: The kind of the event.
+        customer_id: The customer at Stripe.
+    """
+    event = PaymentEvent(
+        event_id=event_id, event_type=event_type, customer_id=customer_id
+    )
+    _run_payment_work(
+        task,
+        lambda payment_adapter, retention: payment_state_service.process_event(
+            get_worker_session_factory(),
+            payment_adapter,
+            event,
+            identity_data_retention=retention,
+            clock=build_clock(),
+        ),
+        # A message that comes a second time has the same event id, so this is enough
+        # to find the event in the dashboard.
+        log_fields={"provider_ids": [event_id]},
+    )
+
+
+@celery_app.task(
+    name=REPAIR_PAYMENTS_OF_USER_TASK_NAME,
+    bind=True,
+    shared=False,
+    acks_late=True,
+    reject_on_worker_lost=True,
+    max_retries=len(PAYMENT_RETRY_DELAYS_SECONDS),
+    time_limit=PAYMENT_STATE_TIME_LIMIT_SECONDS,
+)
+def repair_payments_of_user(task: Task[[str], None], user_id_text: str) -> None:
+    """Make the rows of one user equal to Stripe, because an event can be lost.
+
+    Args:
+        task: The running task.
+        user_id_text: The account.
+    """
+    user_id = UUID(user_id_text)
+    _run_payment_work(
+        task,
+        lambda payment_adapter, retention: payment_state_service.repair_user(
+            get_worker_session_factory(),
+            payment_adapter,
+            user_id,
+            identity_data_retention=retention,
+            clock=build_clock(),
+        ),
+        log_fields={},
+    )
+
+
+@celery_app.task(
+    name=REPAIR_PAYMENTS_TASK_NAME,
+    shared=False,
+    time_limit=REPAIR_PAYMENTS_TIME_LIMIT_SECONDS,
+)
+def repair_payments() -> None:
+    """Make the rows of all users equal to Stripe who were not checked lately.
+
+    A missed run and two runs at once do no harm: each user is saved alone, and the
+    next run does the rest.
+    """
+    settings = get_settings()
+    payment_adapter = build_payment_adapter(settings)
+    if payment_adapter is None:
+        # INFO: production gets one warning at the start of the worker.
+        logger.info("No payment was repaired: payments are off")
+        return
+
+    async def repair(_database_session: AsyncSession) -> RepairResult:
+        # The session of `run_async` stays unused, so it holds no connection.
+        return await payment_state_service.repair_due_users(
+            get_worker_session_factory(),
+            payment_adapter,
+            identity_data_retention=IdentityDataRetention.from_settings(settings),
+            clock=build_clock(),
+        )
+
+    result = run_async(repair, timeout_seconds=REPAIR_PAYMENTS_TIMEOUT_SECONDS)
+    logger.info(
+        "Payments were compared with Stripe",
+        extra={
+            "checked_count": result.checked_count,
+            "failed_count": result.failed_count,
+        },
+    )
+
+
+def _run_payment_work(
+    task: Task[..., None],
+    do_work: Callable[[PaymentAdapter, IdentityDataRetention], Awaitable[None]],
+    *,
+    log_fields: dict[str, object],
+) -> None:
+    settings = get_settings()
+    payment_adapter = build_payment_adapter(settings)
+    if payment_adapter is None:
+        logger.warning("A payment was not saved: payments are off", extra=log_fields)
+        return
+
+    async def work(_database_session: AsyncSession) -> None:
+        # The session of `run_async` stays unused, so it holds no connection.
+        await do_work(payment_adapter, IdentityDataRetention.from_settings(settings))
+
+    try:
+        run_async(work, timeout_seconds=PAYMENT_STATE_TIMEOUT_SECONDS)
+    except Exception as error:
+        if _is_temporary(error):
+            _try_again(task, error, log_fields)
+            return
+        if isinstance(error, PaymentProviderError):
+            # A wrong key or a customer that somebody has deleted. A second try
+            # gives the same answer, and the hourly repair tries it again.
+            logger.error(  # noqa: TRY400  (the traceback says nothing more)
+                "Stripe refuses to show the payments of a customer",
+                extra={
+                    **log_fields,
+                    **payment_state_service.describe_provider_error(error),
+                },
+            )
+            return
+        raise
+
+
+def _is_temporary(error: Exception) -> bool:
+    # `OSError`: the database does not accept a connection.
+    return isinstance(
+        error, TemporaryError | TaskTimeLimitExceededError | OSError
+    ) or is_lost_database_connection(error)
+
+
+def _try_again(
+    task: Task[..., None], error: Exception, log_fields: dict[str, object]
+) -> None:
+    fields = {**log_fields, "error_type": type(error).__name__}
+    tries_so_far = task.request.retries
+    if tries_so_far >= len(PAYMENT_RETRY_DELAYS_SECONDS):
+        logger.warning("A payment waits for the hourly repair", extra=fields)
+        return
+    delay_seconds = add_jitter(PAYMENT_RETRY_DELAYS_SECONDS[tries_so_far])
+    logger.warning(
+        "A payment could not be saved and will be tried again",
+        extra={**fields, "retry_in_seconds": delay_seconds},
+    )
+    # Celery gets no error here, so the message in Redis does not show its text.
+    raise task.retry(countdown=delay_seconds, throw=False) from None

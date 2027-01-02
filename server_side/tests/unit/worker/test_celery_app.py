@@ -284,6 +284,13 @@ def test_beat_schedule_has_exactly_the_planned_entries(tmp_path: Path) -> None:
             {},
             {"expires": 3000},
         ),
+        "repair-payments-every-hour": (
+            "app.features.billing.tasks.repair_payments",
+            crontab(minute=20),
+            (),
+            {},
+            {"expires": 3000},
+        ),
         "delete-unused-source-files-every-day-at-04-30": (
             "app.features.knowledge.tasks.delete_unused_source_files",
             crontab(hour=4, minute=30),
@@ -358,10 +365,13 @@ def test_beat_schedule_runs_expire_before_the_next_run() -> None:
     allure.dynamic.story(BEAT_SCHEDULE_STORY)
 
     for entry_name, entry in celery_app.conf.beat_schedule.items():
-        # Arrange: a copy with a fixed clock, which stands at a planned run.
-        run_time = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
+        # Arrange: a copy with a fixed clock, which stands at the first planned run
+        # after noon.
+        noon = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
         schedule = copy.copy(entry["schedule"])
         schedule.app = celery_app
+        schedule.nowfun = partial(_return_moment, noon)
+        run_time = noon + schedule.remaining_estimate(noon)
         schedule.nowfun = partial(_return_moment, run_time)
 
         # Act
