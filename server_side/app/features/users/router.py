@@ -501,9 +501,11 @@ async def delete_own_account(
     Access: User, also with a read-only account and with an incomplete profile.
     It needs a password login under 5 minutes old and the fixed text in the
     body. All letters, their files, the address and the data exports go away,
-    and every session ends. The transactions and the invoices stay. The email,
-    the name and the date of birth stay for a limited time (SECURITY §16.4). An
-    admin account gives `403 forbidden`.
+    and every session ends. A paid subscription ends at once, and the rest of
+    the paid month is not given back; a job does this after the answer. The
+    transactions and the invoices stay. The email, the name and the date of
+    birth stay for a limited time (SECURITY §16.4). An admin account gives
+    `403 forbidden`.
 
     Args:
         _account_deletion_request: The checked body.
@@ -512,7 +514,8 @@ async def delete_own_account(
         session_factory: Gives the session that saves the disabled login.
         authentication_adapter: Ends the sessions and disables the login.
         storage_adapter: Deletes the files of the data exports.
-        task_sender: Sends the task that deletes the files of the letters.
+        task_sender: Sends the two tasks that delete the files of the letters and
+            end the payments.
         identity_data_retention: How long the identity data stays.
         clock: Gives the moment of the deletion.
     """

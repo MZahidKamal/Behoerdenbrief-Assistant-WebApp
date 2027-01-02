@@ -191,6 +191,14 @@ OTHER_CALLS: dict[str, AdapterCall] = {
     "subscriptions": lambda adapter: adapter.list_running_subscriptions("cus_1"),
     "all_subscriptions": lambda adapter: adapter.list_subscriptions("cus_1"),
     "invoices": lambda adapter: adapter.list_invoices("cus_1"),
+    "customers_of_user": lambda adapter: adapter.list_customers_of_user(
+        USER_ID, EMAIL_ADDRESS
+    ),
+    "owner": lambda adapter: adapter.get_user_id_of_customer("cus_1"),
+    "cancel": lambda adapter: adapter.cancel_subscription("sub_1"),
+    "payment_on_its_way": lambda adapter: adapter.has_payment_on_its_way("cus_1"),
+    "payment_methods": lambda adapter: adapter.list_payment_method_ids("cus_1"),
+    "remove_method": lambda adapter: adapter.remove_payment_method("pm_1"),
 }
 ALL_CALLS = {name: call for name, (call, _, _) in CREATING_CALLS.items()} | OTHER_CALLS
 
@@ -683,7 +691,12 @@ async def test_every_state_that_has_not_ended_counts_as_running() -> None:
     recorded_stripe = RecordedStripe(
         _build_list(
             *(
-                {"id": f"sub_{status}", "object": "subscription", "status": status}
+                {
+                    "id": f"sub_{status}",
+                    "object": "subscription",
+                    "status": status,
+                    "metadata": {"user_id": str(USER_ID)},
+                }
                 for status in statuses
             )
         )
@@ -692,8 +705,175 @@ async def test_every_state_that_has_not_ended_counts_as_running() -> None:
     subscriptions = await recorded_stripe.adapter.list_running_subscriptions("cus_1")
 
     assert [subscription.status for subscription in subscriptions] == statuses[:7]
+    assert {subscription.user_id for subscription in subscriptions} == {USER_ID}
     (request,) = recorded_stripe.requests
     assert dict(request.url.params) == {"customer": "cus_1", "limit": "100"}
+
+
+INVALID_OWNERS: list[dict[str, str]] = [{}, {"user_id": "no-id"}, {"other": "1"}]
+
+
+@pytest.mark.parametrize("metadata", INVALID_OWNERS)
+async def test_an_object_without_our_user_id_has_no_owner(
+    metadata: dict[str, str],
+) -> None:
+    subscription = {
+        "id": "sub_1",
+        "object": "subscription",
+        "status": "active",
+        "metadata": metadata,
+    }
+    recorded_stripe = RecordedStripe(
+        _build_list(subscription),
+        httpx.Response(200, json=SESSION | {"metadata": metadata}),
+        httpx.Response(
+            200, json={"id": "cus_1", "object": "customer", "metadata": metadata}
+        ),
+    )
+    adapter = recorded_stripe.adapter
+
+    (running_subscription,) = await adapter.list_running_subscriptions("cus_1")
+    session = await adapter.get_checkout_session("cs_test_1")
+
+    assert running_subscription.user_id is None
+    assert session.user_id is None
+    assert await adapter.get_user_id_of_customer("cus_1") is None
+
+
+async def test_the_owner_of_a_customer_and_of_a_page_is_read() -> None:
+    metadata = {"user_id": str(USER_ID)}
+    recorded_stripe = RecordedStripe(
+        httpx.Response(
+            200, json={"id": "cus_1", "object": "customer", "metadata": metadata}
+        ),
+        httpx.Response(200, json=SESSION | {"metadata": metadata}),
+    )
+
+    owner_id = await recorded_stripe.adapter.get_user_id_of_customer("cus_1")
+    session = await recorded_stripe.adapter.get_checkout_session("cs_test_1")
+
+    assert (owner_id, session.user_id) == (USER_ID, USER_ID)
+    assert recorded_stripe.requests[0].url.path == "/v1/customers/cus_1"
+
+
+async def test_a_deleted_customer_is_not_found() -> None:
+    recorded_stripe = RecordedStripe(
+        httpx.Response(200, json={"id": "cus_1", "object": "customer", "deleted": True})
+    )
+
+    with pytest.raises(PaymentObjectNotFoundError):
+        await recorded_stripe.adapter.get_user_id_of_customer("cus_1")
+
+
+async def test_customers_of_a_user_come_from_the_search_and_the_list() -> None:
+    recorded_stripe = RecordedStripe(
+        httpx.Response(
+            200,
+            json={
+                "object": "search_result",
+                "data": [
+                    _build_customer("cus_old_address", USER_ID),
+                    _build_customer("cus_b", USER_ID),
+                    _build_customer("cus_other", PLAN_ID),
+                ],
+                "has_more": False,
+                "url": "/v1/customers/search",
+            },
+        ),
+        # The newest customer is not in the search yet.
+        _build_list(
+            _build_customer("cus_a_new", USER_ID),
+            _build_customer("cus_b", USER_ID),
+            _build_customer("cus_same_address", PLAN_ID),
+        ),
+    )
+
+    customer_ids = await recorded_stripe.adapter.list_customers_of_user(
+        USER_ID, EMAIL_ADDRESS
+    )
+
+    assert customer_ids == ["cus_a_new", "cus_b", "cus_old_address"]
+    search_request, list_request = recorded_stripe.requests
+    assert search_request.url.path == "/v1/customers/search"
+    assert dict(search_request.url.params) == {
+        "query": f"metadata['user_id']:'{USER_ID}'",
+        "limit": "100",
+    }
+    assert dict(list_request.url.params) == {"email": EMAIL_ADDRESS, "limit": "100"}
+
+
+async def test_customers_without_an_address_come_only_from_the_search() -> None:
+    recorded_stripe = RecordedStripe(_build_list(_build_customer("cus_1", USER_ID)))
+
+    customer_ids = await recorded_stripe.adapter.list_customers_of_user(USER_ID, None)
+
+    assert customer_ids == ["cus_1"]
+    assert len(recorded_stripe.requests) == 1
+
+
+async def test_a_cancel_has_no_last_invoice_and_no_credit() -> None:
+    recorded_stripe = RecordedStripe(
+        httpx.Response(200, json={"id": "sub_1", "object": "subscription"})
+    )
+
+    await recorded_stripe.adapter.cancel_subscription("sub_1")
+
+    (request,) = recorded_stripe.requests
+    assert (request.method, request.url.path) == ("DELETE", "/v1/subscriptions/sub_1")
+    sent_values = dict(request.url.params) | {
+        name: values[0] for name, values in parse_qs(request.content.decode()).items()
+    }
+    assert sent_values == {"invoice_now": "false", "prorate": "false"}
+
+
+@pytest.mark.parametrize(
+    ("statuses", "is_on_its_way"),
+    [
+        ([], False),
+        (["succeeded", "canceled", "requires_payment_method"], False),
+        (["succeeded", "processing"], True),
+    ],
+)
+async def test_only_a_processing_payment_is_on_its_way(
+    statuses: list[str], is_on_its_way: bool
+) -> None:
+    recorded_stripe = RecordedStripe(
+        _build_list(
+            *(
+                {"id": f"pi_{number}", "object": "payment_intent", "status": status}
+                for number, status in enumerate(statuses)
+            )
+        )
+    )
+
+    assert (
+        await recorded_stripe.adapter.has_payment_on_its_way("cus_1") is is_on_its_way
+    )
+    (request,) = recorded_stripe.requests
+    assert dict(request.url.params) == {"customer": "cus_1", "limit": "100"}
+
+
+async def test_all_kinds_of_payment_methods_are_listed_and_removed() -> None:
+    recorded_stripe = RecordedStripe(
+        _build_list(
+            {"id": "pm_card", "object": "payment_method", "type": "card"},
+            {"id": "pm_bank", "object": "payment_method", "type": "sepa_debit"},
+        ),
+        httpx.Response(200, json={"id": "pm_card", "object": "payment_method"}),
+    )
+
+    payment_method_ids = await recorded_stripe.adapter.list_payment_method_ids("cus_1")
+    await recorded_stripe.adapter.remove_payment_method("pm_card")
+
+    assert payment_method_ids == ["pm_card", "pm_bank"]
+    list_request, remove_request = recorded_stripe.requests
+    assert list_request.url.path == "/v1/customers/cus_1/payment_methods"
+    # No type, or the other kinds would stay.
+    assert dict(list_request.url.params) == {"limit": "100"}
+    assert (remove_request.method, remove_request.url.path) == (
+        "POST",
+        "/v1/payment_methods/pm_card/detach",
+    )
 
 
 @pytest.mark.parametrize(

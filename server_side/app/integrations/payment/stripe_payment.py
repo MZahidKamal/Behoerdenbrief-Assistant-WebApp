@@ -358,7 +358,11 @@ class StripePaymentAdapter:
             ),
             lambda subscriptions: [
                 RunningSubscription(
-                    subscription_id=subscription.id, status=subscription.status
+                    subscription_id=subscription.id,
+                    status=subscription.status,
+                    user_id=_read_our_id(
+                        _read_metadata(subscription).get(USER_ID_METADATA_NAME)
+                    ),
                 )
                 for subscription in subscriptions.data
                 if subscription.status not in _ENDED_SUBSCRIPTION_STATUSES
@@ -421,6 +425,135 @@ class StripePaymentAdapter:
                 {"customer": customer_id, "limit": 100}
             ),
             lambda invoices: [_read_invoice(invoice) for invoice in invoices.data],
+        )
+
+    async def list_customers_of_user(
+        self, user_id: UUID, email_address: str | None
+    ) -> list[str]:
+        """Find every customer of one user, also one with an older address.
+
+        Two questions, because each one alone has a gap: the search is about a
+        minute late, and the list knows only the address of today.
+
+        Args:
+            user_id: Our user.
+            email_address: The address of the user today, or `None`.
+
+        Returns:
+            The ids of the customers, in alphabetical order.
+        """
+
+        def read_ids(
+            customers: (
+                stripe.ListObject[stripe.Customer]
+                | stripe.SearchResultObject[stripe.Customer]
+            ),
+        ) -> set[str]:
+            return {
+                _read_id(customer.id)
+                for customer in customers.data
+                if _has_metadata(customer, USER_ID_METADATA_NAME, user_id)
+            }
+
+        customer_ids = await _call(
+            self._client.v1.customers.search_async(
+                {
+                    "query": f"metadata['{USER_ID_METADATA_NAME}']:'{user_id}'",
+                    "limit": 100,
+                }
+            ),
+            read_ids,
+        )
+        if email_address is not None:
+            customer_ids |= await _call(
+                self._client.v1.customers.list_async(
+                    {"email": email_address, "limit": 100}
+                ),
+                read_ids,
+            )
+        return sorted(customer_ids)
+
+    async def get_user_id_of_customer(self, customer_id: str) -> UUID | None:
+        """Read which user a customer belongs to.
+
+        Args:
+            customer_id: The customer at Stripe.
+
+        Returns:
+            The user in the metadata, or `None` when there is no valid id.
+
+        Raises:
+            PaymentObjectNotFoundError: The customer does not exist any more.
+        """
+        return await _call(
+            self._client.v1.customers.retrieve_async(customer_id),
+            _read_user_id_of_customer,
+        )
+
+    async def cancel_subscription(self, subscription_id: str) -> None:
+        """End a subscription at once, without a last invoice and without a credit.
+
+        Stripe then also stops to collect its open invoices.
+
+        Args:
+            subscription_id: The subscription at Stripe.
+        """
+        await _call(
+            self._client.v1.subscriptions.cancel_async(
+                # Both are the default. They stand here, because money depends on
+                # them.
+                subscription_id,
+                {"invoice_now": False, "prorate": False},
+            ),
+            lambda subscription: subscription.id,
+        )
+
+    async def has_payment_on_its_way(self, customer_id: str) -> bool:
+        """Tell whether a bank still works on a payment, for example a direct debit.
+
+        Args:
+            customer_id: The customer at Stripe.
+
+        Returns:
+            `True` while one of the newest 100 payments is in this state.
+        """
+        return await _call(
+            self._client.v1.payment_intents.list_async(
+                {"customer": customer_id, "limit": 100}
+            ),
+            lambda payments: any(
+                payment.status == "processing" for payment in payments.data
+            ),
+        )
+
+    async def list_payment_method_ids(self, customer_id: str) -> list[str]:
+        """List the saved cards, bank accounts and other payment methods.
+
+        Args:
+            customer_id: The customer at Stripe.
+
+        Returns:
+            At most 100 ids. Nothing else of the answer is read.
+        """
+        return await _call(
+            # Without a type, Stripe gives all kinds.
+            self._client.v1.customers.payment_methods.list_async(
+                customer_id, {"limit": 100}
+            ),
+            lambda payment_methods: [
+                _read_id(payment_method.id) for payment_method in payment_methods.data
+            ],
+        )
+
+    async def remove_payment_method(self, payment_method_id: str) -> None:
+        """Take a payment method away from its customer. Nobody can undo this.
+
+        Args:
+            payment_method_id: The payment method at Stripe.
+        """
+        await _call(
+            self._client.v1.payment_methods.detach_async(payment_method_id),
+            lambda payment_method: payment_method.id,
         )
 
     async def create_portal_session(
@@ -618,10 +751,12 @@ def _count_with_metadata(
 
 def _read_session(session: stripe.checkout.Session) -> CheckoutSession:
     status = CheckoutSessionStatus(session.status or "")
-    plan_price_id = _read_metadata(session).get(PLAN_PRICE_ID_METADATA_NAME)
+    metadata = _read_metadata(session)
+    plan_price_id = metadata.get(PLAN_PRICE_ID_METADATA_NAME)
     return CheckoutSession(
         session_id=_read_id(session.id),
         status=status,
+        user_id=_read_our_id(metadata.get(USER_ID_METADATA_NAME)),
         plan_price_id=UUID(plan_price_id) if plan_price_id is not None else None,
         created_at=datetime.fromtimestamp(session.created, UTC),
         expires_at=datetime.fromtimestamp(session.expires_at, UTC),
@@ -681,6 +816,13 @@ def _read_invoice(invoice: stripe.Invoice) -> ProviderInvoice:
             else None
         ),
     )
+
+
+def _read_user_id_of_customer(customer: stripe.Customer) -> UUID | None:
+    # Stripe still shows a deleted customer, but without any value.
+    if getattr(customer, "deleted", False):
+        raise PaymentObjectNotFoundError("The customer was deleted.")
+    return _read_our_id(_read_metadata(customer).get(USER_ID_METADATA_NAME))
 
 
 def _read_payment_method_of_customer(customer: stripe.Customer) -> str | None:

@@ -16,7 +16,7 @@ No transaction and no lock is open during a call.
 import asyncio
 import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Final
@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.database import open_own_transaction
 from app.core.date_and_time import Clock
+from app.core.security import AccountDeletedError
 from app.features.billing import repository
 from app.features.billing.constants import SubscriptionStatus
 from app.features.billing.exceptions import (
@@ -140,6 +141,12 @@ async def open_checkout_page(
                 clock=clock,
             )
             if session is not None and session.payment_url is not None:
+                await _refuse_a_deleted_account(
+                    session_factory,
+                    payment_adapter,
+                    paying_user.user_id,
+                    session.session_id,
+                )
                 return session.payment_url
     logger.warning("No checkout session was opened, because others came first")
     raise PaymentsUnavailableError
@@ -195,6 +202,27 @@ async def _get_or_create_customer(
         return await users_service.save_stripe_customer_id(
             database_session, paying_user.user_id, customer_id
         )
+
+
+async def _refuse_a_deleted_account(
+    session_factory: async_sessionmaker[AsyncSession],
+    payment_adapter: PaymentAdapter,
+    user_id: UUID,
+    session_id: str,
+) -> None:
+    """End the page when the account was deleted while it was created."""
+    try:
+        # It waits for a deletion that commits right now, and then sees it.
+        async with open_own_transaction(
+            session_factory, lock_timeout=_LOCK_TIMEOUT
+        ) as database_session:
+            await users_service.keep_account_open(database_session, user_id)
+    except AccountDeletedError:
+        # When this call fails, the job that ends the payments of deleted accounts
+        # finds the page (`payment_end_service`). Nobody has its link.
+        with suppress(SubscriptionAlreadyActiveError):
+            await _end_session(payment_adapter, session_id)
+        raise
 
 
 async def _find_or_create_open_session(

@@ -15,7 +15,10 @@ from celery.schedules import crontab
 from app import database_models  # noqa: F401
 from app.core.config import InvalidSettingsError, Settings, get_settings
 from app.core.date_and_time import BERLIN_TIME_ZONE
-from app.features.billing.constants import REPAIR_PAYMENTS_TASK_NAME
+from app.features.billing.constants import (
+    END_PAYMENTS_TASK_NAME,
+    REPAIR_PAYMENTS_TASK_NAME,
+)
 from app.features.file_deletion.constants import DELETE_PENDING_FILES_TASK_NAME
 from app.worker.task_base import register_worker_process_signals
 from app.worker.worker_error_reports import register_error_report_signals
@@ -125,6 +128,11 @@ BEAT_SCHEDULE: dict[str, dict[str, object]] = {
     "disable-logins-of-deleted-accounts-every-10-minutes": {
         "task": DISABLE_LOGINS_TASK_NAME,
         "schedule": crontab(minute="*/10"),
+        "options": {"expires": 9 * 60},
+    },
+    "end-payments-of-deleted-accounts-every-10-minutes": {
+        "task": END_PAYMENTS_TASK_NAME,
+        "schedule": crontab(minute="5-59/10"),
         "options": {"expires": 9 * 60},
     },
 }

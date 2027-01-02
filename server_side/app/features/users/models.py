@@ -126,6 +126,28 @@ class User(Base):
                 "AND login_disabled_at IS NULL"
             ),
         ),
+        # An account that can pay again must have an empty value, or its next
+        # deletion would never end its payments.
+        CheckConstraint(
+            f"payments_ended_at IS NULL OR account_status IN "
+            f"('{AccountStatus.DELETED}', '{AccountStatus.PURGED}')",
+            name="payments_ended_only_when_deleted",
+        ),
+        CheckConstraint(
+            f"payment_end_next_attempt_at IS NULL OR "
+            f"(account_status = '{AccountStatus.DELETED}' "
+            "AND payments_ended_at IS NULL)",
+            name="payment_end_next_attempt_only_while_open",
+        ),
+        # The job that ends payments finds nothing here almost every time.
+        Index(
+            "ix_users_payments_not_ended",
+            "payment_end_next_attempt_at",
+            postgresql_where=text(
+                f"account_status = '{AccountStatus.DELETED}' "
+                "AND payments_ended_at IS NULL"
+            ),
+        ),
     )
 
     # `eager_defaults`: INSERT and UPDATE read the values that the database
@@ -183,6 +205,15 @@ class User(Base):
     # When Supabase Auth disabled the user of a deleted account. While it is
     # empty, a periodic job tries again (ARCHITECTURE §7.10).
     login_disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When a look at Stripe found nothing of a deleted account that can still take
+    # money. While it is empty, a periodic job looks again (ARCHITECTURE §7.4).
+    payments_ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The next look at Stripe. A run moves it forward before its first call, so two
+    # workers never do the same work. Its exact value is also the proof of a run
+    # that the account still belongs to it.
+    payment_end_next_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     identity_data_retained_until: Mapped[date | None]
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")

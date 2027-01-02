@@ -14,6 +14,7 @@ from app.core.identity_data_retention import IdentityDataRetention
 from app.features.users import payment_account_repository, repository
 from app.features.users.constants import AccountStatus
 from app.features.users.payment_account_repository import (
+    DeletedPaymentAccount,
     LockedPaymentAccount,
     PaymentAccount,
 )
@@ -146,3 +147,109 @@ async def finish_saving(
     saved_last_day = locked_account.identity_data_retained_until
     if saved_last_day is None or last_day > saved_last_day:
         await repository.set_identity_data_last_day(database_session, user_id, last_day)
+
+
+async def list_accounts_with_open_payments(
+    database_session: AsyncSession, *, now: datetime, limit: int
+) -> list[UUID]:
+    """List the deleted accounts whose payments are due for a look at Stripe.
+
+    Args:
+        database_session: The session to read with.
+        now: An account whose next look is later than this is not due.
+        limit: How many accounts one run takes.
+
+    Returns:
+        The account ids, the one that waits the longest first.
+    """
+    return await payment_account_repository.list_accounts_with_open_payments(
+        database_session, now=now, limit=limit
+    )
+
+
+async def claim_open_payments(
+    database_session: AsyncSession, user_id: UUID, *, now: datetime, until: datetime
+) -> DeletedPaymentAccount | None:
+    """Take a deleted account for one run, unless another run was faster.
+
+    Args:
+        database_session: The session of a short transaction.
+        user_id: The account.
+        now: The start of the look.
+        until: When another run may take the account.
+
+    Returns:
+        What the run needs, or `None` when there is nothing to do.
+    """
+    return await payment_account_repository.claim_open_payments(
+        database_session, user_id, now=now, until=until
+    )
+
+
+async def is_claim_valid(
+    database_session: AsyncSession, account: DeletedPaymentAccount
+) -> bool:
+    """Tell whether an account is still deleted and still belongs to this run.
+
+    Args:
+        database_session: The session to read with.
+        account: The answer of `claim_open_payments`.
+
+    Returns:
+        `False` when the run must stop and change nothing more.
+    """
+    return await payment_account_repository.is_claim_valid(database_session, account)
+
+
+async def set_next_look(
+    database_session: AsyncSession,
+    account: DeletedPaymentAccount,
+    next_attempt_at: datetime,
+) -> None:
+    """Save when the next look at Stripe is due.
+
+    Args:
+        database_session: The session of a short transaction.
+        account: The answer of `claim_open_payments`.
+        next_attempt_at: The next look.
+    """
+    await payment_account_repository.set_next_look(
+        database_session, account, next_attempt_at
+    )
+
+
+async def set_payments_ended(
+    database_session: AsyncSession,
+    account: DeletedPaymentAccount,
+    payments_ended_at: datetime,
+) -> bool:
+    """Save that nothing at Stripe can take money from this account any more.
+
+    Args:
+        database_session: The session of a short transaction.
+        account: The answer of `claim_open_payments`.
+        payments_ended_at: The moment.
+
+    Returns:
+        `False` when the claim is not valid any more. Then nothing changes.
+    """
+    return await payment_account_repository.set_payments_ended(
+        database_session, account, payments_ended_at
+    )
+
+
+async def set_payments_ended_without_customer(
+    database_session: AsyncSession, payments_ended_at: datetime
+) -> int:
+    """Close all deleted accounts that never had a customer number.
+
+    Args:
+        database_session: The session of a short transaction.
+        payments_ended_at: The moment.
+
+    Returns:
+        How many accounts were closed.
+    """
+    return await payment_account_repository.set_payments_ended_without_customer(
+        database_session, payments_ended_at
+    )
